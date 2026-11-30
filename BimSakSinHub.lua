@@ -223,7 +223,7 @@ local function IsSuspiciousAntiCheatRemote(remoteObj, argsPacked, callerScript)
             return true, "Blocked AC Caller (" .. callerScript.Name .. ") -> " .. remoteObj.Name
         end
     end
-    local count = argsPacked and (argsPacked.n or #argsPacked) or 0
+    local count = (type(argsPacked) == "table") and (argsPacked.n or #argsPacked) or 0
     for i = 1, math.min(count, 6) do
         local v = argsPacked[i]
         if type(v) == "string" then
@@ -242,16 +242,22 @@ local function NeutralizeTelemetryListeners()
     if not Config.StealthAntiDetect or not Config.SilenceErrorListeners then return end
     if not Cap.getconnections then return end
     pcall(function()
-        for _, conn in ipairs(Cap.getconnections(ScriptContext.Error)) do
-            if conn and type(conn.Disable) == "function" then
-                pcall(function() conn:Disable() end)
+        local okErr, errSig = pcall(function() return ScriptContext.Error end)
+        if okErr and errSig then
+            for _, conn in ipairs(Cap.getconnections(errSig)) do
+                if conn and type(conn.Disable) == "function" then
+                    pcall(function() conn:Disable() end)
+                end
             end
         end
     end)
     pcall(function()
-        for _, conn in ipairs(Cap.getconnections(LogService.MessageOut)) do
-            if conn and type(conn.Disable) == "function" then
-                pcall(function() conn:Disable() end)
+        local okLog, logSig = pcall(function() return LogService.MessageOut end)
+        if okLog and logSig then
+            for _, conn in ipairs(Cap.getconnections(logSig)) do
+                if conn and type(conn.Disable) == "function" then
+                    pcall(function() conn:Disable() end)
+                end
             end
         end
     end)
@@ -1484,12 +1490,12 @@ end
 local function TeleportPlayer(player)
     if not player or debounce[player.UserId] then return end
     local char = player.Character
-    if not char then return end
+    if not char or not char.Parent then return end
     local targetCf = FindDestinationCFrame()
     if targetCf then
         debounce[player.UserId] = true
         TriggerFeedback(true)
-        char:PivotTo(targetCf)
+        pcall(function() char:PivotTo(targetCf) end)
         task.delay(1.2, function() debounce[player.UserId] = nil end)
     end
 end
@@ -1501,6 +1507,7 @@ for _, d in ipairs(rootModel:GetDescendants()) do
         d.MouseClick:Connect(TeleportPlayer)
     elseif d:IsA("BasePart") then
         d.Touched:Connect(function(hit)
+            if not hit or not hit.Parent then return end
             local plr = Players:GetPlayerFromCharacter(hit.Parent)
             if plr then TeleportPlayer(plr) end
         end)
@@ -1508,6 +1515,7 @@ for _, d in ipairs(rootModel:GetDescendants()) do
 end
 if rootModel:IsA("BasePart") then
     rootModel.Touched:Connect(function(hit)
+        if not hit or not hit.Parent then return end
         local plr = Players:GetPlayerFromCharacter(hit.Parent)
         if plr then TeleportPlayer(plr) end
     end)
@@ -1653,6 +1661,7 @@ for _, d in ipairs(rootModel:GetDescendants()) do
         d.MouseClick:Connect(ProcessTransaction)
     elseif d:IsA("BasePart") then
         d.Touched:Connect(function(hit)
+            if not hit or not hit.Parent then return end
             local plr = Players:GetPlayerFromCharacter(hit.Parent)
             if plr then ProcessTransaction(plr) end
         end)
@@ -1665,7 +1674,8 @@ local DamageAmount = math.max(10, %d)
 local function ApplyHazard(part)
     if not part:IsA("BasePart") then return end
     part.Touched:Connect(function(hit)
-        local hum = hit.Parent and hit.Parent:FindFirstChildOfClass("Humanoid")
+        if not hit or not hit.Parent then return end
+        local hum = hit.Parent:FindFirstChildOfClass("Humanoid")
         if hum and hum.Health > 0 then
             hum:TakeDamage(DamageAmount)
             TriggerFeedback(true)
@@ -3168,16 +3178,18 @@ local function ExportFullMapToRBXLX(progressCb)
                     for _, c in ipairs(sps:GetChildren()) do
                         existingPs[c.Name] = true
                     end
-                    for _, psChild in ipairs(LocalPlayer.PlayerScripts:GetChildren()) do
+                    local lpPs = LocalPlayer:FindFirstChild("PlayerScripts")
+                    for _, psChild in ipairs(lpPs and lpPs:GetChildren() or {}) do
                         if not existingPs[psChild.Name] and not IsOurProtectedInstance(psChild) then
                             existingPs[psChild.Name] = true
                             SerializeTree(psChild, depth + 1)
                         end
                     end
                 elseif not sps and inst == StarterPlayer then
+                    local lpPs = LocalPlayer:FindFirstChild("PlayerScripts")
                     table.insert(xml, pad .. string.format('  <Item class="StarterPlayerScripts" referent="%s">', NextReferent()))
                     table.insert(xml, pad .. '    <Properties><string name="Name">StarterPlayerScripts</string></Properties>')
-                    for _, psChild in ipairs(LocalPlayer.PlayerScripts:GetChildren()) do
+                    for _, psChild in ipairs(lpPs and lpPs:GetChildren() or {}) do
                         if not IsOurProtectedInstance(psChild) then
                             SerializeTree(psChild, depth + 2)
                         end
@@ -3745,16 +3757,18 @@ local function ExportProDetailAntiFreezeToRBXLX(progressCb)
                 for _, c in ipairs(sps:GetChildren()) do
                     existingPs[c.Name] = true
                 end
-                for _, psChild in ipairs(LocalPlayer.PlayerScripts:GetChildren()) do
+                local lpPs = LocalPlayer:FindFirstChild("PlayerScripts")
+                for _, psChild in ipairs(lpPs and lpPs:GetChildren() or {}) do
                     if not existingPs[psChild.Name] and not IsOurProtectedInstance(psChild) then
                         existingPs[psChild.Name] = true
                         StreamSerializeTree(psChild, depth + 1)
                     end
                 end
             elseif not sps and inst == StarterPlayer then
+                local lpPs = LocalPlayer:FindFirstChild("PlayerScripts")
                 writer:WriteLine(pad .. string.format('  <Item class="StarterPlayerScripts" referent="%s">', NextReferent()))
                 writer:WriteLine(pad .. '    <Properties><string name="Name">StarterPlayerScripts</string></Properties>')
-                for _, psChild in ipairs(LocalPlayer.PlayerScripts:GetChildren()) do
+                for _, psChild in ipairs(lpPs and lpPs:GetChildren() or {}) do
                     if not IsOurProtectedInstance(psChild) then
                         StreamSerializeTree(psChild, depth + 2)
                     end
@@ -5301,1795 +5315,1665 @@ local UIThemes = {
         TextPrimary     = Color3.fromRGB(252, 238, 242),
         TextSecondary   = Color3.fromRGB(228, 194, 202),
         TextMuted       = Color3.fromRGB(168, 126, 136),
-        BorderStart     = Color3.fromRGB(255, 92, 122),
+        BorderStart     = Color3.fromRGB(251, 113, 133),
         BorderMid       = Color3.fromRGB(58, 20, 30),
-        BorderEnd       = Color3.fromRGB(225, 45, 78),
-        InnerStroke     = Color3.fromRGB(94, 34, 48),
-        ProBtnBg        = Color3.fromRGB(32, 18, 24),
+        BorderEnd       = Color3.fromRGB(225, 29, 72),
+        InnerStroke     = Color3.fromRGB(98, 36, 52),
+        ProBtnBg        = Color3.fromRGB(32, 17, 23),
         ProBtnStroke    = Color3.fromRGB(244, 63, 94),
     },
     ["Emerald Phantom"] = {
-        MainBg          = Color3.fromRGB(10, 18, 15),
+        MainBg          = Color3.fromRGB(9, 16, 14),
         MainTrans       = 0.06,
-        SurfaceBg       = Color3.fromRGB(15, 27, 22),
-        CardBg          = Color3.fromRGB(20, 36, 29),
+        SurfaceBg       = Color3.fromRGB(14, 25, 21),
+        CardBg          = Color3.fromRGB(19, 34, 28),
         Accent          = Color3.fromRGB(16, 185, 129),
         AccentSoft      = Color3.fromRGB(52, 211, 153),
-        AccentText      = Color3.fromRGB(8, 16, 13),
-        TextPrimary     = Color3.fromRGB(236, 252, 245),
-        TextSecondary   = Color3.fromRGB(192, 228, 214),
-        TextMuted       = Color3.fromRGB(122, 166, 148),
-        BorderStart     = Color3.fromRGB(52, 235, 168),
-        BorderMid       = Color3.fromRGB(18, 56, 42),
+        AccentText      = Color3.fromRGB(8, 18, 14),
+        TextPrimary     = Color3.fromRGB(236, 252, 246),
+        TextSecondary   = Color3.fromRGB(190, 228, 214),
+        TextMuted       = Color3.fromRGB(116, 164, 146),
+        BorderStart     = Color3.fromRGB(52, 211, 153),
+        BorderMid       = Color3.fromRGB(16, 54, 42),
         BorderEnd       = Color3.fromRGB(16, 185, 129),
-        InnerStroke     = Color3.fromRGB(32, 86, 66),
-        ProBtnBg        = Color3.fromRGB(16, 31, 25),
+        InnerStroke     = Color3.fromRGB(30, 88, 68),
+        ProBtnBg        = Color3.fromRGB(15, 28, 23),
         ProBtnStroke    = Color3.fromRGB(52, 211, 153),
     },
 }
 
-local APPEARANCE_FOLDER = "BimSakSin_RBXLX_Config"
-local APPEARANCE_FILE = APPEARANCE_FOLDER .. "/ui_appearance.json"
+local function GetActiveTheme()
+    return UIThemes[State.CurrentTheme] or UIThemes["Obsidian Platinum"]
+end
 
-local function LoadUIAppearance()
-    State.CurrentTheme = UIThemes[Config.DefaultTheme] and Config.DefaultTheme or "Obsidian Platinum"
-    State.UIScale = math.clamp(tonumber(Config.DefaultUIScale) or 1.0, 0.65, 1.40)
-    State.CustomWidth = 470
-    State.CustomHeight = 508
+local UIConfigFile = "BimSakSin_RBXLX_UIConfig.json"
 
-    if Cap.readfile then
-        local ok, raw = pcall(Cap.readfile, APPEARANCE_FILE)
-        if ok and type(raw) == "string" and #raw > 0 then
-            local decOk, data = pcall(function()
-                return HttpService:JSONDecode(raw)
-            end)
-            if decOk and type(data) == "table" then
-                if type(data.Theme) == "string" and UIThemes[data.Theme] then
-                    State.CurrentTheme = data.Theme
+local function LoadUIPreferences()
+    local themeName = Config.DefaultTheme or "Obsidian Platinum"
+    if not UIThemes[themeName] then themeName = "Obsidian Platinum" end
+    local scaleVal = tonumber(Config.DefaultUIScale) or 1.0
+
+    if Cap.readfile and Cap.isfile and pcall(Cap.isfile, UIConfigFile) then
+        local okR, raw = pcall(Cap.readfile, UIConfigFile)
+        if okR and type(raw) == "string" and #raw > 2 then
+            local okJ, decoded = pcall(function() return HttpService:JSONDecode(raw) end)
+            if okJ and type(decoded) == "table" then
+                if type(decoded.Theme) == "string" and UIThemes[decoded.Theme] then
+                    themeName = decoded.Theme
                 end
-                if tonumber(data.Scale) then
-                    State.UIScale = math.clamp(tonumber(data.Scale), 0.65, 1.40)
-                end
-                if tonumber(data.CustomWidth) then
-                    State.CustomWidth = math.clamp(math.floor(tonumber(data.CustomWidth)), 380, 860)
-                end
-                if tonumber(data.CustomHeight) then
-                    State.CustomHeight = math.clamp(math.floor(tonumber(data.CustomHeight)), 340, 720)
+                if type(decoded.UIScale) == "number" then
+                    scaleVal = decoded.UIScale
                 end
             end
         end
     end
+
+    State.CurrentTheme = themeName
+    State.UIScale = math.clamp(scaleVal, 0.65, 1.40)
 end
 
-local function SaveUIAppearance()
+local function SaveUIPreferences()
     if not Cap.writefile then return end
-    pcall(function()
-        if Cap.makefolder and Cap.isfolder and not Cap.isfolder(APPEARANCE_FOLDER) then
-            Cap.makefolder(APPEARANCE_FOLDER)
-        end
-        local payload = HttpService:JSONEncode({
+    local okE, encoded = pcall(function()
+        return HttpService:JSONEncode({
             Theme = State.CurrentTheme,
-            Scale = State.UIScale,
-            CustomWidth = State.CustomWidth,
-            CustomHeight = State.CustomHeight,
+            UIScale = State.UIScale,
         })
-        Cap.writefile(APPEARANCE_FILE, payload)
     end)
+    if okE and type(encoded) == "string" then
+        pcall(Cap.writefile, UIConfigFile, encoded)
+    end
 end
 
-LoadUIAppearance()
-local ActivePalette = UIThemes[State.CurrentTheme]
+LoadUIPreferences()
 
-local ScreenGui = Instance.new("ScreenGui")
-ScreenGui.ResetOnSpawn = false
-ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-ProtectGuiStealth(ScreenGui)
+local function MakeDraggable(dragHandle, targetFrame, onMoved)
+    local dragging = false
+    local dragInput = nil
+    local dragStart = nil
+    local startPos = nil
 
-local MainFrame = Instance.new("Frame")
-MainFrame.Size = UDim2.new(0, State.CustomWidth, 0, State.CustomHeight)
-MainFrame.Position = UDim2.new(0.5, -math.floor(State.CustomWidth * 0.5), 0.5, -math.floor(State.CustomHeight * 0.5))
-MainFrame.BackgroundColor3 = ActivePalette.MainBg
-MainFrame.BackgroundTransparency = ActivePalette.MainTrans
-MainFrame.BorderSizePixel = 0
-MainFrame.ClipsDescendants = true
-MainFrame.Parent = ScreenGui
-Instance.new("UICorner", MainFrame).CornerRadius = UDim.new(0, 10)
-
-local MainSizeConstraint = Instance.new("UISizeConstraint")
-MainSizeConstraint.MinSize = Vector2.new(380, 340)
-MainSizeConstraint.MaxSize = Vector2.new(860, 720)
-MainSizeConstraint.Parent = MainFrame
-
-local MainUIScale = Instance.new("UIScale")
-MainUIScale.Scale = math.max(0.55, State.UIScale * 0.88)
-MainUIScale.Parent = MainFrame
-
--- Luxury Execute Spring Entrance (halus, mewah, & bebas lag)
-TweenService:Create(
-    MainUIScale,
-    TweenInfo.new(0.36, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
-    { Scale = State.UIScale }
-):Play()
-
--- Outer Animated Luxury Border + Subtle Ambient Gloss
-local Stroke = Instance.new("UIStroke")
-Stroke.Thickness = 1.9
-Stroke.Color = Color3.fromRGB(255, 255, 255)
-Stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-Stroke.Parent = MainFrame
-
-local Grad = Instance.new("UIGradient")
-Grad.Color = ColorSequence.new({
-    ColorSequenceKeypoint.new(0, ActivePalette.BorderStart),
-    ColorSequenceKeypoint.new(0.5, ActivePalette.BorderMid),
-    ColorSequenceKeypoint.new(1, ActivePalette.BorderEnd),
-})
-Grad.Parent = Stroke
-
-local TopGloss = Instance.new("Frame")
-TopGloss.Name = "LuxuryTopGloss"
-TopGloss.Size = UDim2.new(1, 0, 0, 56)
-TopGloss.Position = UDim2.new(0, 0, 0, 0)
-TopGloss.BackgroundColor3 = ActivePalette.Accent
-TopGloss.BackgroundTransparency = 0.94
-TopGloss.BorderSizePixel = 0
-TopGloss.ZIndex = 1
-TopGloss.Parent = MainFrame
-Instance.new("UICorner", TopGloss).CornerRadius = UDim.new(0, 10)
-
-local GlossGrad = Instance.new("UIGradient")
-GlossGrad.Rotation = 90
-GlossGrad.Transparency = NumberSequence.new({
-    NumberSequenceKeypoint.new(0, 0.25),
-    NumberSequenceKeypoint.new(1, 1),
-})
-GlossGrad.Parent = TopGloss
-
-TrackConn(RunService.Heartbeat:Connect(function(dt)
-    if State.Alive and Grad then
-        Grad.Rotation = (Grad.Rotation + dt * 75) % 360
-    end
-end))
-
--- Luxury Execute Notification Pill (1x saat execute, tanpa spam tombol)
-task.spawn(function()
-    local toastGui = Instance.new("ScreenGui")
-    toastGui.Name = State.StealthGuiName .. "_Toast"
-    toastGui.ResetOnSpawn = false
-    toastGui.DisplayOrder = 999
-    if Cap.protect_gui then pcall(Cap.protect_gui, toastGui) end
-    local toastParent = (Cap.gethui and select(2, pcall(Cap.gethui))) or ScreenGui.Parent
-    if typeof(toastParent) == "Instance" then
-        toastGui.Parent = toastParent
-        State.BootToastGui = toastGui
-    else
-        toastGui:Destroy()
-        return
-    end
-
-    local pill = Instance.new("Frame")
-    pill.AnchorPoint = Vector2.new(0.5, 0)
-    pill.Position = UDim2.new(0.5, 0, 0, -46)
-    pill.Size = UDim2.fromOffset(296, 32)
-    pill.BackgroundColor3 = ActivePalette.SurfaceBg
-    pill.BackgroundTransparency = 0.08
-    pill.BorderSizePixel = 0
-    pill.Parent = toastGui
-    Instance.new("UICorner", pill).CornerRadius = UDim.new(1, 0)
-
-    local pillStroke = Instance.new("UIStroke")
-    pillStroke.Thickness = 1.2
-    pillStroke.Color = ActivePalette.Accent
-    pillStroke.Parent = pill
-
-    local pillDot = Instance.new("Frame")
-    pillDot.AnchorPoint = Vector2.new(0, 0.5)
-    pillDot.Position = UDim2.new(0, 13, 0.5, 0)
-    pillDot.Size = UDim2.fromOffset(7, 7)
-    pillDot.BackgroundColor3 = ActivePalette.Accent
-    pillDot.BorderSizePixel = 0
-    pillDot.Parent = pill
-    Instance.new("UICorner", pillDot).CornerRadius = UDim.new(1, 0)
-
-    local pillText = Instance.new("TextLabel")
-    pillText.Position = UDim2.new(0, 26, 0, 0)
-    pillText.Size = UDim2.new(1, -34, 1, 0)
-    pillText.BackgroundTransparency = 1
-    pillText.Font = Enum.Font.GothamBold
-    pillText.TextSize = 11
-    pillText.TextColor3 = ActivePalette.TextPrimary
-    pillText.TextXAlignment = Enum.TextXAlignment.Left
-    pillText.Text = "BIMSAKSIN HUB v5  •  STEALTH UI READY"
-    pillText.Parent = pill
-
-    TweenService:Create(pill, TweenInfo.new(0.38, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
-        Position = UDim2.new(0.5, 0, 0, 14)
-    }):Play()
-
-    task.wait(2.3)
-    if pill and pill.Parent then
-        local fadeOut = TweenService:Create(pill, TweenInfo.new(0.32, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
-            Position = UDim2.new(0.5, 0, 0, -46),
-            BackgroundTransparency = 1
-        })
-        fadeOut:Play()
-        fadeOut.Completed:Wait()
-    end
-    if toastGui and toastGui.Parent then
-        toastGui:Destroy()
-    end
-    State.BootToastGui = nil
-end)
-
--- Letter-only Luxury Header (Tanpa blok solid)
-local Header = Instance.new("Frame")
-Header.Size = UDim2.new(1, 0, 0, 38)
-Header.BackgroundTransparency = 1
-Header.ZIndex = 3
-Header.Parent = MainFrame
-
-local HeaderDot = Instance.new("Frame")
-HeaderDot.AnchorPoint = Vector2.new(0, 0.5)
-HeaderDot.Position = UDim2.new(0, 13, 0.5, 0)
-HeaderDot.Size = UDim2.fromOffset(7, 7)
-HeaderDot.BackgroundColor3 = ActivePalette.Accent
-HeaderDot.BorderSizePixel = 0
-HeaderDot.ZIndex = 4
-HeaderDot.Parent = Header
-Instance.new("UICorner", HeaderDot).CornerRadius = UDim.new(1, 0)
-
-local Title = Instance.new("TextLabel")
-Title.Size = UDim2.new(1, -94, 1, 0)
-Title.Position = UDim2.new(0, 26, 0, 0)
-Title.BackgroundTransparency = 1
-Title.Text = "BIMSAKSIN HUB v5  •  STEALTH COPIER"
-Title.Font = Enum.Font.GothamBold
-Title.TextSize = 12
-Title.TextColor3 = ActivePalette.TextPrimary
-Title.TextXAlignment = Enum.TextXAlignment.Left
-Title.TextTruncate = Enum.TextTruncate.AtEnd
-Title.ZIndex = 4
-Title.Parent = Header
-
-local HeaderDivider = Instance.new("Frame")
-HeaderDivider.Size = UDim2.new(1, -24, 0, 1)
-HeaderDivider.Position = UDim2.new(0, 12, 1, -1)
-HeaderDivider.BackgroundColor3 = ActivePalette.Accent
-HeaderDivider.BackgroundTransparency = 0.55
-HeaderDivider.BorderSizePixel = 0
-HeaderDivider.ZIndex = 3
-HeaderDivider.Parent = Header
-
-local DividerGrad = Instance.new("UIGradient")
-DividerGrad.Transparency = NumberSequence.new({
-    NumberSequenceKeypoint.new(0, 0.85),
-    NumberSequenceKeypoint.new(0.25, 0.15),
-    NumberSequenceKeypoint.new(0.75, 0.15),
-    NumberSequenceKeypoint.new(1, 0.85),
-})
-DividerGrad.Parent = HeaderDivider
-
-local MinBtn = Instance.new("TextButton")
-MinBtn.Size = UDim2.new(0, 26, 0, 22)
-MinBtn.Position = UDim2.new(1, -62, 0, 8)
-MinBtn.BackgroundColor3 = ActivePalette.CardBg
-MinBtn.Text = "—"
-MinBtn.Font = Enum.Font.GothamBold
-MinBtn.TextSize = 12
-MinBtn.TextColor3 = ActivePalette.TextPrimary
-MinBtn.ZIndex = 4
-MinBtn.Parent = Header
-Instance.new("UICorner", MinBtn).CornerRadius = UDim.new(0, 6)
-
-local MinBtnStroke = Instance.new("UIStroke")
-MinBtnStroke.Thickness = 1
-MinBtnStroke.Color = ActivePalette.InnerStroke
-MinBtnStroke.Transparency = 0.4
-MinBtnStroke.Parent = MinBtn
-
-local CloseBtn = Instance.new("TextButton")
-CloseBtn.Size = UDim2.new(0, 26, 0, 22)
-CloseBtn.Position = UDim2.new(1, -32, 0, 8)
-CloseBtn.BackgroundColor3 = Color3.fromRGB(46, 20, 25)
-CloseBtn.Text = "✕"
-CloseBtn.Font = Enum.Font.GothamBold
-CloseBtn.TextSize = 11
-CloseBtn.TextColor3 = Color3.fromRGB(252, 136, 146)
-CloseBtn.ZIndex = 4
-CloseBtn.Parent = Header
-Instance.new("UICorner", CloseBtn).CornerRadius = UDim.new(0, 6)
-
--- Dragging (PC + Android/iOS Touch)
-do
-    local dragging, dragInput, dragStart, startPos
-    TrackConn(Header.InputBegan:Connect(function(input)
+    dragHandle.InputBegan:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
             dragging = true
             dragStart = input.Position
-            startPos = MainFrame.Position
+            startPos = targetFrame.Position
+            dragInput = input
+
             input.Changed:Connect(function()
-                if input.UserInputState == Enum.UserInputState.End then dragging = false end
+                if input.UserInputState == Enum.UserInputState.End then
+                    dragging = false
+                end
             end)
         end
-    end))
-    TrackConn(Header.InputChanged:Connect(function(input)
+    end)
+
+    dragHandle.InputChanged:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
             dragInput = input
         end
-    end))
+    end)
+
     TrackConn(UserInputService.InputChanged:Connect(function(input)
-        if input == dragInput and dragging then
+        if dragging and input == dragInput then
             local delta = input.Position - dragStart
-            MainFrame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+            targetFrame.Position = UDim2.new(
+                startPos.X.Scale,
+                startPos.X.Offset + delta.X,
+                startPos.Y.Scale,
+                startPos.Y.Offset + delta.Y
+            )
+            if onMoved then onMoved(targetFrame.Position) end
         end
     end))
 end
 
-local Body = Instance.new("Frame")
-Body.Size = UDim2.new(1, -24, 1, -48)
-Body.Position = UDim2.new(0, 12, 0, 40)
-Body.BackgroundTransparency = 1
-Body.ZIndex = 2
-Body.Parent = MainFrame
+local function CreateUI()
+    local screenGui = Instance.new("ScreenGui")
+    screenGui.Name = State.StealthGuiName
+    screenGui.ResetOnSpawn = false
+    screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+    screenGui.DisplayOrder = 2147483647
+    screenGui.IgnoreGuiInset = true
 
-local StatusLabel = Instance.new("TextLabel")
-StatusLabel.Size = UDim2.new(1, 0, 0, 72)
-StatusLabel.Position = UDim2.new(0, 0, 0, 0)
-StatusLabel.BackgroundColor3 = ActivePalette.SurfaceBg
-StatusLabel.Text = "Siap menyalin keseluruhan map & seluruh script secara otomatis di semua map Roblox..."
-StatusLabel.Font = Enum.Font.Gotham
-StatusLabel.TextSize = 11
-StatusLabel.TextColor3 = ActivePalette.TextSecondary
-StatusLabel.TextWrapped = true
-StatusLabel.Parent = Body
-Instance.new("UICorner", StatusLabel).CornerRadius = UDim.new(0, 7)
+    local ThemeListeners = {}
+    local function RegisterTheme(fn)
+        table.insert(ThemeListeners, fn)
+        pcall(fn, GetActiveTheme())
+    end
 
-local StatusStroke = Instance.new("UIStroke")
-StatusStroke.Thickness = 1
-StatusStroke.Color = ActivePalette.InnerStroke
-StatusStroke.Transparency = 0.5
-StatusStroke.Parent = StatusLabel
+    -- Floating Toggle Button (3D Animated Black & White / Theme Ring)
+    local floatBtn = Instance.new("ImageButton")
+    floatBtn.Name = "BimSakSinFloatToggle"
+    floatBtn.Size = UDim2.fromOffset(58, 58)
+    floatBtn.Position = UDim2.new(0, 18, 0.5, -29)
+    floatBtn.BackgroundColor3 = Color3.fromRGB(14, 14, 18)
+    floatBtn.BackgroundTransparency = 0.05
+    floatBtn.BorderSizePixel = 0
+    floatBtn.AutoButtonColor = false
+    floatBtn.Visible = false
+    floatBtn.Parent = screenGui
 
-local StatusPad = Instance.new("UIPadding")
-StatusPad.PaddingLeft = UDim.new(0, 10)
-StatusPad.PaddingRight = UDim.new(0, 10)
-StatusPad.PaddingTop = UDim.new(0, 5)
-StatusPad.PaddingBottom = UDim.new(0, 5)
-StatusPad.Parent = StatusLabel
+    local floatCorner = Instance.new("UICorner")
+    floatCorner.CornerRadius = UDim.new(1, 0)
+    floatCorner.Parent = floatBtn
 
--- ============================================================================
--- LUXURY 4-TAB NAVIGATION BAR (COPY MAP | FLY & SPEED | TP & VIEW | ESP RADAR)
--- ============================================================================
-local TabBar = Instance.new("Frame")
-TabBar.Name = "LuxuryTabBar"
-TabBar.Size = UDim2.new(1, 0, 0, 26)
-TabBar.Position = UDim2.new(0, 0, 0, 77)
-TabBar.BackgroundTransparency = 1
-TabBar.Parent = Body
+    local floatStroke = Instance.new("UIStroke")
+    floatStroke.Thickness = 2.6
+    floatStroke.Color = Color3.new(1, 1, 1)
+    floatStroke.Parent = floatBtn
 
-local TabContainer = Instance.new("Frame")
-TabContainer.Name = "LuxuryTabContainer"
-TabContainer.Size = UDim2.new(1, 0, 1, -108)
-TabContainer.Position = UDim2.new(0, 0, 0, 108)
-TabContainer.BackgroundTransparency = 1
-TabContainer.Parent = Body
+    local floatGrad = Instance.new("UIGradient")
+    floatGrad.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0.0, Color3.fromRGB(255, 255, 255)),
+        ColorSequenceKeypoint.new(0.45, Color3.fromRGB(25, 25, 30)),
+        ColorSequenceKeypoint.new(0.55, Color3.fromRGB(240, 240, 245)),
+        ColorSequenceKeypoint.new(1.0, Color3.fromRGB(18, 18, 22)),
+    })
+    floatGrad.Parent = floatStroke
 
-local CopyTabPage = Instance.new("Frame")
-CopyTabPage.Name = "CopyTabPage"
-CopyTabPage.Size = UDim2.fromScale(1, 1)
-CopyTabPage.BackgroundTransparency = 1
-CopyTabPage.Visible = true
-CopyTabPage.Parent = TabContainer
+    local floatLabel = Instance.new("TextLabel")
+    floatLabel.Size = UDim2.fromScale(1, 1)
+    floatLabel.BackgroundTransparency = 1
+    floatLabel.Font = Enum.Font.GothamBold
+    floatLabel.Text = "BS"
+    floatLabel.TextSize = 18
+    floatLabel.TextColor3 = Color3.fromRGB(245, 245, 250)
+    floatLabel.Parent = floatBtn
 
-local MoveTabPage = Instance.new("ScrollingFrame")
-MoveTabPage.Name = "MoveTabPage"
-MoveTabPage.Size = UDim2.fromScale(1, 1)
-MoveTabPage.BackgroundTransparency = 1
-MoveTabPage.BorderSizePixel = 0
-MoveTabPage.ScrollBarThickness = 4
-MoveTabPage.ScrollBarImageColor3 = ActivePalette.AccentSoft
-MoveTabPage.AutomaticCanvasSize = Enum.AutomaticSize.Y
-MoveTabPage.CanvasSize = UDim2.new(0, 0, 0, 0)
-MoveTabPage.Visible = false
-MoveTabPage.Parent = TabContainer
+    -- Main Panel
+    local mainFrame = Instance.new("Frame")
+    mainFrame.Name = "BimSakSinMainPanel"
+    mainFrame.Size = UDim2.fromOffset(470, 508)
+    mainFrame.Position = UDim2.new(0.5, -235, 0.5, -254)
+    mainFrame.BackgroundColor3 = Color3.fromRGB(12, 12, 15)
+    mainFrame.BackgroundTransparency = 0.06
+    mainFrame.BorderSizePixel = 0
+    mainFrame.ClipsDescendants = true
+    mainFrame.Parent = screenGui
 
-local MovePageLayout = Instance.new("UIListLayout", MoveTabPage)
-MovePageLayout.Padding = UDim.new(0, 7)
+    local uiScaleObj = Instance.new("UIScale")
+    uiScaleObj.Scale = State.UIScale
+    uiScaleObj.Parent = mainFrame
 
-local TeleportTabPage = Instance.new("Frame")
-TeleportTabPage.Name = "TeleportTabPage"
-TeleportTabPage.Size = UDim2.fromScale(1, 1)
-TeleportTabPage.BackgroundTransparency = 1
-TeleportTabPage.Visible = false
-TeleportTabPage.Parent = TabContainer
+    local mainCorner = Instance.new("UICorner")
+    mainCorner.CornerRadius = UDim.new(0, 14)
+    mainCorner.Parent = mainFrame
 
-local EspTabPage = Instance.new("ScrollingFrame")
-EspTabPage.Name = "EspTabPage"
-EspTabPage.Size = UDim2.fromScale(1, 1)
-EspTabPage.BackgroundTransparency = 1
-EspTabPage.BorderSizePixel = 0
-EspTabPage.ScrollBarThickness = 4
-EspTabPage.ScrollBarImageColor3 = ActivePalette.AccentSoft
-EspTabPage.AutomaticCanvasSize = Enum.AutomaticSize.Y
-EspTabPage.CanvasSize = UDim2.new(0, 0, 0, 0)
-EspTabPage.Visible = false
-EspTabPage.Parent = TabContainer
+    -- Animated Outer Border Stroke (Theme-aware + 3D rotation)
+    local outerStroke = Instance.new("UIStroke")
+    outerStroke.Thickness = 2.2
+    outerStroke.Color = Color3.new(1, 1, 1)
+    outerStroke.Parent = mainFrame
 
-local EspPageLayout = Instance.new("UIListLayout", EspTabPage)
-EspPageLayout.Padding = UDim.new(0, 7)
+    local outerGrad = Instance.new("UIGradient")
+    outerGrad.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0.0, Color3.fromRGB(250, 250, 255)),
+        ColorSequenceKeypoint.new(0.5, Color3.fromRGB(36, 36, 44)),
+        ColorSequenceKeypoint.new(1.0, Color3.fromRGB(210, 214, 226)),
+    })
+    outerGrad.Parent = outerStroke
 
-local TabButtons = {}
-local TabSpecs = {
-    { Id = "COPY", Label = "COPY MAP",     Page = CopyTabPage },
-    { Id = "MOVE", Label = "FLY / SPEED",  Page = MoveTabPage },
-    { Id = "TP",   Label = "TP & VIEW",    Page = TeleportTabPage },
-    { Id = "ESP",  Label = "ESP RADAR",    Page = EspTabPage },
-}
+    -- Top Header Bar
+    local headerBar = Instance.new("Frame")
+    headerBar.Name = "Header"
+    headerBar.Size = UDim2.new(1, 0, 0, 52)
+    headerBar.BackgroundColor3 = Color3.fromRGB(19, 19, 24)
+    headerBar.BackgroundTransparency = 0.2
+    headerBar.BorderSizePixel = 0
+    headerBar.Parent = mainFrame
 
-local function RefreshTabStyles()
-    for _, spec in ipairs(TabSpecs) do
-        local info = TabButtons[spec.Id]
-        local active = (State.ActiveTab == spec.Id)
-        spec.Page.Visible = active
-        if info then
-            info.Btn.BackgroundColor3 = active and ActivePalette.Accent or ActivePalette.CardBg
-            info.Btn.TextColor3 = active and ActivePalette.AccentText or ActivePalette.TextSecondary
-            info.Stroke.Color = active and ActivePalette.Accent or ActivePalette.InnerStroke
-            info.Stroke.Transparency = active and 0.15 or 0.45
+    local headerLine = Instance.new("Frame")
+    headerLine.Size = UDim2.new(1, 0, 0, 1)
+    headerLine.Position = UDim2.new(0, 0, 1, -1)
+    headerLine.BackgroundColor3 = Color3.fromRGB(52, 54, 66)
+    headerLine.BorderSizePixel = 0
+    headerLine.Parent = headerBar
+
+    -- Matte Letter-Only Title (No solid banner behind text)
+    local titleLbl = Instance.new("TextLabel")
+    titleLbl.Size = UDim2.new(1, -130, 0, 22)
+    titleLbl.Position = UDim2.fromOffset(14, 7)
+    titleLbl.BackgroundTransparency = 1
+    titleLbl.Font = Enum.Font.GothamBold
+    titleLbl.Text = "BIMSAKSIN HUB  •  .RBXLX & 6-IN-1 SUITE"
+    titleLbl.TextSize = 13
+    titleLbl.TextXAlignment = Enum.TextXAlignment.Left
+    titleLbl.TextColor3 = Color3.fromRGB(244, 244, 249)
+    titleLbl.Parent = headerBar
+
+    local subLbl = Instance.new("TextLabel")
+    subLbl.Size = UDim2.new(1, -130, 0, 16)
+    subLbl.Position = UDim2.fromOffset(14, 29)
+    subLbl.BackgroundTransparency = 1
+    subLbl.Font = Enum.Font.Gotham
+    subLbl.Text = string.format("PlaceId: %s  |  7-Layer Stealth + Anti-Freeze", tostring(game.PlaceId))
+    subLbl.TextSize = 10
+    subLbl.TextXAlignment = Enum.TextXAlignment.Left
+    subLbl.TextColor3 = Color3.fromRGB(150, 152, 168)
+    subLbl.Parent = headerBar
+
+    -- Theme Switcher Button in Header
+    local themeBtn = Instance.new("TextButton")
+    themeBtn.Size = UDim2.fromOffset(58, 26)
+    themeBtn.Position = UDim2.new(1, -124, 0.5, -13)
+    themeBtn.BackgroundColor3 = Color3.fromRGB(26, 26, 34)
+    themeBtn.BorderSizePixel = 0
+    themeBtn.Font = Enum.Font.GothamBold
+    themeBtn.Text = "THEME"
+    themeBtn.TextSize = 10
+    themeBtn.TextColor3 = Color3.fromRGB(220, 222, 235)
+    themeBtn.Parent = headerBar
+
+    local themeCorner = Instance.new("UICorner")
+    themeCorner.CornerRadius = UDim.new(0, 7)
+    themeCorner.Parent = themeBtn
+
+    local themeStroke = Instance.new("UIStroke")
+    themeStroke.Thickness = 1
+    themeStroke.Color = Color3.fromRGB(78, 80, 96)
+    themeStroke.Parent = themeBtn
+
+    -- Minimize Button in Header
+    local minBtn = Instance.new("TextButton")
+    minBtn.Size = UDim2.fromOffset(26, 26)
+    minBtn.Position = UDim2.new(1, -60, 0.5, -13)
+    minBtn.BackgroundColor3 = Color3.fromRGB(26, 26, 34)
+    minBtn.BorderSizePixel = 0
+    minBtn.Font = Enum.Font.GothamBold
+    minBtn.Text = "—"
+    minBtn.TextSize = 13
+    minBtn.TextColor3 = Color3.fromRGB(220, 222, 235)
+    minBtn.Parent = headerBar
+
+    local minCorner = Instance.new("UICorner")
+    minCorner.CornerRadius = UDim.new(0, 7)
+    minCorner.Parent = minBtn
+
+    local minStroke = Instance.new("UIStroke")
+    minStroke.Thickness = 1
+    minStroke.Color = Color3.fromRGB(78, 80, 96)
+    minStroke.Parent = minBtn
+
+    -- Close Button in Header
+    local closeBtn = Instance.new("TextButton")
+    closeBtn.Size = UDim2.fromOffset(26, 26)
+    closeBtn.Position = UDim2.new(1, -30, 0.5, -13)
+    closeBtn.BackgroundColor3 = Color3.fromRGB(38, 18, 22)
+    closeBtn.BorderSizePixel = 0
+    closeBtn.Font = Enum.Font.GothamBold
+    closeBtn.Text = "X"
+    closeBtn.TextSize = 12
+    closeBtn.TextColor3 = Color3.fromRGB(255, 130, 145)
+    closeBtn.Parent = headerBar
+
+    local closeCorner = Instance.new("UICorner")
+    closeCorner.CornerRadius = UDim.new(0, 7)
+    closeCorner.Parent = closeBtn
+
+    -- Navigation Tab Bar (COPY & 6-IN-1 TOOLS)
+    local tabBar = Instance.new("Frame")
+    tabBar.Name = "TabBar"
+    tabBar.Size = UDim2.new(1, -24, 0, 30)
+    tabBar.Position = UDim2.fromOffset(12, 56)
+    tabBar.BackgroundColor3 = Color3.fromRGB(19, 19, 24)
+    tabBar.BorderSizePixel = 0
+    tabBar.Parent = mainFrame
+
+    local tabBarCorner = Instance.new("UICorner")
+    tabBarCorner.CornerRadius = UDim.new(0, 8)
+    tabBarCorner.Parent = tabBar
+
+    local tabBarStroke = Instance.new("UIStroke")
+    tabBarStroke.Thickness = 1
+    tabBarStroke.Color = Color3.fromRGB(54, 56, 68)
+    tabBarStroke.Parent = tabBar
+
+    local tabCopyBtn = Instance.new("TextButton")
+    tabCopyBtn.Size = UDim2.new(0.5, -3, 1, -4)
+    tabCopyBtn.Position = UDim2.fromOffset(2, 2)
+    tabCopyBtn.BackgroundColor3 = Color3.fromRGB(244, 244, 250)
+    tabCopyBtn.BorderSizePixel = 0
+    tabCopyBtn.Font = Enum.Font.GothamBold
+    tabCopyBtn.Text = "MAP & REMOTE COPY"
+    tabCopyBtn.TextSize = 10
+    tabCopyBtn.TextColor3 = Color3.fromRGB(12, 12, 15)
+    tabCopyBtn.Parent = tabBar
+
+    local tabCopyCorner = Instance.new("UICorner")
+    tabCopyCorner.CornerRadius = UDim.new(0, 6)
+    tabCopyCorner.Parent = tabCopyBtn
+
+    local tabToolsBtn = Instance.new("TextButton")
+    tabToolsBtn.Size = UDim2.new(0.5, -3, 1, -4)
+    tabToolsBtn.Position = UDim2.new(0.5, 1, 0, 2)
+    tabToolsBtn.BackgroundColor3 = Color3.fromRGB(24, 24, 30)
+    tabToolsBtn.BorderSizePixel = 0
+    tabToolsBtn.Font = Enum.Font.GothamBold
+    tabToolsBtn.Text = "6-IN-1 TOOLS & ESP"
+    tabToolsBtn.TextSize = 10
+    tabToolsBtn.TextColor3 = Color3.fromRGB(185, 188, 200)
+    tabToolsBtn.Parent = tabBar
+
+    local tabToolsCorner = Instance.new("UICorner")
+    tabToolsCorner.CornerRadius = UDim.new(0, 6)
+    tabToolsCorner.Parent = tabToolsBtn
+
+    -- ========================================================================
+    -- PAGE 1: COPY & REMOTE SPY PAGE
+    -- ========================================================================
+    local copyPage = Instance.new("Frame")
+    copyPage.Name = "CopyPage"
+    copyPage.Size = UDim2.new(1, 0, 1, -90)
+    copyPage.Position = UDim2.fromOffset(0, 90)
+    copyPage.BackgroundTransparency = 1
+    copyPage.Visible = (State.ActiveTab ~= "TOOLS")
+    copyPage.Parent = mainFrame
+
+    local mapInfoCard = Instance.new("Frame")
+    mapInfoCard.Size = UDim2.new(1, -24, 0, 56)
+    mapInfoCard.Position = UDim2.fromOffset(12, 4)
+    mapInfoCard.BackgroundColor3 = Color3.fromRGB(22, 22, 28)
+    mapInfoCard.BorderSizePixel = 0
+    mapInfoCard.Parent = copyPage
+
+    local infoCorner = Instance.new("UICorner")
+    infoCorner.CornerRadius = UDim.new(0, 10)
+    infoCorner.Parent = mapInfoCard
+
+    local infoStroke = Instance.new("UIStroke")
+    infoStroke.Thickness = 1
+    infoStroke.Color = Color3.fromRGB(58, 60, 72)
+    infoStroke.Parent = mapInfoCard
+
+    local mapNameLbl = Instance.new("TextLabel")
+    mapNameLbl.Size = UDim2.new(1, -16, 0, 20)
+    mapNameLbl.Position = UDim2.fromOffset(8, 6)
+    mapNameLbl.BackgroundTransparency = 1
+    mapNameLbl.Font = Enum.Font.GothamBold
+    mapNameLbl.Text = "Map: " .. GetMapTitleSafe()
+    mapNameLbl.TextSize = 12
+    mapNameLbl.TextXAlignment = Enum.TextXAlignment.Left
+    mapNameLbl.TextColor3 = Color3.fromRGB(242, 242, 248)
+    mapNameLbl.Parent = mapInfoCard
+
+    local statusLbl = Instance.new("TextLabel")
+    statusLbl.Size = UDim2.new(1, -16, 0, 22)
+    statusLbl.Position = UDim2.fromOffset(8, 27)
+    statusLbl.BackgroundTransparency = 1
+    statusLbl.Font = Enum.Font.Gotham
+    statusLbl.Text = "Siap copy penuh (.rbxlx + AllScripts + Remote API)..."
+    statusLbl.TextSize = 10
+    statusLbl.TextWrapped = true
+    statusLbl.TextXAlignment = Enum.TextXAlignment.Left
+    statusLbl.TextColor3 = Color3.fromRGB(165, 225, 185)
+    statusLbl.Parent = mapInfoCard
+
+    -- Primary Action Buttons Row (Copy Full Map + Remote Copy Anti-Freeze Pro Detail)
+    local copyBtn = Instance.new("TextButton")
+    copyBtn.Size = UDim2.new(0.5, -16, 0, 42)
+    copyBtn.Position = UDim2.fromOffset(12, 66)
+    copyBtn.BackgroundColor3 = Color3.fromRGB(244, 244, 250)
+    copyBtn.BorderSizePixel = 0
+    copyBtn.Font = Enum.Font.GothamBold
+    copyBtn.Text = "COPY FULL MAP (.RBXLX)"
+    copyBtn.TextSize = 10
+    copyBtn.TextColor3 = Color3.fromRGB(12, 12, 15)
+    copyBtn.Parent = copyPage
+
+    local copyBtnCorner = Instance.new("UICorner")
+    copyBtnCorner.CornerRadius = UDim.new(0, 10)
+    copyBtnCorner.Parent = copyBtn
+
+    local proDetailBtn = Instance.new("TextButton")
+    proDetailBtn.Size = UDim2.new(0.5, -16, 0, 42)
+    proDetailBtn.Position = UDim2.new(0.5, 4, 0, 66)
+    proDetailBtn.BackgroundColor3 = Color3.fromRGB(22, 24, 31)
+    proDetailBtn.BorderSizePixel = 0
+    proDetailBtn.Font = Enum.Font.GothamBold
+    proDetailBtn.Text = "ANTI-FREEZE PRO DETAIL"
+    proDetailBtn.TextSize = 10
+    proDetailBtn.TextColor3 = Color3.fromRGB(235, 245, 255)
+    proDetailBtn.Parent = copyPage
+
+    local proDetailCorner = Instance.new("UICorner")
+    proDetailCorner.CornerRadius = UDim.new(0, 10)
+    proDetailCorner.Parent = proDetailBtn
+
+    local proDetailStroke = Instance.new("UIStroke")
+    proDetailStroke.Thickness = 1.4
+    proDetailStroke.Color = Color3.fromRGB(215, 220, 235)
+    proDetailStroke.Parent = proDetailBtn
+
+    -- Secondary Action Row (Copy AllScripts + Copy Remote Replay + Copy Guide)
+    local scriptsBtn = Instance.new("TextButton")
+    scriptsBtn.Size = UDim2.new(0.333, -10, 0, 32)
+    scriptsBtn.Position = UDim2.fromOffset(12, 114)
+    scriptsBtn.BackgroundColor3 = Color3.fromRGB(28, 28, 36)
+    scriptsBtn.BorderSizePixel = 0
+    scriptsBtn.Font = Enum.Font.GothamBold
+    scriptsBtn.Text = "ALL SCRIPTS"
+    scriptsBtn.TextSize = 10
+    scriptsBtn.TextColor3 = Color3.fromRGB(220, 222, 232)
+    scriptsBtn.Parent = copyPage
+
+    local scriptsCorner = Instance.new("UICorner")
+    scriptsCorner.CornerRadius = UDim.new(0, 8)
+    scriptsCorner.Parent = scriptsBtn
+
+    local replayBtn = Instance.new("TextButton")
+    replayBtn.Size = UDim2.new(0.333, -10, 0, 32)
+    replayBtn.Position = UDim2.new(0.333, 4, 0, 114)
+    replayBtn.BackgroundColor3 = Color3.fromRGB(28, 28, 36)
+    replayBtn.BorderSizePixel = 0
+    replayBtn.Font = Enum.Font.GothamBold
+    replayBtn.Text = "REMOTE API"
+    replayBtn.TextSize = 10
+    replayBtn.TextColor3 = Color3.fromRGB(220, 222, 232)
+    replayBtn.Parent = copyPage
+
+    local replayCorner = Instance.new("UICorner")
+    replayCorner.CornerRadius = UDim.new(0, 8)
+    replayCorner.Parent = replayBtn
+
+    local clearSpyBtn = Instance.new("TextButton")
+    clearSpyBtn.Size = UDim2.new(0.333, -10, 0, 32)
+    clearSpyBtn.Position = UDim2.new(0.666, 2, 0, 114)
+    clearSpyBtn.BackgroundColor3 = Color3.fromRGB(28, 28, 36)
+    clearSpyBtn.BorderSizePixel = 0
+    clearSpyBtn.Font = Enum.Font.GothamBold
+    clearSpyBtn.Text = "CLEAR LOG"
+    clearSpyBtn.TextSize = 10
+    clearSpyBtn.TextColor3 = Color3.fromRGB(220, 222, 232)
+    clearSpyBtn.Parent = copyPage
+
+    local clearSpyCorner = Instance.new("UICorner")
+    clearSpyCorner.CornerRadius = UDim.new(0, 8)
+    clearSpyCorner.Parent = clearSpyBtn
+
+    -- UI Scale & Resize Bar (0.65x - 1.40x)
+    local scaleBar = Instance.new("Frame")
+    scaleBar.Size = UDim2.new(1, -24, 0, 32)
+    scaleBar.Position = UDim2.fromOffset(12, 152)
+    scaleBar.BackgroundColor3 = Color3.fromRGB(20, 20, 26)
+    scaleBar.BorderSizePixel = 0
+    scaleBar.Parent = copyPage
+
+    local scaleBarCorner = Instance.new("UICorner")
+    scaleBarCorner.CornerRadius = UDim.new(0, 8)
+    scaleBarCorner.Parent = scaleBar
+
+    local scaleBarStroke = Instance.new("UIStroke")
+    scaleBarStroke.Thickness = 1
+    scaleBarStroke.Color = Color3.fromRGB(54, 56, 68)
+    scaleBarStroke.Parent = scaleBar
+
+    local scaleLbl = Instance.new("TextLabel")
+    scaleLbl.Size = UDim2.new(0.54, -8, 1, 0)
+    scaleLbl.Position = UDim2.fromOffset(8, 0)
+    scaleLbl.BackgroundTransparency = 1
+    scaleLbl.Font = Enum.Font.GothamBold
+    scaleLbl.Text = string.format("UI Scale: %d%%  |  %s", math.floor(State.UIScale * 100 + 0.5), State.CurrentTheme)
+    scaleLbl.TextSize = 10
+    scaleLbl.TextXAlignment = Enum.TextXAlignment.Left
+    scaleLbl.TextColor3 = Color3.fromRGB(198, 202, 218)
+    scaleLbl.Parent = scaleBar
+
+    local scaleMinusBtn = Instance.new("TextButton")
+    scaleMinusBtn.Size = UDim2.fromOffset(42, 22)
+    scaleMinusBtn.Position = UDim2.new(1, -138, 0.5, -11)
+    scaleMinusBtn.BackgroundColor3 = Color3.fromRGB(32, 32, 42)
+    scaleMinusBtn.BorderSizePixel = 0
+    scaleMinusBtn.Font = Enum.Font.GothamBold
+    scaleMinusBtn.Text = "-10%"
+    scaleMinusBtn.TextSize = 10
+    scaleMinusBtn.TextColor3 = Color3.fromRGB(235, 237, 245)
+    scaleMinusBtn.Parent = scaleBar
+
+    local scaleMinusCorner = Instance.new("UICorner")
+    scaleMinusCorner.CornerRadius = UDim.new(0, 6)
+    scaleMinusCorner.Parent = scaleMinusBtn
+
+    local scalePlusBtn = Instance.new("TextButton")
+    scalePlusBtn.Size = UDim2.fromOffset(42, 22)
+    scalePlusBtn.Position = UDim2.new(1, -92, 0.5, -11)
+    scalePlusBtn.BackgroundColor3 = Color3.fromRGB(32, 32, 42)
+    scalePlusBtn.BorderSizePixel = 0
+    scalePlusBtn.Font = Enum.Font.GothamBold
+    scalePlusBtn.Text = "+10%"
+    scalePlusBtn.TextSize = 10
+    scalePlusBtn.TextColor3 = Color3.fromRGB(235, 237, 245)
+    scalePlusBtn.Parent = scaleBar
+
+    local scalePlusCorner = Instance.new("UICorner")
+    scalePlusCorner.CornerRadius = UDim.new(0, 6)
+    scalePlusCorner.Parent = scalePlusBtn
+
+    local scaleResetBtn = Instance.new("TextButton")
+    scaleResetBtn.Size = UDim2.fromOffset(42, 22)
+    scaleResetBtn.Position = UDim2.new(1, -46, 0.5, -11)
+    scaleResetBtn.BackgroundColor3 = Color3.fromRGB(32, 32, 42)
+    scaleResetBtn.BorderSizePixel = 0
+    scaleResetBtn.Font = Enum.Font.GothamBold
+    scaleResetBtn.Text = "100%"
+    scaleResetBtn.TextSize = 10
+    scaleResetBtn.TextColor3 = Color3.fromRGB(235, 237, 245)
+    scaleResetBtn.Parent = scaleBar
+
+    local scaleResetCorner = Instance.new("UICorner")
+    scaleResetCorner.CornerRadius = UDim.new(0, 6)
+    scaleResetCorner.Parent = scaleResetBtn
+
+    -- Two-Way Live Remote Spy Feed
+    local spyHeader = Instance.new("TextLabel")
+    spyHeader.Size = UDim2.new(1, -24, 0, 18)
+    spyHeader.Position = UDim2.fromOffset(12, 189)
+    spyHeader.BackgroundTransparency = 1
+    spyHeader.Font = Enum.Font.GothamBold
+    spyHeader.Text = "TWO-WAY LIVE REMOTE SPY (OUTGOING & INCOMING)"
+    spyHeader.TextSize = 10
+    spyHeader.TextXAlignment = Enum.TextXAlignment.Left
+    spyHeader.TextColor3 = Color3.fromRGB(165, 168, 186)
+    spyHeader.Parent = copyPage
+
+    local logScroll = Instance.new("ScrollingFrame")
+    logScroll.Size = UDim2.new(1, -24, 1, -214)
+    logScroll.Position = UDim2.fromOffset(12, 208)
+    logScroll.BackgroundColor3 = Color3.fromRGB(16, 16, 20)
+    logScroll.BorderSizePixel = 0
+    logScroll.ScrollBarThickness = 4
+    logScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+    logScroll.Parent = copyPage
+
+    local logCorner = Instance.new("UICorner")
+    logCorner.CornerRadius = UDim.new(0, 10)
+    logCorner.Parent = logScroll
+
+    local logStroke = Instance.new("UIStroke")
+    logStroke.Thickness = 1
+    logStroke.Color = Color3.fromRGB(48, 50, 62)
+    logStroke.Parent = logScroll
+
+    local logListLayout = Instance.new("UIListLayout")
+    logListLayout.Padding = UDim.new(0, 4)
+    logListLayout.SortOrder = Enum.SortOrder.LayoutOrder
+    logListLayout.Parent = logScroll
+
+    local logPad = Instance.new("UIPadding")
+    logPad.PaddingTop = UDim.new(0, 6)
+    logPad.PaddingBottom = UDim.new(0, 6)
+    logPad.PaddingLeft = UDim.new(0, 6)
+    logPad.PaddingRight = UDim.new(0, 6)
+    logPad.Parent = logScroll
+
+    -- ========================================================================
+    -- PAGE 2: 6-IN-1 ADMIN MOVEMENT, CROSS-WORLD TP/VIEW, CORNER SCAN & ESP
+    -- ========================================================================
+    local toolsPage = Instance.new("ScrollingFrame")
+    toolsPage.Name = "ToolsPage"
+    toolsPage.Size = UDim2.new(1, 0, 1, -90)
+    toolsPage.Position = UDim2.fromOffset(0, 90)
+    toolsPage.BackgroundTransparency = 1
+    toolsPage.ScrollBarThickness = 4
+    toolsPage.CanvasSize = UDim2.new(0, 0, 0, 980)
+    toolsPage.Visible = (State.ActiveTab == "TOOLS")
+    toolsPage.Parent = mainFrame
+
+    local toolsLayout = Instance.new("UIListLayout")
+    toolsLayout.Padding = UDim.new(0, 8)
+    toolsLayout.SortOrder = Enum.SortOrder.LayoutOrder
+    toolsLayout.Parent = toolsPage
+
+    local toolsPad = Instance.new("UIPadding")
+    toolsPad.PaddingTop = UDim.new(0, 4)
+    toolsPad.PaddingBottom = UDim.new(0, 14)
+    toolsPad.PaddingLeft = UDim.new(0, 12)
+    toolsPad.PaddingRight = UDim.new(0, 12)
+    toolsPad.Parent = toolsPage
+
+    toolsLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+        toolsPage.CanvasSize = UDim2.new(0, 0, 0, toolsLayout.AbsoluteContentSize.Y + 24)
+    end)
+
+    local function MakeToolCard(orderIdx, heightPx, titleText)
+        local card = Instance.new("Frame")
+        card.LayoutOrder = orderIdx
+        card.Size = UDim2.new(1, 0, 0, heightPx)
+        card.BackgroundColor3 = Color3.fromRGB(22, 22, 28)
+        card.BorderSizePixel = 0
+        card.Parent = toolsPage
+
+        local cCorner = Instance.new("UICorner")
+        cCorner.CornerRadius = UDim.new(0, 10)
+        cCorner.Parent = card
+
+        local cStroke = Instance.new("UIStroke")
+        cStroke.Thickness = 1
+        cStroke.Color = Color3.fromRGB(58, 60, 72)
+        cStroke.Parent = card
+
+        local hdr = Instance.new("TextLabel")
+        hdr.Size = UDim2.new(1, -16, 0, 18)
+        hdr.Position = UDim2.fromOffset(8, 5)
+        hdr.BackgroundTransparency = 1
+        hdr.Font = Enum.Font.GothamBold
+        hdr.Text = titleText
+        hdr.TextSize = 10
+        hdr.TextXAlignment = Enum.TextXAlignment.Left
+        hdr.TextColor3 = Color3.fromRGB(238, 240, 248)
+        hdr.Parent = card
+
+        RegisterTheme(function(th)
+            card.BackgroundColor3 = th.CardBg
+            cStroke.Color = th.InnerStroke
+            hdr.TextColor3 = th.TextPrimary
+        end)
+
+        return card
+    end
+
+    -- [CARD 1] 1. FLY + 2. WALKHACK/SPEED + 3. NOCLIP + JUMP BOOST
+    local moveCard = MakeToolCard(1, 152, "1-3. ADMIN FLY, WALKHACK SPEED & NOCLIP (UNLIMITED)")
+
+    local flyToggleBtn = Instance.new("TextButton")
+    flyToggleBtn.Size = UDim2.new(0.48, -6, 0, 28)
+    flyToggleBtn.Position = UDim2.fromOffset(8, 26)
+    flyToggleBtn.BackgroundColor3 = Color3.fromRGB(32, 32, 42)
+    flyToggleBtn.BorderSizePixel = 0
+    flyToggleBtn.Font = Enum.Font.GothamBold
+    flyToggleBtn.Text = "FLY: OFF"
+    flyToggleBtn.TextSize = 10
+    flyToggleBtn.TextColor3 = Color3.fromRGB(230, 232, 240)
+    flyToggleBtn.Parent = moveCard
+    Instance.new("UICorner", flyToggleBtn).CornerRadius = UDim.new(0, 7)
+
+    local flySpeedBox = Instance.new("TextBox")
+    flySpeedBox.Size = UDim2.new(0.24, -4, 0, 28)
+    flySpeedBox.Position = UDim2.new(0.48, 2, 0, 26)
+    flySpeedBox.BackgroundColor3 = Color3.fromRGB(16, 16, 22)
+    flySpeedBox.BorderSizePixel = 0
+    flySpeedBox.Font = Enum.Font.GothamBold
+    flySpeedBox.Text = tostring(State.FlySpeed)
+    flySpeedBox.TextSize = 10
+    flySpeedBox.TextColor3 = Color3.fromRGB(165, 235, 255)
+    flySpeedBox.ClearTextOnFocus = false
+    flySpeedBox.Parent = moveCard
+    Instance.new("UICorner", flySpeedBox).CornerRadius = UDim.new(0, 7)
+
+    local flySetBtn = Instance.new("TextButton")
+    flySetBtn.Size = UDim2.new(0.28, -8, 0, 28)
+    flySetBtn.Position = UDim2.new(0.72, 0, 0, 26)
+    flySetBtn.BackgroundColor3 = Color3.fromRGB(38, 38, 50)
+    flySetBtn.BorderSizePixel = 0
+    flySetBtn.Font = Enum.Font.GothamBold
+    flySetBtn.Text = "SET FLY SPD"
+    flySetBtn.TextSize = 9
+    flySetBtn.TextColor3 = Color3.fromRGB(240, 242, 250)
+    flySetBtn.Parent = moveCard
+    Instance.new("UICorner", flySetBtn).CornerRadius = UDim.new(0, 7)
+
+    local walkToggleBtn = Instance.new("TextButton")
+    walkToggleBtn.Size = UDim2.new(0.48, -6, 0, 28)
+    walkToggleBtn.Position = UDim2.fromOffset(8, 59)
+    walkToggleBtn.BackgroundColor3 = Color3.fromRGB(32, 32, 42)
+    walkToggleBtn.BorderSizePixel = 0
+    walkToggleBtn.Font = Enum.Font.GothamBold
+    walkToggleBtn.Text = "WALKHACK: OFF"
+    walkToggleBtn.TextSize = 10
+    walkToggleBtn.TextColor3 = Color3.fromRGB(230, 232, 240)
+    walkToggleBtn.Parent = moveCard
+    Instance.new("UICorner", walkToggleBtn).CornerRadius = UDim.new(0, 7)
+
+    local walkSpeedBox = Instance.new("TextBox")
+    walkSpeedBox.Size = UDim2.new(0.24, -4, 0, 28)
+    walkSpeedBox.Position = UDim2.new(0.48, 2, 0, 59)
+    walkSpeedBox.BackgroundColor3 = Color3.fromRGB(16, 16, 22)
+    walkSpeedBox.BorderSizePixel = 0
+    walkSpeedBox.Font = Enum.Font.GothamBold
+    walkSpeedBox.Text = tostring(State.WalkSpeedValue)
+    walkSpeedBox.TextSize = 10
+    walkSpeedBox.TextColor3 = Color3.fromRGB(165, 255, 195)
+    walkSpeedBox.ClearTextOnFocus = false
+    walkSpeedBox.Parent = moveCard
+    Instance.new("UICorner", walkSpeedBox).CornerRadius = UDim.new(0, 7)
+
+    local walkSetBtn = Instance.new("TextButton")
+    walkSetBtn.Size = UDim2.new(0.28, -8, 0, 28)
+    walkSetBtn.Position = UDim2.new(0.72, 0, 0, 59)
+    walkSetBtn.BackgroundColor3 = Color3.fromRGB(38, 38, 50)
+    walkSetBtn.BorderSizePixel = 0
+    walkSetBtn.Font = Enum.Font.GothamBold
+    walkSetBtn.Text = "SET SPEED"
+    walkSetBtn.TextSize = 9
+    walkSetBtn.TextColor3 = Color3.fromRGB(240, 242, 250)
+    walkSetBtn.Parent = moveCard
+    Instance.new("UICorner", walkSetBtn).CornerRadius = UDim.new(0, 7)
+
+    local noclipToggleBtn = Instance.new("TextButton")
+    noclipToggleBtn.Size = UDim2.new(0.48, -6, 0, 28)
+    noclipToggleBtn.Position = UDim2.fromOffset(8, 92)
+    noclipToggleBtn.BackgroundColor3 = Color3.fromRGB(32, 32, 42)
+    noclipToggleBtn.BorderSizePixel = 0
+    noclipToggleBtn.Font = Enum.Font.GothamBold
+    noclipToggleBtn.Text = "NOCLIP: OFF"
+    noclipToggleBtn.TextSize = 10
+    noclipToggleBtn.TextColor3 = Color3.fromRGB(230, 232, 240)
+    noclipToggleBtn.Parent = moveCard
+    Instance.new("UICorner", noclipToggleBtn).CornerRadius = UDim.new(0, 7)
+
+    local jumpToggleBtn = Instance.new("TextButton")
+    jumpToggleBtn.Size = UDim2.new(0.24, -4, 0, 28)
+    jumpToggleBtn.Position = UDim2.new(0.48, 2, 0, 92)
+    jumpToggleBtn.BackgroundColor3 = Color3.fromRGB(32, 32, 42)
+    jumpToggleBtn.BorderSizePixel = 0
+    jumpToggleBtn.Font = Enum.Font.GothamBold
+    jumpToggleBtn.Text = "JUMP: OFF"
+    jumpToggleBtn.TextSize = 9
+    jumpToggleBtn.TextColor3 = Color3.fromRGB(230, 232, 240)
+    jumpToggleBtn.Parent = moveCard
+    Instance.new("UICorner", jumpToggleBtn).CornerRadius = UDim.new(0, 7)
+
+    local jumpBox = Instance.new("TextBox")
+    jumpBox.Size = UDim2.new(0.28, -8, 0, 28)
+    jumpBox.Position = UDim2.new(0.72, 0, 0, 92)
+    jumpBox.BackgroundColor3 = Color3.fromRGB(16, 16, 22)
+    jumpBox.BorderSizePixel = 0
+    jumpBox.Font = Enum.Font.GothamBold
+    jumpBox.Text = tostring(State.JumpPowerValue)
+    jumpBox.TextSize = 10
+    jumpBox.TextColor3 = Color3.fromRGB(255, 225, 130)
+    jumpBox.ClearTextOnFocus = false
+    jumpBox.Parent = moveCard
+    Instance.new("UICorner", jumpBox).CornerRadius = UDim.new(0, 7)
+
+    local moveHintLbl = Instance.new("TextLabel")
+    moveHintLbl.Size = UDim2.new(1, -16, 0, 18)
+    moveHintLbl.Position = UDim2.fromOffset(8, 125)
+    moveHintLbl.BackgroundTransparency = 1
+    moveHintLbl.Font = Enum.Font.Gotham
+    moveHintLbl.Text = "Analog Stick / WASD + Space/Ctrl | Speed & Fly bebas limit"
+    moveHintLbl.TextSize = 9
+    moveHintLbl.TextXAlignment = Enum.TextXAlignment.Left
+    moveHintLbl.TextColor3 = Color3.fromRGB(150, 154, 172)
+    moveHintLbl.Parent = moveCard
+
+    -- [CARD 2] 4. CROSS-WORLD PLAYER TELEPORT & LIVE VIEW
+    local playerCard = MakeToolCard(2, 186, "4. CROSS-WORLD PLAYER TELEPORT & LIVE VIEW")
+
+    local refreshPlrBtn = Instance.new("TextButton")
+    refreshPlrBtn.Size = UDim2.new(0.5, -10, 0, 24)
+    refreshPlrBtn.Position = UDim2.fromOffset(8, 24)
+    refreshPlrBtn.BackgroundColor3 = Color3.fromRGB(34, 34, 44)
+    refreshPlrBtn.BorderSizePixel = 0
+    refreshPlrBtn.Font = Enum.Font.GothamBold
+    refreshPlrBtn.Text = "REFRESH PLAYERS"
+    refreshPlrBtn.TextSize = 9
+    refreshPlrBtn.TextColor3 = Color3.fromRGB(230, 232, 242)
+    refreshPlrBtn.Parent = playerCard
+    Instance.new("UICorner", refreshPlrBtn).CornerRadius = UDim.new(0, 6)
+
+    local stopViewBtn = Instance.new("TextButton")
+    stopViewBtn.Size = UDim2.new(0.5, -10, 0, 24)
+    stopViewBtn.Position = UDim2.new(0.5, 2, 0, 24)
+    stopViewBtn.BackgroundColor3 = Color3.fromRGB(48, 24, 28)
+    stopViewBtn.BorderSizePixel = 0
+    stopViewBtn.Font = Enum.Font.GothamBold
+    stopViewBtn.Text = "STOP VIEW CAMERA"
+    stopViewBtn.TextSize = 9
+    stopViewBtn.TextColor3 = Color3.fromRGB(255, 165, 175)
+    stopViewBtn.Parent = playerCard
+    Instance.new("UICorner", stopViewBtn).CornerRadius = UDim.new(0, 6)
+
+    local plrScroll = Instance.new("ScrollingFrame")
+    plrScroll.Size = UDim2.new(1, -16, 0, 126)
+    plrScroll.Position = UDim2.fromOffset(8, 52)
+    plrScroll.BackgroundColor3 = Color3.fromRGB(16, 16, 20)
+    plrScroll.BorderSizePixel = 0
+    plrScroll.ScrollBarThickness = 3
+    plrScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+    plrScroll.Parent = playerCard
+    Instance.new("UICorner", plrScroll).CornerRadius = UDim.new(0, 8)
+
+    local plrLayout = Instance.new("UIListLayout")
+    plrLayout.Padding = UDim.new(0, 4)
+    plrLayout.SortOrder = Enum.SortOrder.LayoutOrder
+    plrLayout.Parent = plrScroll
+
+    local plrPad = Instance.new("UIPadding")
+    plrPad.PaddingTop = UDim.new(0, 4)
+    plrPad.PaddingBottom = UDim.new(0, 4)
+    plrPad.PaddingLeft = UDim.new(0, 4)
+    plrPad.PaddingRight = UDim.new(0, 4)
+    plrPad.Parent = plrScroll
+
+    -- [CARD 3] 5. DEEP CORNER-BY-CORNER MAP SCANNER & TELEPORT
+    local cornerCard = MakeToolCard(3, 198, "5. DEEP CORNER MAP SCANNER & TELEPORT (COPY HELPER)")
+
+    local scanCornerBtn = Instance.new("TextButton")
+    scanCornerBtn.Size = UDim2.new(0.34, -8, 0, 25)
+    scanCornerBtn.Position = UDim2.fromOffset(8, 24)
+    scanCornerBtn.BackgroundColor3 = Color3.fromRGB(34, 34, 44)
+    scanCornerBtn.BorderSizePixel = 0
+    scanCornerBtn.Font = Enum.Font.GothamBold
+    scanCornerBtn.Text = "SCAN CORNERS"
+    scanCornerBtn.TextSize = 9
+    scanCornerBtn.TextColor3 = Color3.fromRGB(235, 237, 246)
+    scanCornerBtn.Parent = cornerCard
+    Instance.new("UICorner", scanCornerBtn).CornerRadius = UDim.new(0, 6)
+
+    local sweepCornerBtn = Instance.new("TextButton")
+    sweepCornerBtn.Size = UDim2.new(0.33, -6, 0, 25)
+    sweepCornerBtn.Position = UDim2.new(0.34, 2, 0, 24)
+    sweepCornerBtn.BackgroundColor3 = Color3.fromRGB(26, 46, 38)
+    sweepCornerBtn.BorderSizePixel = 0
+    sweepCornerBtn.Font = Enum.Font.GothamBold
+    sweepCornerBtn.Text = "SWEEP ALL"
+    sweepCornerBtn.TextSize = 9
+    sweepCornerBtn.TextColor3 = Color3.fromRGB(150, 250, 195)
+    sweepCornerBtn.Parent = cornerCard
+    Instance.new("UICorner", sweepCornerBtn).CornerRadius = UDim.new(0, 6)
+
+    local sweepCopyBtn = Instance.new("TextButton")
+    sweepCopyBtn.Size = UDim2.new(0.33, -8, 0, 25)
+    sweepCopyBtn.Position = UDim2.new(0.67, 0, 0, 24)
+    sweepCopyBtn.BackgroundColor3 = Color3.fromRGB(48, 36, 22)
+    sweepCopyBtn.BorderSizePixel = 0
+    sweepCopyBtn.Font = Enum.Font.GothamBold
+    sweepCopyBtn.Text = "SWEEP + COPY"
+    sweepCopyBtn.TextSize = 9
+    sweepCopyBtn.TextColor3 = Color3.fromRGB(255, 215, 130)
+    sweepCopyBtn.Parent = cornerCard
+    Instance.new("UICorner", sweepCopyBtn).CornerRadius = UDim.new(0, 6)
+
+    local cornerScroll = Instance.new("ScrollingFrame")
+    cornerScroll.Size = UDim2.new(1, -16, 0, 136)
+    cornerScroll.Position = UDim2.fromOffset(8, 54)
+    cornerScroll.BackgroundColor3 = Color3.fromRGB(16, 16, 20)
+    cornerScroll.BorderSizePixel = 0
+    cornerScroll.ScrollBarThickness = 3
+    cornerScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+    cornerScroll.Parent = cornerCard
+    Instance.new("UICorner", cornerScroll).CornerRadius = UDim.new(0, 8)
+
+    local cornerLayout = Instance.new("UIListLayout")
+    cornerLayout.Padding = UDim.new(0, 4)
+    cornerLayout.SortOrder = Enum.SortOrder.LayoutOrder
+    cornerLayout.Parent = cornerScroll
+
+    local cornerPad = Instance.new("UIPadding")
+    cornerPad.PaddingTop = UDim.new(0, 4)
+    cornerPad.PaddingBottom = UDim.new(0, 4)
+    cornerPad.PaddingLeft = UDim.new(0, 4)
+    cornerPad.PaddingRight = UDim.new(0, 4)
+    cornerPad.Parent = cornerScroll
+
+    -- [CARD 4] 6. UNLIMITED-DISTANCE PLAYER ESP (RED BODY + RG FONT + YELLOW DIST)
+    local espCard = MakeToolCard(4, 102, "6. PLAYER ESP (RED BODY + RG FONT + YELLOW DIST)")
+
+    local espMainBtn = Instance.new("TextButton")
+    espMainBtn.Size = UDim2.new(0.48, -6, 0, 28)
+    espMainBtn.Position = UDim2.fromOffset(8, 25)
+    espMainBtn.BackgroundColor3 = Color3.fromRGB(32, 32, 42)
+    espMainBtn.BorderSizePixel = 0
+    espMainBtn.Font = Enum.Font.GothamBold
+    espMainBtn.Text = "ESP: OFF"
+    espMainBtn.TextSize = 10
+    espMainBtn.TextColor3 = Color3.fromRGB(235, 237, 246)
+    espMainBtn.Parent = espCard
+    Instance.new("UICorner", espMainBtn).CornerRadius = UDim.new(0, 7)
+
+    local espBodyBtn = Instance.new("TextButton")
+    espBodyBtn.Size = UDim2.new(0.52, -10, 0, 28)
+    espBodyBtn.Position = UDim2.new(0.48, 2, 0, 25)
+    espBodyBtn.BackgroundColor3 = Color3.fromRGB(52, 20, 24)
+    espBodyBtn.BorderSizePixel = 0
+    espBodyBtn.Font = Enum.Font.GothamBold
+    espBodyBtn.Text = "RED BODY: ON"
+    espBodyBtn.TextSize = 10
+    espBodyBtn.TextColor3 = Color3.fromRGB(255, 110, 110)
+    espBodyBtn.Parent = espCard
+    Instance.new("UICorner", espBodyBtn).CornerRadius = UDim.new(0, 7)
+
+    local espNameBtn = Instance.new("TextButton")
+    espNameBtn.Size = UDim2.new(0.48, -6, 0, 28)
+    espNameBtn.Position = UDim2.fromOffset(8, 59)
+    espNameBtn.BackgroundColor3 = Color3.fromRGB(32, 32, 42)
+    espNameBtn.BorderSizePixel = 0
+    espNameBtn.Font = Enum.Font.GothamBold
+    espNameBtn.Text = "NAME (RG): ON"
+    espNameBtn.TextSize = 9
+    espNameBtn.TextColor3 = Color3.fromRGB(255, 130, 130)
+    espNameBtn.Parent = espCard
+    Instance.new("UICorner", espNameBtn).CornerRadius = UDim.new(0, 7)
+
+    local espDistBtn = Instance.new("TextButton")
+    espDistBtn.Size = UDim2.new(0.52, -10, 0, 28)
+    espDistBtn.Position = UDim2.new(0.48, 2, 0, 59)
+    espDistBtn.BackgroundColor3 = Color3.fromRGB(48, 42, 20)
+    espDistBtn.BorderSizePixel = 0
+    espDistBtn.Font = Enum.Font.GothamBold
+    espDistBtn.Text = "DIST (YELLOW): ON"
+    espDistBtn.TextSize = 9
+    espDistBtn.TextColor3 = Color3.fromRGB(255, 228, 70)
+    espDistBtn.Parent = espCard
+    Instance.new("UICorner", espDistBtn).CornerRadius = UDim.new(0, 7)
+
+    -- Mobile Vertical Fly Up / Down Floating Pads (Visible only when Fly is ON)
+    local flyPadFrame = Instance.new("Frame")
+    flyPadFrame.Name = "BimSakSinFlyPad"
+    flyPadFrame.Size = UDim2.fromOffset(54, 108)
+    flyPadFrame.Position = UDim2.new(1, -72, 0.55, -54)
+    flyPadFrame.BackgroundTransparency = 1
+    flyPadFrame.Visible = false
+    flyPadFrame.Parent = screenGui
+
+    local flyUpBtn = Instance.new("TextButton")
+    flyUpBtn.Size = UDim2.new(1, 0, 0, 48)
+    flyUpBtn.Position = UDim2.fromOffset(0, 0)
+    flyUpBtn.BackgroundColor3 = Color3.fromRGB(18, 22, 30)
+    flyUpBtn.BackgroundTransparency = 0.15
+    flyUpBtn.BorderSizePixel = 0
+    flyUpBtn.Font = Enum.Font.GothamBold
+    flyUpBtn.Text = "UP"
+    flyUpBtn.TextSize = 13
+    flyUpBtn.TextColor3 = Color3.fromRGB(240, 245, 255)
+    flyUpBtn.Parent = flyPadFrame
+    Instance.new("UICorner", flyUpBtn).CornerRadius = UDim.new(0, 10)
+    local upStroke = Instance.new("UIStroke")
+    upStroke.Thickness = 1.5
+    upStroke.Color = Color3.fromRGB(210, 220, 235)
+    upStroke.Parent = flyUpBtn
+
+    local flyDownBtn = Instance.new("TextButton")
+    flyDownBtn.Size = UDim2.new(1, 0, 0, 48)
+    flyDownBtn.Position = UDim2.fromOffset(0, 60)
+    flyDownBtn.BackgroundColor3 = Color3.fromRGB(18, 22, 30)
+    flyDownBtn.BackgroundTransparency = 0.15
+    flyDownBtn.BorderSizePixel = 0
+    flyDownBtn.Font = Enum.Font.GothamBold
+    flyDownBtn.Text = "DN"
+    flyDownBtn.TextSize = 13
+    flyDownBtn.TextColor3 = Color3.fromRGB(240, 245, 255)
+    flyDownBtn.Parent = flyPadFrame
+    Instance.new("UICorner", flyDownBtn).CornerRadius = UDim.new(0, 10)
+    local dnStroke = Instance.new("UIStroke")
+    dnStroke.Thickness = 1.5
+    dnStroke.Color = Color3.fromRGB(210, 220, 235)
+    dnStroke.Parent = flyDownBtn
+
+    flyUpBtn.InputBegan:Connect(function(inp)
+        if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+            State.FlyUpHeld = true
+        end
+    end)
+    flyUpBtn.InputEnded:Connect(function(inp)
+        if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+            State.FlyUpHeld = false
+        end
+    end)
+    flyDownBtn.InputBegan:Connect(function(inp)
+        if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+            State.FlyDownHeld = true
+        end
+    end)
+    flyDownBtn.InputEnded:Connect(function(inp)
+        if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+            State.FlyDownHeld = false
+        end
+    end)
+
+    -- Refresh UI buttons & lists helpers
+    local RefreshPlayersList = nil
+    local RefreshCornersList = nil
+
+    local function SyncAllToolButtons()
+        flyToggleBtn.Text = State.FlyEnabled and "FLY: ON" or "FLY: OFF"
+        flyToggleBtn.BackgroundColor3 = State.FlyEnabled and Color3.fromRGB(24, 92, 62) or Color3.fromRGB(32, 32, 42)
+        flyPadFrame.Visible = State.Alive and State.FlyEnabled
+
+        walkToggleBtn.Text = State.WalkHackEnabled and "WALKHACK: ON" or "WALKHACK: OFF"
+        walkToggleBtn.BackgroundColor3 = State.WalkHackEnabled and Color3.fromRGB(24, 92, 62) or Color3.fromRGB(32, 32, 42)
+
+        noclipToggleBtn.Text = State.NoclipEnabled and "NOCLIP: ON" or "NOCLIP: OFF"
+        noclipToggleBtn.BackgroundColor3 = State.NoclipEnabled and Color3.fromRGB(24, 92, 62) or Color3.fromRGB(32, 32, 42)
+
+        jumpToggleBtn.Text = State.JumpBoostEnabled and "JUMP: ON" or "JUMP: OFF"
+        jumpToggleBtn.BackgroundColor3 = State.JumpBoostEnabled and Color3.fromRGB(92, 72, 20) or Color3.fromRGB(32, 32, 42)
+
+        espMainBtn.Text = State.ESPEnabled and "ESP: ON" or "ESP: OFF"
+        espMainBtn.BackgroundColor3 = State.ESPEnabled and Color3.fromRGB(110, 24, 28) or Color3.fromRGB(32, 32, 42)
+
+        espBodyBtn.Text = State.ESPCharEffect and "RED BODY: ON" or "RED BODY: OFF"
+        espNameBtn.Text = State.ESPNameEnabled and "NAME (RG): ON" or "NAME (RG): OFF"
+        espDistBtn.Text = State.ESPDistEnabled and "DIST (YELLOW): ON" or "DIST (YELLOW): OFF"
+    end
+
+    local function SwitchActiveTab(tabName)
+        State.ActiveTab = (tabName == "TOOLS") and "TOOLS" or "COPY"
+        local isTools = (State.ActiveTab == "TOOLS")
+        copyPage.Visible = not isTools
+        toolsPage.Visible = isTools
+        local th = GetActiveTheme()
+        tabCopyBtn.BackgroundColor3 = (not isTools) and th.Accent or th.CardBg
+        tabCopyBtn.TextColor3 = (not isTools) and th.AccentText or th.TextSecondary
+        tabToolsBtn.BackgroundColor3 = isTools and th.Accent or th.CardBg
+        tabToolsBtn.TextColor3 = isTools and th.AccentText or th.TextSecondary
+        if isTools then
+            if RefreshPlayersList then RefreshPlayersList() end
+            if #State.MapCorners == 0 and RefreshCornersList then
+                ScanMapCornersDetailed()
+                RefreshCornersList()
+            end
         end
     end
-end
 
-for idx, spec in ipairs(TabSpecs) do
-    local tBtn = Instance.new("TextButton")
-    tBtn.Name = "Tab_" .. spec.Id
-    tBtn.Size = UDim2.new(0.25, -3, 1, 0)
-    tBtn.Position = UDim2.new((idx - 1) * 0.25, (idx == 1) and 0 or 2, 0, 0)
-    tBtn.BackgroundColor3 = (idx == 1) and ActivePalette.Accent or ActivePalette.CardBg
-    tBtn.Font = Enum.Font.GothamBold
-    tBtn.TextSize = 9
-    tBtn.TextColor3 = (idx == 1) and ActivePalette.AccentText or ActivePalette.TextSecondary
-    tBtn.Text = spec.Label
-    tBtn.Parent = TabBar
-    Instance.new("UICorner", tBtn).CornerRadius = UDim.new(0, 6)
+    tabCopyBtn.MouseButton1Click:Connect(function() SwitchActiveTab("COPY") end)
+    tabToolsBtn.MouseButton1Click:Connect(function() SwitchActiveTab("TOOLS") end)
 
-    local tStroke = Instance.new("UIStroke")
-    tStroke.Thickness = 1
-    tStroke.Color = (idx == 1) and ActivePalette.Accent or ActivePalette.InnerStroke
-    tStroke.Transparency = (idx == 1) and 0.15 or 0.45
-    tStroke.Parent = tBtn
+    flyToggleBtn.MouseButton1Click:Connect(function()
+        SetFlyEnabled(not State.FlyEnabled)
+        SyncAllToolButtons()
+        statusLbl.Text = State.FlyEnabled and string.format("Admin Fly AKTIF (Speed %d)", State.FlySpeed) or "Admin Fly NONAKTIF"
+    end)
 
-    TabButtons[spec.Id] = { Btn = tBtn, Stroke = tStroke }
-    TrackConn(tBtn.MouseButton1Click:Connect(function()
-        State.ActiveTab = spec.Id
-        RefreshTabStyles()
-    end))
-end
-
--- ============================================================================
--- TAB 1: COPY MAP & REMOTE SPY (ORIGINAL CONTROLS INTACT)
--- ============================================================================
--- Scope Mode Switcher + Live Remote Search Filter
-local ScopeModes = {
-    { Id = "FULL_MAP_AND_SCRIPTS", Label = "MODE: FULL MAP + ALL SCRIPTS" },
-    { Id = "DEEP_STREAM_ALL", Label = "MODE: STREAM SWEEP + FULL MAP" },
-    { Id = "SCRIPTS_AND_API_ONLY", Label = "MODE: ALL SCRIPTS + API ONLY" },
-}
-local currentScopeIdx = 1
-
-local ScopeBtn = Instance.new("TextButton")
-ScopeBtn.Size = UDim2.new(0.56, -3, 0, 26)
-ScopeBtn.Position = UDim2.new(0, 0, 0, 0)
-ScopeBtn.BackgroundColor3 = ActivePalette.CardBg
-ScopeBtn.Text = ScopeModes[1].Label
-ScopeBtn.Font = Enum.Font.GothamBold
-ScopeBtn.TextSize = 9
-ScopeBtn.TextColor3 = ActivePalette.TextPrimary
-ScopeBtn.Parent = CopyTabPage
-Instance.new("UICorner", ScopeBtn).CornerRadius = UDim.new(0, 6)
-
-local ScopeStroke = Instance.new("UIStroke")
-ScopeStroke.Thickness = 1
-ScopeStroke.Color = ActivePalette.InnerStroke
-ScopeStroke.Transparency = 0.45
-ScopeStroke.Parent = ScopeBtn
-
-TrackConn(ScopeBtn.MouseButton1Click:Connect(function()
-    currentScopeIdx = (currentScopeIdx % #ScopeModes) + 1
-    Config.CopyScope = ScopeModes[currentScopeIdx].Id
-    ScopeBtn.Text = ScopeModes[currentScopeIdx].Label
-end))
-
-local SearchBox = Instance.new("TextBox")
-SearchBox.Size = UDim2.new(0.44, -3, 0, 26)
-SearchBox.Position = UDim2.new(0.56, 3, 0, 0)
-SearchBox.BackgroundColor3 = ActivePalette.SurfaceBg
-SearchBox.PlaceholderText = "Filter remote..."
-SearchBox.Text = ""
-SearchBox.Font = Enum.Font.Gotham
-SearchBox.TextSize = 10
-SearchBox.TextColor3 = ActivePalette.TextPrimary
-SearchBox.PlaceholderColor3 = ActivePalette.TextMuted
-SearchBox.ClearTextOnFocus = false
-SearchBox.Parent = CopyTabPage
-Instance.new("UICorner", SearchBox).CornerRadius = UDim.new(0, 6)
-
-local SearchStroke = Instance.new("UIStroke")
-SearchStroke.Thickness = 1
-SearchStroke.Color = ActivePalette.InnerStroke
-SearchStroke.Transparency = 0.45
-SearchStroke.Parent = SearchBox
-
-local AntiProtectBtn = Instance.new("TextButton")
-AntiProtectBtn.Size = UDim2.new(1, 0, 0, 24)
-AntiProtectBtn.Position = UDim2.new(0, 0, 0, 31)
-AntiProtectBtn.BackgroundColor3 = Color3.fromRGB(20, 26, 24)
-AntiProtectBtn.Text = "ANTI-PROTECT SHIELD: ACTIVE (7-LAYER STEALTH | 0 BLOCKED)"
-AntiProtectBtn.Font = Enum.Font.GothamBold
-AntiProtectBtn.TextSize = 9
-AntiProtectBtn.TextColor3 = Color3.fromRGB(165, 245, 200)
-AntiProtectBtn.Parent = CopyTabPage
-Instance.new("UICorner", AntiProtectBtn).CornerRadius = UDim.new(0, 6)
-
-local function RefreshAntiProtectLabel()
-    if not AntiProtectBtn or not AntiProtectBtn.Parent then return end
-    if Config.StealthAntiDetect then
-        AntiProtectBtn.BackgroundColor3 = Color3.fromRGB(20, 26, 24)
-        AntiProtectBtn.TextColor3 = Color3.fromRGB(165, 245, 200)
-        AntiProtectBtn.Text = string.format("ANTI-PROTECT SHIELD: ACTIVE (7-LAYER STEALTH | %d BLOCKED)", State.BlockedDetections)
-    else
-        AntiProtectBtn.BackgroundColor3 = Color3.fromRGB(36, 22, 24)
-        AntiProtectBtn.TextColor3 = Color3.fromRGB(245, 160, 160)
-        AntiProtectBtn.Text = "ANTI-PROTECT SHIELD: OFF (KLIK UNTUK AKTIFKAN)"
-    end
-end
-
-TrackConn(AntiProtectBtn.MouseButton1Click:Connect(function()
-    Config.StealthAntiDetect = not Config.StealthAntiDetect
-    if Config.StealthAntiDetect then
-        NeutralizeTelemetryListeners()
-        InstallAntiKickFunctionHook()
-    end
-    RefreshAntiProtectLabel()
-end))
-
-task.spawn(function()
-    local lastCount = -1
-    while State.Alive do
-        if State.BlockedDetections ~= lastCount then
-            lastCount = State.BlockedDetections
-            RefreshAntiProtectLabel()
+    flySetBtn.MouseButton1Click:Connect(function()
+        local v = tonumber(flySpeedBox.Text)
+        if v and v >= 0 then
+            SetFlySpeed(v)
+            flySpeedBox.Text = tostring(State.FlySpeed)
+            statusLbl.Text = "Fly Speed diatur ke " .. tostring(State.FlySpeed)
         end
-        task.wait(0.8)
-    end
-end)
+    end)
 
--- ============================================================================
--- LUXURY APPEARANCE TOOLBAR: LIVE THEME SWITCHER & UI SCALE (65% - 140%)
--- ============================================================================
-local AppearanceBar = Instance.new("Frame")
-AppearanceBar.Name = "LuxuryAppearanceBar"
-AppearanceBar.Size = UDim2.new(1, 0, 0, 28)
-AppearanceBar.Position = UDim2.new(0, 0, 0, 60)
-AppearanceBar.BackgroundTransparency = 1
-AppearanceBar.Parent = CopyTabPage
+    walkToggleBtn.MouseButton1Click:Connect(function()
+        local v = tonumber(walkSpeedBox.Text)
+        if v and v >= 0 then SetWalkSpeedValue(v) end
+        SetWalkHackEnabled(not State.WalkHackEnabled)
+        SyncAllToolButtons()
+        statusLbl.Text = State.WalkHackEnabled and string.format("WalkHack AKTIF (Speed %d)", State.WalkSpeedValue) or "WalkHack NONAKTIF"
+    end)
 
-local ThemeBtn = Instance.new("TextButton")
-ThemeBtn.Name = "ThemeSwitcherBtn"
-ThemeBtn.Size = UDim2.new(0.49, -3, 1, 0)
-ThemeBtn.Position = UDim2.new(0, 0, 0, 0)
-ThemeBtn.BackgroundColor3 = ActivePalette.CardBg
-ThemeBtn.Font = Enum.Font.GothamBold
-ThemeBtn.TextSize = 9
-ThemeBtn.TextColor3 = ActivePalette.Accent
-ThemeBtn.Text = "TEMA: " .. State.CurrentTheme:upper() .. " ▾"
-ThemeBtn.TextTruncate = Enum.TextTruncate.AtEnd
-ThemeBtn.Parent = AppearanceBar
-Instance.new("UICorner", ThemeBtn).CornerRadius = UDim.new(0, 6)
-
-local ThemeBtnStroke = Instance.new("UIStroke")
-ThemeBtnStroke.Thickness = 1
-ThemeBtnStroke.Color = ActivePalette.Accent
-ThemeBtnStroke.Transparency = 0.45
-ThemeBtnStroke.Parent = ThemeBtn
-
-local ScaleGroup = Instance.new("Frame")
-ScaleGroup.Name = "UIScaleControlGroup"
-ScaleGroup.Size = UDim2.new(0.51, -3, 1, 0)
-ScaleGroup.Position = UDim2.new(0.49, 3, 0, 0)
-ScaleGroup.BackgroundColor3 = ActivePalette.SurfaceBg
-ScaleGroup.BorderSizePixel = 0
-ScaleGroup.Parent = AppearanceBar
-Instance.new("UICorner", ScaleGroup).CornerRadius = UDim.new(0, 6)
-
-local ScaleGroupStroke = Instance.new("UIStroke")
-ScaleGroupStroke.Thickness = 1
-ScaleGroupStroke.Color = ActivePalette.InnerStroke
-ScaleGroupStroke.Transparency = 0.45
-ScaleGroupStroke.Parent = ScaleGroup
-
-local ScalePctLabel = Instance.new("TextLabel")
-ScalePctLabel.Size = UDim2.new(0, 42, 1, 0)
-ScalePctLabel.Position = UDim2.new(0, 4, 0, 0)
-ScalePctLabel.BackgroundTransparency = 1
-ScalePctLabel.Font = Enum.Font.GothamBold
-ScalePctLabel.TextSize = 9
-ScalePctLabel.TextColor3 = ActivePalette.Accent
-ScalePctLabel.Text = string.format("%d%%", math.floor(State.UIScale * 100 + 0.5))
-ScalePctLabel.Parent = ScaleGroup
-
-local ScaleBtnsHolder = Instance.new("Frame")
-ScaleBtnsHolder.Size = UDim2.new(1, -48, 1, -4)
-ScaleBtnsHolder.Position = UDim2.new(0, 46, 0, 2)
-ScaleBtnsHolder.BackgroundTransparency = 1
-ScaleBtnsHolder.Parent = ScaleGroup
-
-local ScaleRowLayout = Instance.new("UIListLayout")
-ScaleRowLayout.FillDirection = Enum.FillDirection.Horizontal
-ScaleRowLayout.HorizontalAlignment = Enum.HorizontalAlignment.Right
-ScaleRowLayout.VerticalAlignment = Enum.VerticalAlignment.Center
-ScaleRowLayout.Padding = UDim.new(0, 3)
-ScaleRowLayout.Parent = ScaleBtnsHolder
-
-local ScalePresetButtons = {}
-local function SetPanelUIScale(newScale)
-    local clamped = math.clamp(math.floor(newScale * 100 + 0.5) / 100, 0.65, 1.40)
-    State.UIScale = clamped
-    ScalePctLabel.Text = string.format("%d%%", math.floor(clamped * 100 + 0.5))
-    TweenService:Create(MainUIScale, TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-        Scale = clamped
-    }):Play()
-    SaveUIAppearance()
-end
-
-local scalePresets = {
-    { Text = "-",    Fn = function() SetPanelUIScale(State.UIScale - 0.05) end, W = 20 },
-    { Text = "85%",  Fn = function() SetPanelUIScale(0.85) end,                 W = 30 },
-    { Text = "100%", Fn = function() SetPanelUIScale(1.00) end,                 W = 34 },
-    { Text = "115%", Fn = function() SetPanelUIScale(1.15) end,                 W = 34 },
-    { Text = "+",    Fn = function() SetPanelUIScale(State.UIScale + 0.05) end, W = 20 },
-}
-
-for _, sp in ipairs(scalePresets) do
-    local sBtn = Instance.new("TextButton")
-    sBtn.Size = UDim2.new(0, sp.W, 1, 0)
-    sBtn.BackgroundColor3 = ActivePalette.CardBg
-    sBtn.Font = Enum.Font.GothamBold
-    sBtn.TextSize = 8
-    sBtn.TextColor3 = ActivePalette.TextPrimary
-    sBtn.Text = sp.Text
-    sBtn.Parent = ScaleBtnsHolder
-    Instance.new("UICorner", sBtn).CornerRadius = UDim.new(0, 4)
-    table.insert(ScalePresetButtons, sBtn)
-
-    TrackConn(sBtn.MouseButton1Click:Connect(function()
-        sp.Fn()
-    end))
-end
-
--- Responsive RemoteScroll (otomatis melebar/memanjang saat MainFrame di-resize)
-local RemoteScroll = Instance.new("ScrollingFrame")
-RemoteScroll.Size = UDim2.new(1, 0, 1, -172)
-RemoteScroll.Position = UDim2.new(0, 0, 0, 94)
-RemoteScroll.BackgroundColor3 = ActivePalette.SurfaceBg
-RemoteScroll.BorderSizePixel = 0
-RemoteScroll.ScrollBarThickness = 4
-RemoteScroll.ScrollBarImageColor3 = ActivePalette.AccentSoft
-RemoteScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
-RemoteScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
-RemoteScroll.Parent = CopyTabPage
-Instance.new("UICorner", RemoteScroll).CornerRadius = UDim.new(0, 7)
-
-local RemoteScrollStroke = Instance.new("UIStroke")
-RemoteScrollStroke.Thickness = 1
-RemoteScrollStroke.Color = ActivePalette.InnerStroke
-RemoteScrollStroke.Transparency = 0.5
-RemoteScrollStroke.Parent = RemoteScroll
-
-local RLayout = Instance.new("UIListLayout", RemoteScroll)
-RLayout.Padding = UDim.new(0, 3)
-
-local function ApplyRemoteFilter()
-    local q = (SearchBox.Text or ""):lower()
-    for _, child in ipairs(RemoteScroll:GetChildren()) do
-        if child:IsA("TextButton") then
-            child.Visible = (q == "") or (child.Text:lower():find(q, 1, true) ~= nil)
+    walkSetBtn.MouseButton1Click:Connect(function()
+        local v = tonumber(walkSpeedBox.Text)
+        if v and v >= 0 then
+            SetWalkSpeedValue(v)
+            if not State.WalkHackEnabled then SetWalkHackEnabled(true) end
+            SyncAllToolButtons()
+            statusLbl.Text = "WalkSpeed diset ke " .. tostring(State.WalkSpeedValue)
         end
-    end
-end
-TrackConn(SearchBox:GetPropertyChangedSignal("Text"):Connect(ApplyRemoteFilter))
+    end)
 
-local remoteButtons = {}
-OnRemoteLogged = function(entry)
-    if not State.Alive or not RemoteScroll then return end
-    if #remoteButtons >= 120 then
-        local oldest = table.remove(remoteButtons, 1)
-        if oldest and oldest.Parent then
-            oldest:Destroy()
+    noclipToggleBtn.MouseButton1Click:Connect(function()
+        SetNoclipEnabled(not State.NoclipEnabled)
+        SyncAllToolButtons()
+        statusLbl.Text = State.NoclipEnabled and "Noclip AKTIF (Tembus objek)" or "Noclip NONAKTIF"
+    end)
+
+    jumpToggleBtn.MouseButton1Click:Connect(function()
+        local jv = tonumber(jumpBox.Text)
+        if jv and jv >= 0 then SetJumpPowerValue(jv) end
+        SetJumpBoostEnabled(not State.JumpBoostEnabled)
+        SyncAllToolButtons()
+        statusLbl.Text = State.JumpBoostEnabled and string.format("Jump Power AKTIF (%d)", State.JumpPowerValue) or "Jump Power NONAKTIF"
+    end)
+
+    RefreshPlayersList = function()
+        for _, ch in ipairs(plrScroll:GetChildren()) do
+            if ch:IsA("Frame") then ch:Destroy() end
         end
-    end
-    local dirBadge = (entry.Direction == "Incoming") and "[IN]" or "[OUT]"
-    local btn = Instance.new("TextButton")
-    btn.Size = UDim2.new(1, -4, 0, 26)
-    btn.BackgroundColor3 = (entry.Direction == "Incoming") and Color3.fromRGB(24, 30, 36) or ActivePalette.CardBg
-    btn.Text = string.format(" #%d %s %s:%s(%s)", entry.Index, dirBadge, entry.Name, entry.Method, entry.Args:sub(1, 42))
-    btn.Font = Enum.Font.Code
-    btn.TextSize = 10
-    btn.TextColor3 = ActivePalette.TextPrimary
-    btn.TextXAlignment = Enum.TextXAlignment.Left
-    btn.TextTruncate = Enum.TextTruncate.AtEnd
-    local q = (SearchBox.Text or ""):lower()
-    btn.Visible = (q == "") or (btn.Text:lower():find(q, 1, true) ~= nil)
-    btn.Parent = RemoteScroll
-    table.insert(remoteButtons, btn)
-    Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 4)
+        local playersInfo = GetAllPlayersInfo()
+        for idx, pInfo in ipairs(playersInfo) do
+            local row = Instance.new("Frame")
+            row.LayoutOrder = idx
+            row.Size = UDim2.new(1, -6, 0, 30)
+            row.BackgroundColor3 = Color3.fromRGB(24, 24, 32)
+            row.BorderSizePixel = 0
+            row.Parent = plrScroll
+            Instance.new("UICorner", row).CornerRadius = UDim.new(0, 6)
 
-    TrackConn(btn.MouseButton1Click:Connect(function()
-        if Cap.setclipboard then
-            pcall(Cap.setclipboard, entry.Replay)
-            local old = btn.Text
-            btn.Text = " [COPIED] " .. entry.Name
-            task.delay(0.7, function()
-                if btn and btn.Parent then btn.Text = old end
+            local pLbl = Instance.new("TextLabel")
+            pLbl.Size = UDim2.new(0.56, -6, 1, 0)
+            pLbl.Position = UDim2.fromOffset(6, 0)
+            pLbl.BackgroundTransparency = 1
+            pLbl.Font = Enum.Font.GothamBold
+            pLbl.Text = string.format("%s [%s] %s", pInfo.DisplayName, pInfo.World, pInfo.DistanceText)
+            pLbl.TextSize = 9
+            pLbl.TextTruncate = Enum.TextTruncate.AtEnd
+            pLbl.TextXAlignment = Enum.TextXAlignment.Left
+            pLbl.TextColor3 = Color3.fromRGB(232, 234, 244)
+            pLbl.Parent = row
+
+            local tpPlrBtn = Instance.new("TextButton")
+            tpPlrBtn.Size = UDim2.new(0.21, -2, 0, 22)
+            tpPlrBtn.Position = UDim2.new(0.56, 0, 0.5, -11)
+            tpPlrBtn.BackgroundColor3 = Color3.fromRGB(36, 78, 56)
+            tpPlrBtn.BorderSizePixel = 0
+            tpPlrBtn.Font = Enum.Font.GothamBold
+            tpPlrBtn.Text = "TP"
+            tpPlrBtn.TextSize = 9
+            tpPlrBtn.TextColor3 = Color3.fromRGB(210, 255, 225)
+            tpPlrBtn.Parent = row
+            Instance.new("UICorner", tpPlrBtn).CornerRadius = UDim.new(0, 5)
+
+            local viewPlrBtn = Instance.new("TextButton")
+            viewPlrBtn.Size = UDim2.new(0.21, -2, 0, 22)
+            viewPlrBtn.Position = UDim2.new(0.78, 0, 0.5, -11)
+            local isViewingThis = (State.ViewingPlayer == pInfo.Player)
+            viewPlrBtn.BackgroundColor3 = isViewingThis and Color3.fromRGB(130, 52, 32) or Color3.fromRGB(38, 48, 78)
+            viewPlrBtn.BorderSizePixel = 0
+            viewPlrBtn.Font = Enum.Font.GothamBold
+            viewPlrBtn.Text = isViewingThis and "UNVIEW" or "VIEW"
+            viewPlrBtn.TextSize = 9
+            viewPlrBtn.TextColor3 = Color3.fromRGB(225, 238, 255)
+            viewPlrBtn.Parent = row
+            Instance.new("UICorner", viewPlrBtn).CornerRadius = UDim.new(0, 5)
+
+            tpPlrBtn.MouseButton1Click:Connect(function()
+                task.spawn(function()
+                    local ok, msg = TeleportToPlayer(pInfo.Player)
+                    statusLbl.Text = msg
+                    RefreshPlayersList()
+                end)
+            end)
+
+            viewPlrBtn.MouseButton1Click:Connect(function()
+                if State.ViewingPlayer == pInfo.Player then
+                    StopViewPlayer()
+                    statusLbl.Text = "Kamera kembali ke karakter sendiri"
+                else
+                    local ok, msg = ViewPlayer(pInfo.Player)
+                    statusLbl.Text = msg
+                end
+                RefreshPlayersList()
             end)
         end
-    end))
-end
+        plrScroll.CanvasSize = UDim2.new(0, 0, 0, plrLayout.AbsoluteContentSize.Y + 10)
+    end
 
-local CopyApiBtn = Instance.new("TextButton")
-CopyApiBtn.Size = UDim2.new(0.42, -4, 0, 32)
-CopyApiBtn.Position = UDim2.new(0, 0, 1, -72)
-CopyApiBtn.BackgroundColor3 = ActivePalette.CardBg
-CopyApiBtn.Text = "COPY GUIDE & API"
-CopyApiBtn.Font = Enum.Font.GothamBold
-CopyApiBtn.TextSize = 10
-CopyApiBtn.TextColor3 = ActivePalette.TextPrimary
-CopyApiBtn.Parent = CopyTabPage
-Instance.new("UICorner", CopyApiBtn).CornerRadius = UDim.new(0, 6)
+    RefreshCornersList = function()
+        for _, ch in ipairs(cornerScroll:GetChildren()) do
+            if ch:IsA("Frame") then ch:Destroy() end
+        end
+        for idx, c in ipairs(State.MapCorners) do
+            local row = Instance.new("Frame")
+            row.LayoutOrder = idx
+            row.Size = UDim2.new(1, -6, 0, 28)
+            row.BackgroundColor3 = Color3.fromRGB(24, 24, 32)
+            row.BorderSizePixel = 0
+            row.Parent = cornerScroll
+            Instance.new("UICorner", row).CornerRadius = UDim.new(0, 6)
 
-local CopyApiStroke = Instance.new("UIStroke")
-CopyApiStroke.Thickness = 1
-CopyApiStroke.Color = ActivePalette.InnerStroke
-CopyApiStroke.Transparency = 0.4
-CopyApiStroke.Parent = CopyApiBtn
+            local cLbl = Instance.new("TextLabel")
+            cLbl.Size = UDim2.new(0.76, -6, 1, 0)
+            cLbl.Position = UDim2.fromOffset(6, 0)
+            cLbl.BackgroundTransparency = 1
+            cLbl.Font = Enum.Font.GothamBold
+            cLbl.Text = string.format("#%d [%s] %s (%.0f,%.0f,%.0f)", idx, c.Category, c.Title, c.Position.X, c.Position.Y, c.Position.Z)
+            cLbl.TextSize = 9
+            cLbl.TextTruncate = Enum.TextTruncate.AtEnd
+            cLbl.TextXAlignment = Enum.TextXAlignment.Left
+            cLbl.TextColor3 = Color3.fromRGB(228, 230, 242)
+            cLbl.Parent = row
 
-TrackConn(CopyApiBtn.MouseButton1Click:Connect(function()
-    if Cap.setclipboard and #State.LastSummaryText > 0 then
-        pcall(Cap.setclipboard, State.LastSummaryText)
-        CopyApiBtn.Text = "COPIED!"
-        task.delay(0.9, function()
-            if CopyApiBtn and CopyApiBtn.Parent then CopyApiBtn.Text = "COPY GUIDE & API" end
+            local goBtn = Instance.new("TextButton")
+            goBtn.Size = UDim2.new(0.22, -2, 0, 20)
+            goBtn.Position = UDim2.new(0.78, 0, 0.5, -10)
+            goBtn.BackgroundColor3 = Color3.fromRGB(48, 42, 78)
+            goBtn.BorderSizePixel = 0
+            goBtn.Font = Enum.Font.GothamBold
+            goBtn.Text = "GO"
+            goBtn.TextSize = 9
+            goBtn.TextColor3 = Color3.fromRGB(230, 225, 255)
+            goBtn.Parent = row
+            Instance.new("UICorner", goBtn).CornerRadius = UDim.new(0, 5)
+
+            goBtn.MouseButton1Click:Connect(function()
+                task.spawn(function()
+                    local ok, msg = TeleportToCornerEntry(c)
+                    statusLbl.Text = msg
+                end)
+            end)
+        end
+        cornerScroll.CanvasSize = UDim2.new(0, 0, 0, cornerLayout.AbsoluteContentSize.Y + 10)
+    end
+
+    refreshPlrBtn.MouseButton1Click:Connect(RefreshPlayersList)
+    stopViewBtn.MouseButton1Click:Connect(function()
+        StopViewPlayer()
+        statusLbl.Text = "Kamera kembali ke karakter sendiri"
+        RefreshPlayersList()
+    end)
+
+    scanCornerBtn.MouseButton1Click:Connect(function()
+        ScanMapCornersDetailed()
+        RefreshCornersList()
+        statusLbl.Text = string.format("Ditemukan %d titik sudut & sektor map!", #State.MapCorners)
+    end)
+
+    sweepCornerBtn.MouseButton1Click:Connect(function()
+        if State.IsSweepingCorners then
+            State.IsSweepingCorners = false
+            statusLbl.Text = "Sweep sudut dihentikan"
+            return
+        end
+        SweepAllMapCornersAsync(0.40, function(msg)
+            statusLbl.Text = msg
+        end, false)
+    end)
+
+    sweepCopyBtn.MouseButton1Click:Connect(function()
+        if State.IsSweepingCorners then
+            State.IsSweepingCorners = false
+            statusLbl.Text = "Sweep + Copy dihentikan"
+            return
+        end
+        SweepAllMapCornersAsync(0.38, function(msg)
+            statusLbl.Text = msg
+        end, true)
+    end)
+
+    espMainBtn.MouseButton1Click:Connect(function()
+        SetESPEnabled(not State.ESPEnabled)
+        SyncAllToolButtons()
+        statusLbl.Text = State.ESPEnabled and "Player ESP AKTIF (Merah + RG + Kuning)" or "Player ESP NONAKTIF"
+    end)
+
+    espBodyBtn.MouseButton1Click:Connect(function()
+        State.ESPCharEffect = not State.ESPCharEffect
+        SyncAllToolButtons()
+    end)
+
+    espNameBtn.MouseButton1Click:Connect(function()
+        State.ESPNameEnabled = not State.ESPNameEnabled
+        SyncAllToolButtons()
+    end)
+
+    espDistBtn.MouseButton1Click:Connect(function()
+        State.ESPDistEnabled = not State.ESPDistEnabled
+        SyncAllToolButtons()
+    end)
+
+    local function UpdateScaleDisplay()
+        uiScaleObj.Scale = State.UIScale
+        scaleLbl.Text = string.format("UI Scale: %d%%  |  %s", math.floor(State.UIScale * 100 + 0.5), State.CurrentTheme)
+        SaveUIPreferences()
+    end
+
+    local function ApplyThemePalette(themeName)
+        if not UIThemes[themeName] then themeName = "Obsidian Platinum" end
+        State.CurrentTheme = themeName
+        local th = GetActiveTheme()
+
+        mainFrame.BackgroundColor3 = th.MainBg
+        mainFrame.BackgroundTransparency = th.MainTrans
+        outerGrad.Color = ColorSequence.new({
+            ColorSequenceKeypoint.new(0.0, th.BorderStart),
+            ColorSequenceKeypoint.new(0.5, th.BorderMid),
+            ColorSequenceKeypoint.new(1.0, th.BorderEnd),
+        })
+        headerBar.BackgroundColor3 = th.SurfaceBg
+        titleLbl.TextColor3 = th.TextPrimary
+        subLbl.TextColor3 = th.TextMuted
+        mapInfoCard.BackgroundColor3 = th.CardBg
+        infoStroke.Color = th.InnerStroke
+        mapNameLbl.TextColor3 = th.TextPrimary
+        copyBtn.BackgroundColor3 = th.Accent
+        copyBtn.TextColor3 = th.AccentText
+        proDetailBtn.BackgroundColor3 = th.ProBtnBg
+        proDetailBtn.TextColor3 = th.TextPrimary
+        proDetailStroke.Color = th.ProBtnStroke
+        scriptsBtn.BackgroundColor3 = th.CardBg
+        scriptsBtn.TextColor3 = th.TextSecondary
+        replayBtn.BackgroundColor3 = th.CardBg
+        replayBtn.TextColor3 = th.TextSecondary
+        clearSpyBtn.BackgroundColor3 = th.CardBg
+        clearSpyBtn.TextColor3 = th.TextSecondary
+        scaleBar.BackgroundColor3 = th.SurfaceBg
+        scaleBarStroke.Color = th.InnerStroke
+        spyHeader.TextColor3 = th.TextMuted
+        logScroll.BackgroundColor3 = th.MainBg
+        logStroke.Color = th.InnerStroke
+        tabBar.BackgroundColor3 = th.SurfaceBg
+        tabBarStroke.Color = th.InnerStroke
+        SwitchActiveTab(State.ActiveTab)
+
+        for _, fn in ipairs(ThemeListeners) do
+            if fn ~= ApplyThemePalette then
+                pcall(fn, th)
+            end
+        end
+        UpdateScaleDisplay()
+    end
+
+    RegisterTheme(ApplyThemePalette)
+
+    themeBtn.MouseButton1Click:Connect(function()
+        local curIdx = 1
+        for i, name in ipairs(UIThemeOrder) do
+            if name == State.CurrentTheme then
+                curIdx = i
+                break
+            end
+        end
+        local nextIdx = (curIdx % #UIThemeOrder) + 1
+        ApplyThemePalette(UIThemeOrder[nextIdx])
+        statusLbl.Text = "Tema UI diubah ke: " .. State.CurrentTheme
+    end)
+
+    scaleMinusBtn.MouseButton1Click:Connect(function()
+        State.UIScale = math.clamp(State.UIScale - 0.10, 0.65, 1.40)
+        UpdateScaleDisplay()
+    end)
+
+    scalePlusBtn.MouseButton1Click:Connect(function()
+        State.UIScale = math.clamp(State.UIScale + 0.10, 0.65, 1.40)
+        UpdateScaleDisplay()
+    end)
+
+    scaleResetBtn.MouseButton1Click:Connect(function()
+        State.UIScale = 1.0
+        UpdateScaleDisplay()
+    end)
+
+    -- Log renderer
+    local function AppendLogRow(entry)
+        if not State.Alive or not logScroll.Parent then return end
+        local row = Instance.new("TextButton")
+        row.Size = UDim2.new(1, 0, 0, 32)
+        row.BackgroundColor3 = Color3.fromRGB(24, 24, 31)
+        row.BorderSizePixel = 0
+        row.AutoButtonColor = true
+        row.Font = Enum.Font.Code
+        row.TextSize = 9
+        row.TextWrapped = true
+        row.TextXAlignment = Enum.TextXAlignment.Left
+        local dirTag = (entry.Direction == "Incoming") and "[IN]" or "[OUT]"
+        row.TextColor3 = (entry.Direction == "Incoming") and Color3.fromRGB(145, 215, 255) or Color3.fromRGB(220, 224, 236)
+        row.Text = string.format("[%s] %s %s.%s(%s)", entry.Time, dirTag, entry.Name, entry.Method, entry.Args)
+        row.LayoutOrder = entry.Index or 0
+        row.Parent = logScroll
+
+        local rCorner = Instance.new("UICorner")
+        rCorner.CornerRadius = UDim.new(0, 6)
+        rCorner.Parent = row
+
+        row.MouseButton1Click:Connect(function()
+            if Cap.setclipboard then
+                pcall(Cap.setclipboard, entry.Replay)
+                statusLbl.Text = "Disalin ke clipboard: " .. entry.Name .. " (" .. entry.Direction .. ")"
+            end
         end)
+
+        logScroll.CanvasSize = UDim2.new(0, 0, 0, logListLayout.AbsoluteContentSize.Y + 14)
+        logScroll.CanvasPosition = Vector2.new(0, math.max(0, logListLayout.AbsoluteContentSize.Y - logScroll.AbsoluteSize.Y))
     end
-end))
 
-local TriggerExport
-local TriggerProDetailExport
-local ReExportBtn = Instance.new("TextButton")
-ReExportBtn.Size = UDim2.new(0.58, -4, 0, 32)
-ReExportBtn.Position = UDim2.new(0.42, 4, 1, -72)
-ReExportBtn.BackgroundColor3 = ActivePalette.Accent
-ReExportBtn.Text = "COPY FULL MAP + SCRIPTS"
-ReExportBtn.Font = Enum.Font.GothamBold
-ReExportBtn.TextSize = 10
-ReExportBtn.TextColor3 = ActivePalette.AccentText
-ReExportBtn.Parent = CopyTabPage
-Instance.new("UICorner", ReExportBtn).CornerRadius = UDim.new(0, 6)
-
--- Tombol Baru: REMOTE COPY ANTI-FREEZE PRO DETAIL (.RBXLX STREAMING)
-local ProDetailBtn = Instance.new("TextButton")
-ProDetailBtn.Name = "ProDetailAntiFreezeBtn"
-ProDetailBtn.Size = UDim2.new(1, 0, 0, 32)
-ProDetailBtn.Position = UDim2.new(0, 0, 1, -34)
-ProDetailBtn.BackgroundColor3 = ActivePalette.ProBtnBg
-ProDetailBtn.Text = "REMOTE COPY ANTI-FREEZE PRO DETAIL (.RBXLX)"
-ProDetailBtn.Font = Enum.Font.GothamBold
-ProDetailBtn.TextSize = 10
-ProDetailBtn.TextColor3 = ActivePalette.TextPrimary
-ProDetailBtn.Parent = CopyTabPage
-Instance.new("UICorner", ProDetailBtn).CornerRadius = UDim.new(0, 6)
-
-local ProStroke = Instance.new("UIStroke")
-ProStroke.Thickness = 1.2
-ProStroke.Color = ActivePalette.ProBtnStroke
-ProStroke.Parent = ProDetailBtn
-
--- ============================================================================
--- TAB 2: FITUR 1 (ADMIN ANALOG FLY), FITUR 2 (UNLIMITED WALKHACK), FITUR 3 (NOCLIP)
--- ============================================================================
-local function CreateLuxurySectionCard(parent, heightPx)
-    local card = Instance.new("Frame")
-    card.Size = UDim2.new(1, -4, 0, heightPx)
-    card.BackgroundColor3 = ActivePalette.SurfaceBg
-    card.BorderSizePixel = 0
-    card.Parent = parent
-    Instance.new("UICorner", card).CornerRadius = UDim.new(0, 7)
-    local st = Instance.new("UIStroke")
-    st.Thickness = 1
-    st.Color = ActivePalette.InnerStroke
-    st.Transparency = 0.45
-    st.Parent = card
-    return card
-end
-
--- CARD 1: SMOOTH ADMIN ANALOG FLY
-local FlyCard = CreateLuxurySectionCard(MoveTabPage, 114)
-
-local FlyTitle = Instance.new("TextLabel")
-FlyTitle.Size = UDim2.new(0.62, 0, 0, 22)
-FlyTitle.Position = UDim2.new(0, 10, 0, 6)
-FlyTitle.BackgroundTransparency = 1
-FlyTitle.Font = Enum.Font.GothamBold
-FlyTitle.TextSize = 10
-FlyTitle.TextXAlignment = Enum.TextXAlignment.Left
-FlyTitle.TextColor3 = ActivePalette.TextPrimary
-FlyTitle.Text = "1. FLY ADMIN ANALOG (KAMERA • NO LIMIT)"
-FlyTitle.Parent = FlyCard
-
-local FlyToggleBtn = Instance.new("TextButton")
-FlyToggleBtn.Size = UDim2.new(0.34, -10, 0, 24)
-FlyToggleBtn.Position = UDim2.new(0.66, 0, 0, 6)
-FlyToggleBtn.BackgroundColor3 = ActivePalette.CardBg
-FlyToggleBtn.Font = Enum.Font.GothamBold
-FlyToggleBtn.TextSize = 9
-FlyToggleBtn.TextColor3 = ActivePalette.TextPrimary
-FlyToggleBtn.Text = "FLY: OFF"
-FlyToggleBtn.Parent = FlyCard
-Instance.new("UICorner", FlyToggleBtn).CornerRadius = UDim.new(0, 5)
-
-local FlySpeedInput = Instance.new("TextBox")
-FlySpeedInput.Size = UDim2.new(0.36, -6, 0, 26)
-FlySpeedInput.Position = UDim2.new(0, 10, 0, 36)
-FlySpeedInput.BackgroundColor3 = ActivePalette.CardBg
-FlySpeedInput.Font = Enum.Font.GothamBold
-FlySpeedInput.TextSize = 10
-FlySpeedInput.TextColor3 = ActivePalette.Accent
-FlySpeedInput.PlaceholderText = "Speed (No Limit)"
-FlySpeedInput.Text = tostring(State.FlySpeed)
-FlySpeedInput.ClearTextOnFocus = false
-FlySpeedInput.Parent = FlyCard
-Instance.new("UICorner", FlySpeedInput).CornerRadius = UDim.new(0, 5)
-
-local function RefreshFlyUI()
-    FlyToggleBtn.Text = State.FlyEnabled and "FLY: ACTIVE" or "FLY: OFF"
-    FlyToggleBtn.BackgroundColor3 = State.FlyEnabled and Color3.fromRGB(22, 110, 68) or ActivePalette.CardBg
-    FlyToggleBtn.TextColor3 = State.FlyEnabled and Color3.fromRGB(235, 255, 242) or ActivePalette.TextPrimary
-    FlySpeedInput.Text = tostring(State.FlySpeed)
-end
-
-TrackConn(FlyToggleBtn.MouseButton1Click:Connect(function()
-    SetFlyEnabled(not State.FlyEnabled)
-    RefreshFlyUI()
-    StatusLabel.Text = State.FlyEnabled
-        and string.format("Admin Analog Fly AKTIF (Speed: %s | Arah mengikuti kamera & analog).", tostring(State.FlySpeed))
-        or "Admin Analog Fly dimatikan."
-end))
-
-TrackConn(FlySpeedInput.FocusLost:Connect(function()
-    local val = tonumber(FlySpeedInput.Text)
-    if val and val >= 0 then
-        SetFlySpeed(val)
+    for _, existing in ipairs(State.RemoteLogs) do
+        AppendLogRow(existing)
     end
-    RefreshFlyUI()
-end))
 
-local flyPresets = {
-    { Txt = "-25",  Fn = function() SetFlySpeed(math.max(1, State.FlySpeed - 25)) end },
-    { Txt = "+25",  Fn = function() SetFlySpeed(State.FlySpeed + 25) end },
-    { Txt = "x2",   Fn = function() SetFlySpeed(math.max(10, State.FlySpeed * 2)) end },
-    { Txt = "x10",  Fn = function() SetFlySpeed(math.max(10, State.FlySpeed * 10)) end },
-}
-for i, fp in ipairs(flyPresets) do
-    local b = Instance.new("TextButton")
-    b.Size = UDim2.new(0.145, -3, 0, 26)
-    b.Position = UDim2.new(0.37 + (i - 1) * 0.152, 0, 0, 36)
-    b.BackgroundColor3 = ActivePalette.CardBg
-    b.Font = Enum.Font.GothamBold
-    b.TextSize = 9
-    b.TextColor3 = ActivePalette.TextPrimary
-    b.Text = fp.Txt
-    b.Parent = FlyCard
-    Instance.new("UICorner", b).CornerRadius = UDim.new(0, 5)
-    TrackConn(b.MouseButton1Click:Connect(function()
-        fp.Fn()
-        RefreshFlyUI()
-    end))
-end
-
--- Tombol Naik / Turun Analog (Mobile Touch + PC)
-local FlyUpBtn = Instance.new("TextButton")
-FlyUpBtn.Size = UDim2.new(0.48, -10, 0, 24)
-FlyUpBtn.Position = UDim2.new(0, 10, 0, 70)
-FlyUpBtn.BackgroundColor3 = ActivePalette.CardBg
-FlyUpBtn.Font = Enum.Font.GothamBold
-FlyUpBtn.TextSize = 9
-FlyUpBtn.TextColor3 = ActivePalette.TextSecondary
-FlyUpBtn.Text = "▲ NAIK (HOLD / SPACE)"
-FlyUpBtn.Parent = FlyCard
-Instance.new("UICorner", FlyUpBtn).CornerRadius = UDim.new(0, 5)
-
-TrackConn(FlyUpBtn.InputBegan:Connect(function(inp)
-    if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
-        State.FlyUpHeld = true
+    OnRemoteLogged = function(entry)
+        AppendLogRow(entry)
     end
-end))
-TrackConn(FlyUpBtn.InputEnded:Connect(function(inp)
-    if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
-        State.FlyUpHeld = false
+
+    local function SetMinimized(minState)
+        State.Minimized = minState
+        mainFrame.Visible = not minState
+        floatBtn.Visible = minState
     end
-end))
 
-local FlyDownBtn = Instance.new("TextButton")
-FlyDownBtn.Size = UDim2.new(0.48, -10, 0, 24)
-FlyDownBtn.Position = UDim2.new(0.52, 0, 0, 70)
-FlyDownBtn.BackgroundColor3 = ActivePalette.CardBg
-FlyDownBtn.Font = Enum.Font.GothamBold
-FlyDownBtn.TextSize = 9
-FlyDownBtn.TextColor3 = ActivePalette.TextSecondary
-FlyDownBtn.Text = "▼ TURUN (HOLD / CTRL)"
-FlyDownBtn.Parent = FlyCard
-Instance.new("UICorner", FlyDownBtn).CornerRadius = UDim.new(0, 5)
+    minBtn.MouseButton1Click:Connect(function()
+        SetMinimized(true)
+    end)
 
-TrackConn(FlyDownBtn.InputBegan:Connect(function(inp)
-    if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
-        State.FlyDownHeld = true
-    end
-end))
-TrackConn(FlyDownBtn.InputEnded:Connect(function(inp)
-    if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
-        State.FlyDownHeld = false
-    end
-end))
+    local floatMoved = false
+    MakeDraggable(floatBtn, floatBtn, function()
+        floatMoved = true
+    end)
+    floatBtn.MouseButton1Click:Connect(function()
+        if floatMoved then
+            floatMoved = false
+            return
+        end
+        SetMinimized(false)
+    end)
 
--- CARD 2: UNLIMITED WALKHACK / SPEED
-local WalkCard = CreateLuxurySectionCard(MoveTabPage, 76)
+    MakeDraggable(headerBar, mainFrame)
 
-local WalkTitle = Instance.new("TextLabel")
-WalkTitle.Size = UDim2.new(0.62, 0, 0, 22)
-WalkTitle.Position = UDim2.new(0, 10, 0, 6)
-WalkTitle.BackgroundTransparency = 1
-WalkTitle.Font = Enum.Font.GothamBold
-WalkTitle.TextSize = 10
-WalkTitle.TextXAlignment = Enum.TextXAlignment.Left
-WalkTitle.TextColor3 = ActivePalette.TextPrimary
-WalkTitle.Text = "2. WALKHACK / SPEED (TANPA BATAS LIMIT)"
-WalkTitle.Parent = WalkCard
+    local function TriggerFullCopyAction()
+        if State.IsExporting then return end
+        copyBtn.Text = "COPYING..."
+        proDetailBtn.Text = "BUSY..."
+        copyBtn.Active = false
+        proDetailBtn.Active = false
 
-local WalkToggleBtn = Instance.new("TextButton")
-WalkToggleBtn.Size = UDim2.new(0.34, -10, 0, 24)
-WalkToggleBtn.Position = UDim2.new(0.66, 0, 0, 6)
-WalkToggleBtn.BackgroundColor3 = ActivePalette.CardBg
-WalkToggleBtn.Font = Enum.Font.GothamBold
-WalkToggleBtn.TextSize = 9
-WalkToggleBtn.TextColor3 = ActivePalette.TextPrimary
-WalkToggleBtn.Text = "SPEED: OFF"
-WalkToggleBtn.Parent = WalkCard
-Instance.new("UICorner", WalkToggleBtn).CornerRadius = UDim.new(0, 5)
-
-local WalkSpeedInput = Instance.new("TextBox")
-WalkSpeedInput.Size = UDim2.new(0.36, -6, 0, 26)
-WalkSpeedInput.Position = UDim2.new(0, 10, 0, 36)
-WalkSpeedInput.BackgroundColor3 = ActivePalette.CardBg
-WalkSpeedInput.Font = Enum.Font.GothamBold
-WalkSpeedInput.TextSize = 10
-WalkSpeedInput.TextColor3 = ActivePalette.Accent
-WalkSpeedInput.PlaceholderText = "WalkSpeed..."
-WalkSpeedInput.Text = tostring(State.WalkSpeedValue)
-WalkSpeedInput.ClearTextOnFocus = false
-WalkSpeedInput.Parent = WalkCard
-Instance.new("UICorner", WalkSpeedInput).CornerRadius = UDim.new(0, 5)
-
-local function RefreshWalkUI()
-    WalkToggleBtn.Text = State.WalkHackEnabled and "SPEED: ACTIVE" or "SPEED: OFF"
-    WalkToggleBtn.BackgroundColor3 = State.WalkHackEnabled and Color3.fromRGB(22, 110, 68) or ActivePalette.CardBg
-    WalkToggleBtn.TextColor3 = State.WalkHackEnabled and Color3.fromRGB(235, 255, 242) or ActivePalette.TextPrimary
-    WalkSpeedInput.Text = tostring(State.WalkSpeedValue)
-end
-
-TrackConn(WalkToggleBtn.MouseButton1Click:Connect(function()
-    SetWalkHackEnabled(not State.WalkHackEnabled)
-    RefreshWalkUI()
-    StatusLabel.Text = State.WalkHackEnabled
-        and string.format("WalkHack Unlimited AKTIF (Speed: %s | Anti-Rubberband).", tostring(State.WalkSpeedValue))
-        or "WalkHack dimatikan (kecepatan normal dipulihkan)."
-end))
-
-TrackConn(WalkSpeedInput.FocusLost:Connect(function()
-    local val = tonumber(WalkSpeedInput.Text)
-    if val and val >= 0 then
-        SetWalkSpeedValue(val)
-    end
-    RefreshWalkUI()
-end))
-
-local walkPresets = { 35, 100, 350, 1500 }
-for i, wp in ipairs(walkPresets) do
-    local b = Instance.new("TextButton")
-    b.Size = UDim2.new(0.145, -3, 0, 26)
-    b.Position = UDim2.new(0.37 + (i - 1) * 0.152, 0, 0, 36)
-    b.BackgroundColor3 = ActivePalette.CardBg
-    b.Font = Enum.Font.GothamBold
-    b.TextSize = 9
-    b.TextColor3 = ActivePalette.TextPrimary
-    b.Text = tostring(wp)
-    b.Parent = WalkCard
-    Instance.new("UICorner", b).CornerRadius = UDim.new(0, 5)
-    TrackConn(b.MouseButton1Click:Connect(function()
-        SetWalkSpeedValue(wp)
-        SetWalkHackEnabled(true)
-        RefreshWalkUI()
-    end))
-end
-
--- CARD 3: TRUE NOCLIP
-local NoclipCard = CreateLuxurySectionCard(MoveTabPage, 46)
-
-local NoclipTitle = Instance.new("TextLabel")
-NoclipTitle.Size = UDim2.new(0.62, 0, 1, 0)
-NoclipTitle.Position = UDim2.new(0, 10, 0, 0)
-NoclipTitle.BackgroundTransparency = 1
-NoclipTitle.Font = Enum.Font.GothamBold
-NoclipTitle.TextSize = 10
-NoclipTitle.TextXAlignment = Enum.TextXAlignment.Left
-NoclipTitle.TextColor3 = ActivePalette.TextPrimary
-NoclipTitle.Text = "3. TRUE NOCLIP (TEMBUS SEMUA OBJEK)"
-NoclipTitle.Parent = NoclipCard
-
-local NoclipToggleBtn = Instance.new("TextButton")
-NoclipToggleBtn.Size = UDim2.new(0.34, -10, 0, 28)
-NoclipToggleBtn.Position = UDim2.new(0.66, 0, 0, 9)
-NoclipToggleBtn.BackgroundColor3 = ActivePalette.CardBg
-NoclipToggleBtn.Font = Enum.Font.GothamBold
-NoclipToggleBtn.TextSize = 9
-NoclipToggleBtn.TextColor3 = ActivePalette.TextPrimary
-NoclipToggleBtn.Text = "NOCLIP: OFF"
-NoclipToggleBtn.Parent = NoclipCard
-Instance.new("UICorner", NoclipToggleBtn).CornerRadius = UDim.new(0, 5)
-
-TrackConn(NoclipToggleBtn.MouseButton1Click:Connect(function()
-    SetNoclipEnabled(not State.NoclipEnabled)
-    NoclipToggleBtn.Text = State.NoclipEnabled and "NOCLIP: ACTIVE" or "NOCLIP: OFF"
-    NoclipToggleBtn.BackgroundColor3 = State.NoclipEnabled and Color3.fromRGB(22, 110, 68) or ActivePalette.CardBg
-    NoclipToggleBtn.TextColor3 = State.NoclipEnabled and Color3.fromRGB(235, 255, 242) or ActivePalette.TextPrimary
-    StatusLabel.Text = State.NoclipEnabled
-        and "True Noclip AKTIF — karakter & kendaraan tembus dinding/tanah tanpa hambatan."
-        or "Noclip dimatikan (kolisi normal dipulihkan)."
-end))
-
--- ============================================================================
--- TAB 3: FITUR 4 (CROSS-WORLD PLAYER TP + VIEW) & FITUR 5 (DEEP CORNER TP)
--- ============================================================================
-local SubTpMode = "PLAYERS" -- "PLAYERS" | "CORNERS"
-
-local TpSubBar = Instance.new("Frame")
-TpSubBar.Size = UDim2.new(1, 0, 0, 26)
-TpSubBar.Position = UDim2.new(0, 0, 0, 0)
-TpSubBar.BackgroundTransparency = 1
-TpSubBar.Parent = TeleportTabPage
-
-local SubPlayersBtn = Instance.new("TextButton")
-SubPlayersBtn.Size = UDim2.new(0.5, -3, 1, 0)
-SubPlayersBtn.Position = UDim2.new(0, 0, 0, 0)
-SubPlayersBtn.BackgroundColor3 = ActivePalette.Accent
-SubPlayersBtn.Font = Enum.Font.GothamBold
-SubPlayersBtn.TextSize = 9
-SubPlayersBtn.TextColor3 = ActivePalette.AccentText
-SubPlayersBtn.Text = "4. TP PEMAIN & LIVE VIEW"
-SubPlayersBtn.Parent = TpSubBar
-Instance.new("UICorner", SubPlayersBtn).CornerRadius = UDim.new(0, 6)
-
-local SubCornersBtn = Instance.new("TextButton")
-SubCornersBtn.Size = UDim2.new(0.5, -3, 1, 0)
-SubCornersBtn.Position = UDim2.new(0.5, 3, 0, 0)
-SubCornersBtn.BackgroundColor3 = ActivePalette.CardBg
-SubCornersBtn.Font = Enum.Font.GothamBold
-SubCornersBtn.TextSize = 9
-SubCornersBtn.TextColor3 = ActivePalette.TextPrimary
-SubCornersBtn.Text = "5. TP SETIAP SUDUT MAP"
-SubCornersBtn.Parent = TpSubBar
-Instance.new("UICorner", SubCornersBtn).CornerRadius = UDim.new(0, 6)
-
--- Sub-Panel 4: Player Teleport & View
-local PlayersSubPanel = Instance.new("Frame")
-PlayersSubPanel.Size = UDim2.new(1, 0, 1, -32)
-PlayersSubPanel.Position = UDim2.new(0, 0, 0, 32)
-PlayersSubPanel.BackgroundTransparency = 1
-PlayersSubPanel.Visible = true
-PlayersSubPanel.Parent = TeleportTabPage
-
-local PlayerFilterBox = Instance.new("TextBox")
-PlayerFilterBox.Size = UDim2.new(0.46, -3, 0, 26)
-PlayerFilterBox.Position = UDim2.new(0, 0, 0, 0)
-PlayerFilterBox.BackgroundColor3 = ActivePalette.SurfaceBg
-PlayerFilterBox.PlaceholderText = "Cari pemain / dunia..."
-PlayerFilterBox.Text = ""
-PlayerFilterBox.Font = Enum.Font.Gotham
-PlayerFilterBox.TextSize = 10
-PlayerFilterBox.TextColor3 = ActivePalette.TextPrimary
-PlayerFilterBox.PlaceholderColor3 = ActivePalette.TextMuted
-PlayerFilterBox.ClearTextOnFocus = false
-PlayerFilterBox.Parent = PlayersSubPanel
-Instance.new("UICorner", PlayerFilterBox).CornerRadius = UDim.new(0, 6)
-
-local RefreshPlayersBtn = Instance.new("TextButton")
-RefreshPlayersBtn.Size = UDim2.new(0.24, -3, 0, 26)
-RefreshPlayersBtn.Position = UDim2.new(0.46, 3, 0, 0)
-RefreshPlayersBtn.BackgroundColor3 = ActivePalette.CardBg
-RefreshPlayersBtn.Font = Enum.Font.GothamBold
-RefreshPlayersBtn.TextSize = 9
-RefreshPlayersBtn.TextColor3 = ActivePalette.TextPrimary
-RefreshPlayersBtn.Text = "SCAN"
-RefreshPlayersBtn.Parent = PlayersSubPanel
-Instance.new("UICorner", RefreshPlayersBtn).CornerRadius = UDim.new(0, 6)
-
-local StopViewBtn = Instance.new("TextButton")
-StopViewBtn.Size = UDim2.new(0.30, -3, 0, 26)
-StopViewBtn.Position = UDim2.new(0.70, 3, 0, 0)
-StopViewBtn.BackgroundColor3 = Color3.fromRGB(54, 24, 28)
-StopViewBtn.Font = Enum.Font.GothamBold
-StopViewBtn.TextSize = 9
-StopViewBtn.TextColor3 = Color3.fromRGB(255, 165, 175)
-StopViewBtn.Text = "STOP VIEW"
-StopViewBtn.Parent = PlayersSubPanel
-Instance.new("UICorner", StopViewBtn).CornerRadius = UDim.new(0, 6)
-
-local PlayerListScroll = Instance.new("ScrollingFrame")
-PlayerListScroll.Size = UDim2.new(1, 0, 1, -32)
-PlayerListScroll.Position = UDim2.new(0, 0, 0, 32)
-PlayerListScroll.BackgroundColor3 = ActivePalette.SurfaceBg
-PlayerListScroll.BorderSizePixel = 0
-PlayerListScroll.ScrollBarThickness = 4
-PlayerListScroll.ScrollBarImageColor3 = ActivePalette.AccentSoft
-PlayerListScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
-PlayerListScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
-PlayerListScroll.Parent = PlayersSubPanel
-Instance.new("UICorner", PlayerListScroll).CornerRadius = UDim.new(0, 7)
-
-local PlayerListLayout = Instance.new("UIListLayout", PlayerListScroll)
-PlayerListLayout.Padding = UDim.new(0, 4)
-
-local function RebuildPlayerListUI()
-    for _, ch in ipairs(PlayerListScroll:GetChildren()) do
-        if ch:IsA("Frame") then ch:Destroy() end
-    end
-    local q = (PlayerFilterBox.Text or ""):lower()
-    local plist = GetAllPlayersInfo()
-    for _, info in ipairs(plist) do
-        local matchStr = (info.DisplayName .. " " .. info.Name .. " " .. info.World):lower()
-        if q == "" or matchStr:find(q, 1, true) then
-            local row = Instance.new("Frame")
-            row.Size = UDim2.new(1, -4, 0, 34)
-            row.BackgroundColor3 = ActivePalette.CardBg
-            row.Parent = PlayerListScroll
-            Instance.new("UICorner", row).CornerRadius = UDim.new(0, 5)
-
-            local lbl = Instance.new("TextLabel")
-            lbl.Size = UDim2.new(1, -116, 1, 0)
-            lbl.Position = UDim2.new(0, 8, 0, 0)
-            lbl.BackgroundTransparency = 1
-            lbl.Font = Enum.Font.GothamMedium
-            lbl.TextSize = 9
-            lbl.TextXAlignment = Enum.TextXAlignment.Left
-            lbl.TextTruncate = Enum.TextTruncate.AtEnd
-            lbl.TextColor3 = ActivePalette.TextPrimary
-            lbl.Text = string.format("%s (@%s)\n[%s | %s]", info.DisplayName, info.Name, info.World, info.DistanceText)
-            lbl.Parent = row
-
-            local tpBtn = Instance.new("TextButton")
-            tpBtn.Size = UDim2.new(0, 48, 0, 24)
-            tpBtn.Position = UDim2.new(1, -104, 0, 5)
-            tpBtn.BackgroundColor3 = ActivePalette.Accent
-            tpBtn.Font = Enum.Font.GothamBold
-            tpBtn.TextSize = 9
-            tpBtn.TextColor3 = ActivePalette.AccentText
-            tpBtn.Text = "TP"
-            tpBtn.Parent = row
-            Instance.new("UICorner", tpBtn).CornerRadius = UDim.new(0, 4)
-
-            local viewBtn = Instance.new("TextButton")
-            viewBtn.Size = UDim2.new(0, 48, 0, 24)
-            viewBtn.Position = UDim2.new(1, -52, 0, 5)
-            viewBtn.BackgroundColor3 = (State.ViewingPlayer == info.Player) and Color3.fromRGB(22, 110, 68) or ActivePalette.SurfaceBg
-            viewBtn.Font = Enum.Font.GothamBold
-            viewBtn.TextSize = 9
-            viewBtn.TextColor3 = ActivePalette.TextPrimary
-            viewBtn.Text = (State.ViewingPlayer == info.Player) and "VIEWING" or "VIEW"
-            viewBtn.Parent = row
-            Instance.new("UICorner", viewBtn).CornerRadius = UDim.new(0, 4)
-
-            TrackConn(tpBtn.MouseButton1Click:Connect(function()
-                local ok, msg = TeleportToPlayer(info.Player)
-                StatusLabel.Text = msg
-            end))
-
-            TrackConn(viewBtn.MouseButton1Click:Connect(function()
-                if State.ViewingPlayer == info.Player then
-                    StopViewPlayer()
-                    StatusLabel.Text = "Camera View dikembalikan ke karakter sendiri."
-                else
-                    local ok, msg = ViewPlayer(info.Player)
-                    StatusLabel.Text = msg
+        task.spawn(function()
+            local ok, resultOrErr = pcall(ExportFullMapToRBXLX, function(msg)
+                if State.Alive and statusLbl.Parent then
+                    statusLbl.Text = msg
                 end
-                RebuildPlayerListUI()
-            end))
-        end
-    end
-end
+            end)
 
-TrackConn(RefreshPlayersBtn.MouseButton1Click:Connect(RebuildPlayerListUI))
-TrackConn(PlayerFilterBox:GetPropertyChangedSignal("Text"):Connect(RebuildPlayerListUI))
-TrackConn(StopViewBtn.MouseButton1Click:Connect(function()
-    StopViewPlayer()
-    StatusLabel.Text = "Camera View dihentikan — kembali ke karakter lokal."
-    RebuildPlayerListUI()
-end))
-
--- Sub-Panel 5: Deep Corner-by-Corner Map Teleport & Sweep
-local CornersSubPanel = Instance.new("Frame")
-CornersSubPanel.Size = UDim2.new(1, 0, 1, -32)
-CornersSubPanel.Position = UDim2.new(0, 0, 0, 32)
-CornersSubPanel.BackgroundTransparency = 1
-CornersSubPanel.Visible = false
-CornersSubPanel.Parent = TeleportTabPage
-
-local ScanCornersBtn = Instance.new("TextButton")
-ScanCornersBtn.Size = UDim2.new(0.48, -3, 0, 26)
-ScanCornersBtn.Position = UDim2.new(0, 0, 0, 0)
-ScanCornersBtn.BackgroundColor3 = ActivePalette.CardBg
-ScanCornersBtn.Font = Enum.Font.GothamBold
-ScanCornersBtn.TextSize = 9
-ScanCornersBtn.TextColor3 = ActivePalette.TextPrimary
-ScanCornersBtn.Text = "SCAN SEMUA SUDUT MAP"
-ScanCornersBtn.Parent = CornersSubPanel
-Instance.new("UICorner", ScanCornersBtn).CornerRadius = UDim.new(0, 6)
-
-local SweepCopyBtn = Instance.new("TextButton")
-SweepCopyBtn.Size = UDim2.new(0.52, -3, 0, 26)
-SweepCopyBtn.Position = UDim2.new(0.48, 3, 0, 0)
-SweepCopyBtn.BackgroundColor3 = ActivePalette.Accent
-SweepCopyBtn.Font = Enum.Font.GothamBold
-SweepCopyBtn.TextSize = 9
-SweepCopyBtn.TextColor3 = ActivePalette.AccentText
-SweepCopyBtn.Text = "SWEEP SUDUT + COPY MAP"
-SweepCopyBtn.Parent = CornersSubPanel
-Instance.new("UICorner", SweepCopyBtn).CornerRadius = UDim.new(0, 6)
-
-local CornerFilterBox = Instance.new("TextBox")
-CornerFilterBox.Size = UDim2.new(1, 0, 0, 24)
-CornerFilterBox.Position = UDim2.new(0, 0, 0, 30)
-CornerFilterBox.BackgroundColor3 = ActivePalette.SurfaceBg
-CornerFilterBox.PlaceholderText = "Filter sudut / zona / sub-world / remote spot..."
-CornerFilterBox.Text = ""
-CornerFilterBox.Font = Enum.Font.Gotham
-CornerFilterBox.TextSize = 10
-CornerFilterBox.TextColor3 = ActivePalette.TextPrimary
-CornerFilterBox.PlaceholderColor3 = ActivePalette.TextMuted
-CornerFilterBox.ClearTextOnFocus = false
-CornerFilterBox.Parent = CornersSubPanel
-Instance.new("UICorner", CornerFilterBox).CornerRadius = UDim.new(0, 5)
-
-local CornerListScroll = Instance.new("ScrollingFrame")
-CornerListScroll.Size = UDim2.new(1, 0, 1, -60)
-CornerListScroll.Position = UDim2.new(0, 0, 0, 58)
-CornerListScroll.BackgroundColor3 = ActivePalette.SurfaceBg
-CornerListScroll.BorderSizePixel = 0
-CornerListScroll.ScrollBarThickness = 4
-CornerListScroll.ScrollBarImageColor3 = ActivePalette.AccentSoft
-CornerListScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
-CornerListScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
-CornerListScroll.Parent = CornersSubPanel
-Instance.new("UICorner", CornerListScroll).CornerRadius = UDim.new(0, 7)
-
-local CornerListLayout = Instance.new("UIListLayout", CornerListScroll)
-CornerListLayout.Padding = UDim.new(0, 4)
-
-local function RebuildCornerListUI()
-    for _, ch in ipairs(CornerListScroll:GetChildren()) do
-        if ch:IsA("Frame") then ch:Destroy() end
-    end
-    local q = (CornerFilterBox.Text or ""):lower()
-    local _, _, _, myHrp = GetLocalCharParts()
-    local myPos = myHrp and myHrp.Position or nil
-
-    for _, c in ipairs(State.MapCorners) do
-        local matchStr = (c.Category .. " " .. c.Title .. " " .. c.Path):lower()
-        if q == "" or matchStr:find(q, 1, true) then
-            local distStr = myPos and FormatDistanceMeters((c.Position - myPos).Magnitude) or "?"
-            local row = Instance.new("Frame")
-            row.Size = UDim2.new(1, -4, 0, 34)
-            row.BackgroundColor3 = ActivePalette.CardBg
-            row.Parent = CornerListScroll
-            Instance.new("UICorner", row).CornerRadius = UDim.new(0, 5)
-
-            local lbl = Instance.new("TextLabel")
-            lbl.Size = UDim2.new(1, -64, 1, 0)
-            lbl.Position = UDim2.new(0, 8, 0, 0)
-            lbl.BackgroundTransparency = 1
-            lbl.Font = Enum.Font.GothamMedium
-            lbl.TextSize = 9
-            lbl.TextXAlignment = Enum.TextXAlignment.Left
-            lbl.TextTruncate = Enum.TextTruncate.AtEnd
-            lbl.TextColor3 = ActivePalette.TextPrimary
-            lbl.Text = string.format("#%d [%s] %s\nXYZ: %.0f, %.0f, %.0f (%s)", c.Index, c.Category, c.Title, c.Position.X, c.Position.Y, c.Position.Z, distStr)
-            lbl.Parent = row
-
-            local tpBtn = Instance.new("TextButton")
-            tpBtn.Size = UDim2.new(0, 50, 0, 24)
-            tpBtn.Position = UDim2.new(1, -56, 0, 5)
-            tpBtn.BackgroundColor3 = ActivePalette.Accent
-            tpBtn.Font = Enum.Font.GothamBold
-            tpBtn.TextSize = 9
-            tpBtn.TextColor3 = ActivePalette.AccentText
-            tpBtn.Text = "TP"
-            tpBtn.Parent = row
-            Instance.new("UICorner", tpBtn).CornerRadius = UDim.new(0, 4)
-
-            TrackConn(tpBtn.MouseButton1Click:Connect(function()
-                local ok, msg = TeleportToCornerEntry(c)
-                StatusLabel.Text = msg
-            end))
-        end
-    end
-end
-
-TrackConn(ScanCornersBtn.MouseButton1Click:Connect(function()
-    local list = ScanMapCornersDetailed()
-    StatusLabel.Text = string.format("Berhasil memindai %d sudut, sub-world, spawn & titik interaksi map!", #list)
-    RebuildCornerListUI()
-end))
-
-TrackConn(CornerFilterBox:GetPropertyChangedSignal("Text"):Connect(RebuildCornerListUI))
-
-TrackConn(SweepCopyBtn.MouseButton1Click:Connect(function()
-    if State.IsSweepingCorners then
-        State.IsSweepingCorners = false
-        SweepCopyBtn.Text = "SWEEP SUDUT + COPY MAP"
-        StatusLabel.Text = "Sweep sudut map dihentikan."
-        return
-    end
-    local list = (#State.MapCorners > 0) and State.MapCorners or ScanMapCornersDetailed()
-    RebuildCornerListUI()
-    SweepCopyBtn.Text = "STOP SWEEP (" .. tostring(#list) .. ")"
-    SweepAllMapCornersAsync(0.40, function(msg)
-        StatusLabel.Text = msg
-        if not State.IsSweepingCorners and SweepCopyBtn and SweepCopyBtn.Parent then
-            SweepCopyBtn.Text = "SWEEP SUDUT + COPY MAP"
-        end
-    end, true)
-end))
-
-local function RefreshTpSubTabs()
-    local isPlayers = (SubTpMode == "PLAYERS")
-    PlayersSubPanel.Visible = isPlayers
-    CornersSubPanel.Visible = not isPlayers
-    SubPlayersBtn.BackgroundColor3 = isPlayers and ActivePalette.Accent or ActivePalette.CardBg
-    SubPlayersBtn.TextColor3 = isPlayers and ActivePalette.AccentText or ActivePalette.TextPrimary
-    SubCornersBtn.BackgroundColor3 = (not isPlayers) and ActivePalette.Accent or ActivePalette.CardBg
-    SubCornersBtn.TextColor3 = (not isPlayers) and ActivePalette.AccentText or ActivePalette.TextPrimary
-    if isPlayers then
-        RebuildPlayerListUI()
-    else
-        if #State.MapCorners == 0 then ScanMapCornersDetailed() end
-        RebuildCornerListUI()
-    end
-end
-
-TrackConn(SubPlayersBtn.MouseButton1Click:Connect(function()
-    SubTpMode = "PLAYERS"
-    RefreshTpSubTabs()
-end))
-TrackConn(SubCornersBtn.MouseButton1Click:Connect(function()
-    SubTpMode = "CORNERS"
-    RefreshTpSubTabs()
-end))
-
--- ============================================================================
--- TAB 4: FITUR 6 (UNLIMITED ESP RADAR: RED CHAR + FONT-ONLY RG NAME + YELLOW DIST)
--- ============================================================================
-local EspMasterCard = CreateLuxurySectionCard(EspTabPage, 74)
-
-local EspTitle = Instance.new("TextLabel")
-EspTitle.Size = UDim2.new(0.62, 0, 0, 24)
-EspTitle.Position = UDim2.new(0, 10, 0, 6)
-EspTitle.BackgroundTransparency = 1
-EspTitle.Font = Enum.Font.GothamBold
-EspTitle.TextSize = 10
-EspTitle.TextXAlignment = Enum.TextXAlignment.Left
-EspTitle.TextColor3 = ActivePalette.TextPrimary
-EspTitle.Text = "6. ESP PEMAIN UNLIMITED (INTI BUMI / ALL WORLD)"
-EspTitle.Parent = EspMasterCard
-
-local EspMasterBtn = Instance.new("TextButton")
-EspMasterBtn.Size = UDim2.new(0.34, -10, 0, 26)
-EspMasterBtn.Position = UDim2.new(0.66, 0, 0, 6)
-EspMasterBtn.BackgroundColor3 = ActivePalette.CardBg
-EspMasterBtn.Font = Enum.Font.GothamBold
-EspMasterBtn.TextSize = 9
-EspMasterBtn.TextColor3 = ActivePalette.TextPrimary
-EspMasterBtn.Text = "ESP: OFF"
-EspMasterBtn.Parent = EspMasterCard
-Instance.new("UICorner", EspMasterBtn).CornerRadius = UDim.new(0, 5)
-
-local EspSubInfo = Instance.new("TextLabel")
-EspSubInfo.Size = UDim2.new(1, -20, 0, 34)
-EspSubInfo.Position = UDim2.new(0, 10, 0, 35)
-EspSubInfo.BackgroundTransparency = 1
-EspSubInfo.Font = Enum.Font.Gotham
-EspSubInfo.TextSize = 9
-EspSubInfo.TextWrapped = true
-EspSubInfo.TextXAlignment = Enum.TextXAlignment.Left
-EspSubInfo.TextColor3 = ActivePalette.TextSecondary
-EspSubInfo.Text = "Efek Karakter: MERAH | Nama: MERAH (Latar Font-Only RG, Tanpa Kotak) | Jarak: KUNING | Skala Tetap Anti-Penuh Layar."
-EspSubInfo.Parent = EspMasterCard
-
-local EspOptionsCard = CreateLuxurySectionCard(EspTabPage, 114)
-
-local function MakeEspSubToggle(yPos, labelText, initialState, onToggle)
-    local btn = Instance.new("TextButton")
-    btn.Size = UDim2.new(1, -20, 0, 28)
-    btn.Position = UDim2.new(0, 10, 0, yPos)
-    btn.BackgroundColor3 = initialState and Color3.fromRGB(24, 52, 38) or ActivePalette.CardBg
-    btn.Font = Enum.Font.GothamBold
-    btn.TextSize = 9
-    btn.TextColor3 = ActivePalette.TextPrimary
-    btn.Text = labelText .. (initialState and " : ON" or " : OFF")
-    btn.Parent = EspOptionsCard
-    Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 5)
-    TrackConn(btn.MouseButton1Click:Connect(function()
-        local newState = onToggle()
-        btn.BackgroundColor3 = newState and Color3.fromRGB(24, 52, 38) or ActivePalette.CardBg
-        btn.Text = labelText .. (newState and " : ON" or " : OFF")
-    end))
-    return btn
-end
-
-MakeEspSubToggle(8, "EFEK BADAN / KARAKTER PEMAIN (MERAH)", State.ESPCharEffect, function()
-    State.ESPCharEffect = not State.ESPCharEffect
-    return State.ESPCharEffect
-end)
-
-MakeEspSubToggle(42, "ESP NAMA MERAH + LATAR FONT RG (TANPA BANNER)", State.ESPNameEnabled, function()
-    State.ESPNameEnabled = not State.ESPNameEnabled
-    return State.ESPNameEnabled
-end)
-
-MakeEspSubToggle(76, "ESP JARAK KUNING (UNLIMITED JARAK / INTI BUMI)", State.ESPDistEnabled, function()
-    State.ESPDistEnabled = not State.ESPDistEnabled
-    return State.ESPDistEnabled
-end)
-
-TrackConn(EspMasterBtn.MouseButton1Click:Connect(function()
-    SetESPEnabled(not State.ESPEnabled)
-    EspMasterBtn.Text = State.ESPEnabled and "ESP: ACTIVE" or "ESP: OFF"
-    EspMasterBtn.BackgroundColor3 = State.ESPEnabled and Color3.fromRGB(145, 28, 34) or ActivePalette.CardBg
-    EspMasterBtn.TextColor3 = State.ESPEnabled and Color3.fromRGB(255, 240, 240) or ActivePalette.TextPrimary
-    StatusLabel.Text = State.ESPEnabled
-        and "Unlimited Player ESP AKTIF (Karakter Merah, Nama Merah RG Font-Only, Jarak Kuning)."
-        or "Player ESP dimatikan."
-end))
-
--- Tombol Copy API Lengkap untuk Seluruh 6 Fitur
-local Copy6ApiBtn = Instance.new("TextButton")
-Copy6ApiBtn.Size = UDim2.new(1, -4, 0, 30)
-Copy6ApiBtn.BackgroundColor3 = ActivePalette.CardBg
-Copy6ApiBtn.Font = Enum.Font.GothamBold
-Copy6ApiBtn.TextSize = 9
-Copy6ApiBtn.TextColor3 = ActivePalette.Accent
-Copy6ApiBtn.Text = "COPY GLOBAL LUA API (6 FITUR TAMBAHAN)"
-Copy6ApiBtn.Parent = EspTabPage
-Instance.new("UICorner", Copy6ApiBtn).CornerRadius = UDim.new(0, 6)
-
-TrackConn(Copy6ApiBtn.MouseButton1Click:Connect(function()
-    local apiDoc = table.concat({
-        "-- BimSakSin Hub v5 - Global Lua API (6 Fitur Tambahan)",
-        "local API = getgenv().BimSakSinAPI",
-        "-- 1. Fly Admin Analog (Camera-Relative, Unlimited Speed):",
-        "API.Fly.SetEnabled(true) -- atau getgenv().BimSakSinFly(true, 150)",
-        "API.Fly.SetSpeed(500) -- tanpa batas limit",
-        "-- 2. WalkHack / Speed (Unlimited Distance & Speed):",
-        "API.WalkHack.SetEnabled(true) -- atau getgenv().BimSakSinSpeed(250)",
-        "API.WalkHack.SetSpeed(1000)",
-        "-- 3. True Noclip (Tembus Semua Objek):",
-        "API.Noclip.SetEnabled(true) -- atau getgenv().BimSakSinNoclip(true)",
-        "-- 4. Cross-World Player Teleport & Live Camera View:",
-        "API.PlayerTP.TeleportTo('NamaPemain') -- atau getgenv().BimSakSinTeleportPlayer('NamaPemain')",
-        "API.PlayerTP.View('NamaPemain') -- atau getgenv().BimSakSinViewPlayer('NamaPemain')",
-        "API.PlayerTP.StopView()",
-        "-- 5. Deep Corner-by-Corner Map Scanner & Teleport:",
-        "local corners = API.MapCorners.Scan() -- atau getgenv().BimSakSinScanMapCorners()",
-        "API.MapCorners.TeleportToIndex(1) -- atau getgenv().BimSakSinTeleportCorner('CORNER-NW')",
-        "API.MapCorners.SweepAllCorners(0.4, nil, true) -- baca semua sudut + auto copy map",
-        "-- 6. Unlimited Distance Player ESP (Red Aura, Red Name RG Font-Only, Yellow Distance):",
-        "API.ESP.SetEnabled(true) -- atau getgenv().BimSakSinESP(true)",
-    }, "\n")
-    if Cap.setclipboard then
-        pcall(Cap.setclipboard, apiDoc)
-        Copy6ApiBtn.Text = "API COPIED TO CLIPBOARD!"
-        task.delay(1.0, function()
-            if Copy6ApiBtn and Copy6ApiBtn.Parent then
-                Copy6ApiBtn.Text = "COPY GLOBAL LUA API (6 FITUR TAMBAHAN)"
+            if not ok then
+                State.IsExporting = false
+            end
+            if State.Alive and copyBtn.Parent then
+                copyBtn.Text = "COPY FULL MAP (.RBXLX)"
+                proDetailBtn.Text = "ANTI-FREEZE PRO DETAIL"
+                copyBtn.Active = true
+                proDetailBtn.Active = true
+                if ok and type(resultOrErr) == "table" then
+                    statusLbl.Text = string.format(
+                        "Selesai (%.1fs)! %d Obj | %d Script | %d Remote | %s",
+                        resultOrErr.Duration, resultOrErr.Instances, resultOrErr.TotalScripts, resultOrErr.Remotes, resultOrErr.RBXLX
+                    )
+                else
+                    statusLbl.Text = "Error: " .. tostring(resultOrErr)
+                end
             end
         end)
     end
-end))
 
--- ============================================================================
--- CORNER DRAG-RESIZE HANDLE (ANDROID / IOS TOUCH + PC MOUSE)
--- ============================================================================
-local ResizeHandle = Instance.new("TextButton")
-ResizeHandle.Name = "CornerResizeHandle"
-ResizeHandle.AnchorPoint = Vector2.new(1, 1)
-ResizeHandle.Position = UDim2.new(1, -2, 1, -2)
-ResizeHandle.Size = UDim2.fromOffset(20, 20)
-ResizeHandle.BackgroundTransparency = 1
-ResizeHandle.Text = "◢"
-ResizeHandle.Font = Enum.Font.GothamBold
-ResizeHandle.TextSize = 12
-ResizeHandle.TextColor3 = ActivePalette.AccentSoft
-ResizeHandle.TextTransparency = 0.25
-ResizeHandle.AutoButtonColor = false
-ResizeHandle.ZIndex = 20
-ResizeHandle.Parent = MainFrame
+    local function TriggerProDetailCopyAction()
+        if State.IsExporting then return end
+        proDetailBtn.Text = "STREAMING..."
+        copyBtn.Text = "BUSY..."
+        proDetailBtn.Active = false
+        copyBtn.Active = false
 
-do
-    local resizing = false
-    local resizeStart = Vector2.zero
-    local initialSize = Vector2.zero
+        task.spawn(function()
+            local ok, resultOrErr = pcall(ExportProDetailAntiFreezeToRBXLX, function(msg)
+                if State.Alive and statusLbl.Parent then
+                    statusLbl.Text = msg
+                end
+            end)
 
-    TrackConn(ResizeHandle.InputBegan:Connect(function(input)
-        if State.Minimized then return end
-        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-            resizing = true
-            resizeStart = Vector2.new(input.Position.X, input.Position.Y)
-            initialSize = Vector2.new(MainFrame.Size.X.Offset, MainFrame.Size.Y.Offset)
-            ResizeHandle.TextTransparency = 0
-        end
-    end))
-
-    TrackConn(UserInputService.InputChanged:Connect(function(input)
-        if not resizing then return end
-        if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
-            local scaleFactor = math.max(0.5, MainUIScale.Scale)
-            local delta = (Vector2.new(input.Position.X, input.Position.Y) - resizeStart) / scaleFactor
-            local newW = math.clamp(math.floor(initialSize.X + delta.X), 380, 860)
-            local newH = math.clamp(math.floor(initialSize.Y + delta.Y), 340, 720)
-            MainFrame.Size = UDim2.new(0, newW, 0, newH)
-            State.CustomWidth = newW
-            State.CustomHeight = newH
-        end
-    end))
-
-    TrackConn(UserInputService.InputEnded:Connect(function(input)
-        if resizing and (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) then
-            resizing = false
-            ResizeHandle.TextTransparency = 0.25
-            SaveUIAppearance()
-        end
-    end))
-end
-
--- ============================================================================
--- LIVE THEME SWITCHER ENGINE (REAL-TIME LUXURY TRANSITION)
--- ============================================================================
-local function ApplyLuxuryTheme(themeName)
-    local pal = UIThemes[themeName]
-    if not pal then return end
-    State.CurrentTheme = themeName
-    ActivePalette = pal
-
-    local tw = TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-    TweenService:Create(MainFrame, tw, {
-        BackgroundColor3 = pal.MainBg,
-        BackgroundTransparency = pal.MainTrans,
-    }):Play()
-
-    Grad.Color = ColorSequence.new({
-        ColorSequenceKeypoint.new(0, pal.BorderStart),
-        ColorSequenceKeypoint.new(0.5, pal.BorderMid),
-        ColorSequenceKeypoint.new(1, pal.BorderEnd),
-    })
-
-    TopGloss.BackgroundColor3 = pal.Accent
-    HeaderDot.BackgroundColor3 = pal.Accent
-    Title.TextColor3 = pal.TextPrimary
-    HeaderDivider.BackgroundColor3 = pal.Accent
-
-    MinBtn.BackgroundColor3 = pal.CardBg
-    MinBtn.TextColor3 = pal.TextPrimary
-    MinBtnStroke.Color = pal.InnerStroke
-
-    StatusLabel.BackgroundColor3 = pal.SurfaceBg
-    StatusLabel.TextColor3 = pal.TextSecondary
-    StatusStroke.Color = pal.InnerStroke
-
-    ScopeBtn.BackgroundColor3 = pal.CardBg
-    ScopeBtn.TextColor3 = pal.TextPrimary
-    ScopeStroke.Color = pal.InnerStroke
-
-    SearchBox.BackgroundColor3 = pal.SurfaceBg
-    SearchBox.TextColor3 = pal.TextPrimary
-    SearchBox.PlaceholderColor3 = pal.TextMuted
-    SearchStroke.Color = pal.InnerStroke
-
-    ThemeBtn.BackgroundColor3 = pal.CardBg
-    ThemeBtn.TextColor3 = pal.Accent
-    ThemeBtn.Text = "TEMA: " .. themeName:upper() .. " ▾"
-    ThemeBtnStroke.Color = pal.Accent
-
-    ScaleGroup.BackgroundColor3 = pal.SurfaceBg
-    ScaleGroupStroke.Color = pal.InnerStroke
-    ScalePctLabel.TextColor3 = pal.Accent
-    for _, sBtn in ipairs(ScalePresetButtons) do
-        sBtn.BackgroundColor3 = pal.CardBg
-        sBtn.TextColor3 = pal.TextPrimary
+            if not ok then
+                State.IsExporting = false
+            end
+            if State.Alive and proDetailBtn.Parent then
+                proDetailBtn.Text = "ANTI-FREEZE PRO DETAIL"
+                copyBtn.Text = "COPY FULL MAP (.RBXLX)"
+                proDetailBtn.Active = true
+                copyBtn.Active = true
+                if ok and type(resultOrErr) == "table" then
+                    statusLbl.Text = string.format(
+                        "Pro Detail Selesai (%.1fs, %.2f MB)! %d Obj | %d Script | %d Remote",
+                        resultOrErr.Duration, resultOrErr.TotalMB or 0, resultOrErr.Instances, resultOrErr.TotalScripts, resultOrErr.Remotes
+                    )
+                else
+                    statusLbl.Text = "Pro Detail Error: " .. tostring(resultOrErr)
+                end
+            end
+        end)
     end
 
-    RemoteScroll.BackgroundColor3 = pal.SurfaceBg
-    RemoteScroll.ScrollBarImageColor3 = pal.AccentSoft
-    RemoteScrollStroke.Color = pal.InnerStroke
+    State.CopyNow = TriggerFullCopyAction
+    State.CopyProDetail = TriggerProDetailCopyAction
+    Env.BimSakSinCopyMap = TriggerFullCopyAction
+    Env.BimSakSinCopyProDetail = TriggerProDetailCopyAction
 
-    CopyApiBtn.BackgroundColor3 = pal.CardBg
-    CopyApiBtn.TextColor3 = pal.TextPrimary
-    CopyApiStroke.Color = pal.InnerStroke
+    copyBtn.MouseButton1Click:Connect(TriggerFullCopyAction)
+    proDetailBtn.MouseButton1Click:Connect(TriggerProDetailCopyAction)
 
-    TweenService:Create(ReExportBtn, tw, {
-        BackgroundColor3 = pal.Accent,
-        TextColor3 = pal.AccentText,
-    }):Play()
+    scriptsBtn.MouseButton1Click:Connect(function()
+        if State.LastSavedAllScripts ~= "" and Cap.readfile and Cap.setclipboard then
+            local okR, txt = pcall(Cap.readfile, State.LastSavedAllScripts)
+            if okR and type(txt) == "string" and #txt > 0 then
+                pcall(Cap.setclipboard, txt)
+                statusLbl.Text = "Semua kode script disalin ke clipboard!"
+                return
+            end
+        end
+        statusLbl.Text = "Jalankan Copy Map dulu untuk membuat file AllScripts."
+    end)
 
-    TweenService:Create(ProDetailBtn, tw, {
-        BackgroundColor3 = pal.ProBtnBg,
-        TextColor3 = pal.TextPrimary,
-    }):Play()
-    ProStroke.Color = pal.ProBtnStroke
-    ResizeHandle.TextColor3 = pal.AccentSoft
-    MoveTabPage.ScrollBarImageColor3 = pal.AccentSoft
-    EspTabPage.ScrollBarImageColor3 = pal.AccentSoft
-    PlayerListScroll.BackgroundColor3 = pal.SurfaceBg
-    CornerListScroll.BackgroundColor3 = pal.SurfaceBg
-    RefreshTabStyles()
+    replayBtn.MouseButton1Click:Connect(function()
+        if State.LastSavedReplay ~= "" and Cap.readfile and Cap.setclipboard then
+            local okR, txt = pcall(Cap.readfile, State.LastSavedReplay)
+            if okR and type(txt) == "string" and #txt > 0 then
+                pcall(Cap.setclipboard, txt)
+                statusLbl.Text = "Wrapper Remote & API disalin ke clipboard!"
+                return
+            end
+        end
+        statusLbl.Text = "Jalankan Copy Map dulu untuk membuat file RemoteReplay."
+    end)
 
-    SaveUIAppearance()
+    clearSpyBtn.MouseButton1Click:Connect(function()
+        table.clear(State.RemoteLogs)
+        for _, ch in ipairs(logScroll:GetChildren()) do
+            if ch:IsA("TextButton") then
+                ch:Destroy()
+            end
+        end
+        logScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+        statusLbl.Text = "Log Remote Spy dibersihkan."
+    end)
+
+    closeBtn.MouseButton1Click:Connect(function()
+        if Env.BimSakSinSmartRBXLX and type(Env.BimSakSinSmartRBXLX.Cleanup) == "function" then
+            pcall(Env.BimSakSinSmartRBXLX.Cleanup)
+        end
+    end)
+
+    -- 3D Animated Black & White Gradient Rotation + Subtle Floating Motion
+    local animClock = 0
+    TrackConn(RunService.RenderStepped:Connect(function(dt)
+        if not State.Alive or not screenGui.Parent then return end
+        animClock += dt
+        local deg = (animClock * 115) % 360
+        outerGrad.Rotation = deg
+        floatGrad.Rotation = -deg * 1.35
+
+        if State.Minimized and floatBtn.Visible then
+            local bob = math.sin(animClock * 3.2) * 3
+            floatLabel.Position = UDim2.fromOffset(0, bob)
+        end
+    end))
+
+    ProtectGuiStealth(screenGui)
+
+    return screenGui, statusLbl
 end
 
-TrackConn(ThemeBtn.MouseButton1Click:Connect(function()
-    local idx = table.find(UIThemeOrder, State.CurrentTheme) or 1
-    local nextIdx = (idx % #UIThemeOrder) + 1
-    ApplyLuxuryTheme(UIThemeOrder[nextIdx])
-end))
-
-ApplyLuxuryTheme(State.CurrentTheme)
-
-TriggerExport = function(optionalScope)
-    if State.IsExporting then return end
-    if type(optionalScope) == "string" and #optionalScope > 0 then
-        Config.CopyScope = optionalScope
-    end
-    ReExportBtn.Active = false
-    ProDetailBtn.Active = false
-    ReExportBtn.Text = "MENYALIN MAP & SCRIPT..."
-    task.spawn(function()
-        local ok, res = pcall(function()
-            return ExportFullMapToRBXLX(function(msg)
-                StatusLabel.Text = msg
-            end)
-        end)
-        if ok and res then
-            StatusLabel.Text = string.format(
-                "SELESAI (%.1fs) [%s]\nFolder: workspace/BimSakSin_RBXLX_%s/\n3D Objek: %d | Total Script: %d (%d Decompiled, %d Part Auto) | Remote: %d",
-                res.Duration, res.MapTitle, tostring(game.PlaceId),
-                res.Instances, res.TotalScripts, res.Decompiled, res.Synthesized, res.Remotes
-            )
-        else
-            StatusLabel.Text = "Error saat menyalin map: " .. tostring(res)
+-- ============================================================================
+-- 11. CLEANUP, AUTO-RUN ON JOIN & BOOTSTRAP
+-- ============================================================================
+local function ShowStealthBootToast(msgText)
+    pcall(function()
+        if State.BootToastGui then
+            pcall(function() State.BootToastGui:Destroy() end)
+            State.BootToastGui = nil
         end
-        ReExportBtn.Text = "COPY FULL MAP + SCRIPTS"
-        ReExportBtn.Active = true
-        ProDetailBtn.Active = true
+        local toastGui = Instance.new("ScreenGui")
+        toastGui.Name = State.StealthGuiName .. "_Toast"
+        toastGui.ResetOnSpawn = false
+        toastGui.DisplayOrder = 2147483647
+        toastGui.IgnoreGuiInset = true
+
+        local pill = Instance.new("TextLabel")
+        pill.Size = UDim2.fromOffset(310, 26)
+        pill.Position = UDim2.new(0.5, -155, 0, 12)
+        pill.BackgroundColor3 = Color3.fromRGB(16, 16, 22)
+        pill.BackgroundTransparency = 0.14
+        pill.BorderSizePixel = 0
+        pill.Font = Enum.Font.GothamBold
+        pill.Text = msgText or "7-Layer Stealth Shield Active"
+        pill.TextSize = 10
+        pill.TextColor3 = Color3.fromRGB(235, 240, 250)
+        pill.Parent = toastGui
+        Instance.new("UICorner", pill).CornerRadius = UDim.new(0, 13)
+        local pStroke = Instance.new("UIStroke")
+        pStroke.Thickness = 1
+        pStroke.Color = Color3.fromRGB(180, 186, 205)
+        pStroke.Parent = pill
+
+        State.BootToastGui = toastGui
+        ProtectGuiStealth(toastGui)
+
+        task.delay(3.5, function()
+            if toastGui and toastGui.Parent then
+                pcall(function() toastGui:Destroy() end)
+            end
+            if State.BootToastGui == toastGui then
+                State.BootToastGui = nil
+            end
+        end)
     end)
 end
-
-TriggerProDetailExport = function()
-    if State.IsExporting then return end
-    ReExportBtn.Active = false
-    ProDetailBtn.Active = false
-    ProDetailBtn.Text = "PRO DETAIL ANTI-FREEZE BERJALAN..."
-    task.spawn(function()
-        local ok, res = pcall(function()
-            return ExportProDetailAntiFreezeToRBXLX(function(msg)
-                StatusLabel.Text = msg
-            end)
-        end)
-        if ok and res then
-            StatusLabel.Text = string.format(
-                "PRO DETAIL SELESAI (%.1fs | %.2f MB) [%s]\nFile: workspace/BimSakSin_RBXLX_%s/BimSakSin_ProDetail_%s.rbxlx\n3D Objek: %d | Script: %d (%d Decomp, %d Auto) | Remote: %d",
-                res.Duration, res.TotalMB, res.MapTitle, tostring(game.PlaceId), tostring(game.PlaceId),
-                res.Instances, res.TotalScripts, res.Decompiled, res.Synthesized, res.Remotes
-            )
-        else
-            StatusLabel.Text = "Error Pro Detail Anti-Freeze: " .. tostring(res)
-        end
-        ProDetailBtn.Text = "REMOTE COPY ANTI-FREEZE PRO DETAIL (.RBXLX)"
-        ReExportBtn.Active = true
-        ProDetailBtn.Active = true
-    end)
-end
-
--- Expose global triggers so any remote/script can initiate copy anytime
-State.CopyNow = TriggerExport
-Env.BimSakSinCopyMap = TriggerExport
-State.CopyProDetail = TriggerProDetailExport
-Env.BimSakSinCopyProDetail = TriggerProDetailExport
-
-TrackConn(ReExportBtn.MouseButton1Click:Connect(function()
-    TriggerExport()
-end))
-
-TrackConn(ProDetailBtn.MouseButton1Click:Connect(function()
-    TriggerProDetailExport()
-end))
-
--- Minimize cleanly to luxury title bar (tetap mempertahankan ukuran custom saat restore)
-TrackConn(MinBtn.MouseButton1Click:Connect(function()
-    State.Minimized = not State.Minimized
-    MinBtn.Text = State.Minimized and "+" or "—"
-    Body.Visible = not State.Minimized
-    ResizeHandle.Visible = not State.Minimized
-    HeaderDivider.Visible = not State.Minimized
-    TweenService:Create(MainFrame, TweenInfo.new(0.2, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
-        Size = State.Minimized and UDim2.new(0, 310, 0, 38) or UDim2.new(0, State.CustomWidth, 0, State.CustomHeight)
-    }):Play()
-end))
 
 State.Cleanup = function()
     State.Alive = false
-    pcall(function() SetFlyEnabled(false) end)
-    pcall(function() SetWalkHackEnabled(false) end)
-    pcall(function() SetNoclipEnabled(false) end)
-    pcall(function() StopViewPlayer() end)
-    pcall(function() SetESPEnabled(false) end)
-    for _, c in ipairs(State.Connections) do
-        pcall(function() c:Disconnect() end)
+    State.IsSweepingCorners = false
+    State.ViewingPlayer = nil
+    OnRemoteLogged = nil
+    DestroyFlyMovers()
+    RestoreNoclipCollisions()
+    ClearAllESP()
+    for _, conn in ipairs(State.Connections) do
+        pcall(function() conn:Disconnect() end)
     end
     table.clear(State.Connections)
-    if ScreenGui and ScreenGui.Parent then
-        ScreenGui:Destroy()
+    if State.ActiveGui then
+        pcall(function() State.ActiveGui:Destroy() end)
+        State.ActiveGui = nil
     end
-    if State.BootToastGui and State.BootToastGui.Parent then
-        State.BootToastGui:Destroy()
+    if State.BootToastGui then
+        pcall(function() State.BootToastGui:Destroy() end)
+        State.BootToastGui = nil
+    end
+    if State.ProtectedInstances then
+        table.clear(State.ProtectedInstances)
     end
 end
 
-TrackConn(CloseBtn.MouseButton1Click:Connect(function()
-    State.Cleanup()
-end))
-
--- 11. UNIVERSAL AUTO-START ENGINE (OTOMATIS JALAN DI SEMUA MAP ROBLOX)
--- ============================================================================
+-- Aktifkan 7-Layer Stealth Shield & Remote Spy segera saat masuk game
+NeutralizeTelemetryListeners()
 InstallRemoteHook()
 
-if Config.AutoRunOnJoin then
+local _, mainStatusLbl = CreateUI()
+if Config.StealthAntiDetect then
+    ShowStealthBootToast("7-Layer Stealth Shield & Anti-Protect Active")
+end
+
+-- Auto-Run begitu masuk ke game mana pun (Join Auto-Copy)
+if Config.AutoRunOnJoin and not State.AutoRunDone then
     task.spawn(function()
-        NeutralizeTelemetryListeners()
-        if not game:IsLoaded() then
-            StatusLabel.Text = "[Anti-Protect Active] Menunggu game:IsLoaded() selesai..."
-            game.Loaded:Wait()
+        local waitSec = math.max(0.5, tonumber(Config.ReplicationWaitSeconds) or 2.5)
+        if mainStatusLbl and mainStatusLbl.Parent then
+            mainStatusLbl.Text = string.format("7-Layer Stealth Active • Auto-copy dalam %.1fs...", waitSec)
         end
+        task.wait(waitSec)
+        if not State.Alive or State.IsExporting then return end
+
         NeutralizeTelemetryListeners()
-        local lp = Players.LocalPlayer or Players.PlayerAdded:Wait()
-        InstallAntiKickFunctionHook()
-        if not lp.Character then
-            StatusLabel.Text = "[Anti-Protect Active] Menunggu karakter & aset map selesai dimuat..."
-            lp.CharacterAdded:Wait()
-        end
-        task.wait(Config.ReplicationWaitSeconds)
-        NeutralizeTelemetryListeners()
-        if State.Alive and not State.AutoRunDone then
-            if Config.AutoRunUseProDetail then
-                TriggerProDetailExport()
-            else
-                TriggerExport()
-            end
+        InstallRemoteHook()
+
+        if Config.AutoRunUseProDetail and type(State.CopyProDetail) == "function" then
+            State.CopyProDetail()
+        elseif type(State.CopyNow) == "function" then
+            State.CopyNow()
         end
     end)
 end

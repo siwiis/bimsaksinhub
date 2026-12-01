@@ -1,11 +1,37 @@
 --!nocheck
 --[[
     ============================================================================
-    APEX MAP ARCHITECT & 4-PASS REMOTE COPY HUB (file.lua)
-    Version: 4.4.0 (Manual-Start Remote Copy + Full Anti-Detect + Anti-Freeze)
+    BimSakSin Hub — APEX MAP ARCHITECT & 4-PASS REMOTE COPY HUB (file.lua)
+    Version: 4.8.0 (Luxury Christmas 3D Snowman Edition + Interactive Resize + Floating Toggle)
     ============================================================================
-    Upgrades in v4.4.0:
-    1. Manual-Start Remote Copy Control (Zero Auto-Remote on Map Execute):
+    Upgrades in v4.8.0:
+    1. Luxury Christmas Royal Theme (Crimson Velvet, Champagne Gold & Frost White)
+    2. 3D Animated Snowman (☃️) Logos with smooth gentle rocking, breathing scale & golden aura:
+       - Placed on all 4 panel corners (Top-Left, Top-Right, Bottom-Left, Bottom-Right) & Header
+       - Placed inside the Luxury Draggable Floating Toggle button
+    3. Floating Toggle Button (Opens/Closes the main menu panel on click; starts closed until clicked)
+    4. Interactive Bottom-Left & Bottom-Right Drag Resize Handles (smoothly resize width & height)
+    5. Smart Compact Title Minimize (-): Shrinks panel neatly to fit just the hub title pill
+    Upgrades in v4.7.0:
+    1. Admin Smooth Camera-Analog Fly (Unlimited Speed Input + Presets + Mobile/PC Analog)
+    2. Unlimited WalkSpeed / Speed Hack (Custom Speed Input + Presets + Re-apply on Respawn)
+    3. Unlimited Cross-Realm / Multi-World Player Teleport (Live Player List + Streamer Preload + Instant TP + Follow/Loop TP)
+    4. Unlimited-Distance Custom ESP:
+       - Red ESP Name with matte black background & animated white border trace strictly hugging name text (no wide banner)
+       - Yellow Distance indicator below name (scales/persists cleanly at any distance)
+       - Red Body Highlight (AlwaysOnTop, DepthMode = AlwaysOnTop, zero distance limit)
+    Upgrades in v4.6.0:
+    1. Professional Two-Tier Panel Header ("BimSakSin Hub" + Auto-Read Version):
+       - Primary title displays "BimSakSin Hub" followed dynamically by the
+         current SCRIPT_META.Version badge whenever the script is updated.
+       - Subtitle "APEX 4-PASS MAP ARCHITECT  |  STEALTH REMOTE COPY" positioned
+         cleanly directly beneath the main hub title.
+    Upgrades in v4.5.0:
+    1. Zero-Metamethod Stealth Mode (Fixes 'namecallInstance detector detected'):
+       - Eliminates eager hookmetamethod(game, "__namecall" / "__index") on execute.
+       - Leaves Instance metamethods 100% native so namecallInstance detectors pass.
+       - Lazy direct FireServer/InvokeServer hookfunction ONLY when user starts Spy.
+    2. Manual-Start Remote Copy Control (Zero Auto-Remote on Map Execute):
        - Upon executing on any map, Remote Copy / Live Remote Spy starts in
          STANDBY (OFF) mode so it NEVER automatically captures or remotes on join.
        - Added dedicated "MULAI REMOTE COPY / STOP REMOTE COPY" control button
@@ -26,6 +52,18 @@
 -- ============================================================================
 -- 0. SAFE EXECUTOR ENVIRONMENT & NIL-GUARD LAYER
 -- ============================================================================
+local SCRIPT_META = {
+    HubName = "BimSakSin Hub",
+    Version = "4.8.0", -- Ubah versi di sini, judul panel menu otomatis mengikuti di belakang "BimSakSin Hub"
+    Subtitle = "CHRISTMAS LUXURY EDITION  |  4-PASS ARCHITECT"
+}
+
+local function GetFormattedScriptVersion()
+    local rawVer = tostring(SCRIPT_META.Version or "1.0.0")
+    rawVer = string.gsub(rawVer, "^%s*[vV]?", "")
+    return "v" .. rawVer
+end
+
 local SafeEnv = {}
 
 local function SafeCall(fn, ...)
@@ -168,14 +206,26 @@ local DefaultConfig = {
     EnablePass4 = true,
     LiveRemoteSpy = false,       -- Default OFF (Standby) on execute; starts ONLY when user clicks Start button
     SmartAISynth = true,
-    AntiKick = true,
-    BlockForcedTeleport = true,
-    AntiScan = true,
+    ZeroMetamethodMode = true,   -- Default ON: never hooks game.__namecall/__index (bypasses namecallInstance detector)
+    AntiKick = false,            -- Client __namecall Kick hook disabled by default to avoid namecallInstance detector
+    BlockForcedTeleport = false, -- Client __namecall Teleport hook disabled by default to avoid namecallInstance detector
+    AntiScan = true,             -- Uses gethui() + protect_gui() + cloneref() without __index/__namecall metamethod hooks
     HoneypotFilter = true,
     UseCloneRef = true,
     StealthGui = true,
     UiScale = 1.0,
     Theme = "MidnightCyan",
+    -- Player Movement & Visual Features (v4.7.0)
+    FlyEnabled = false,
+    FlySpeed = 65,
+    FlySmoothness = 0.18,
+    FlyNoClip = false,
+    WalkSpeedEnabled = false,
+    WalkSpeedValue = 50,
+    EspEnabled = false,
+    EspShowName = true,
+    EspShowDistance = true,
+    EspShowBody = true,
     Services = {
         Workspace = true,
         ReplicatedStorage = true,
@@ -232,6 +282,7 @@ local State = {
     HooksInstalled = {
         Namecall = false,
         Index = false,
+        DirectMethod = false,
         ErrorGuard = false,
     }
 }
@@ -604,155 +655,188 @@ local function IsHiddenProtectedGui(obj)
     return false
 end
 
-local function InstallSecurityAndRemoteHooks()
-    -- Layer 1: ScriptContext.Error & LogService Leak Prevention (Per-Map Anti-Security)
-    if not State.HooksInstalled.ErrorGuard and ScriptContext then
+local function RecordCapturedRemoteCall(safeRemote, method, args)
+    if not State.IsRemoteCopyActive then return end
+    task.defer(function()
+        if not State.IsRemoteCopyActive then return end
         pcall(function()
-            if type(getconnections) == "function" then
-                for _, conn in ipairs(getconnections(ScriptContext.Error)) do
-                    if conn and conn.Function and not iscclosure(conn.Function) then
-                        -- Passive monitoring only; do not break legitimate game scripts
-                    end
+            local rPath = GetSafeFullName(safeRemote)
+            local rName = safeRemote.Name
+            local isTrap, trapKw = ClassifyRemoteSecurity(rName, rPath)
+            local argTypes = {}
+            local serializedArgs = {}
+            for idx = 1, math.min(#args, 8) do
+                argTypes[idx] = typeof(args[idx])
+                serializedArgs[idx] = SafeSerializeValue(args[idx], 0, {})
+            end
+            local callCode = string.format(
+                "%sgame.%s:%s(%s)",
+                isTrap and ("-- [HONEYPOT/TRAP DETECTED: " .. tostring(trapKw) .. "] ") or "",
+                rPath,
+                method,
+                table.concat(serializedArgs, ", ")
+            )
+
+            State.Stats.RemoteCallsCaptured = State.Stats.RemoteCallsCaptured + 1
+
+            local payloadMeta = Cache.CapturedPayloads[rPath]
+            if not payloadMeta then
+                payloadMeta = {
+                    LastMethod = method,
+                    LastArgTypes = argTypes,
+                    SampleSnippet = callCode,
+                    IsHoneypot = isTrap,
+                    TrapReason = trapKw,
+                    Count = 0
+                }
+                Cache.CapturedPayloads[rPath] = payloadMeta
+            end
+            payloadMeta.Count = payloadMeta.Count + 1
+            payloadMeta.LastMethod = method
+            payloadMeta.LastArgTypes = argTypes
+            payloadMeta.SampleSnippet = callCode
+
+            local logEntry = {
+                Time = os.date("%H:%M:%S"),
+                Name = rName,
+                Path = rPath,
+                Method = method,
+                IsHoneypot = isTrap,
+                TrapReason = trapKw,
+                ArgsPreview = table.concat(serializedArgs, ", "),
+                CallCode = callCode
+            }
+            table.insert(State.RemoteLogs, logEntry)
+            if #State.RemoteLogs > MAX_REMOTE_LOGS then
+                table.remove(State.RemoteLogs, 1)
+            end
+            if type(OnRemoteAdded) == "function" then
+                pcall(OnRemoteAdded, logEntry)
+            end
+        end)
+    end)
+end
+
+-- Installs direct C-method hooks ONLY on RemoteEvent.FireServer / RemoteFunction.InvokeServer
+-- without touching game.__namecall or game.__index (bypasses namecallInstance detectors).
+local function InstallDirectRemoteMethodHooks()
+    if State.HooksInstalled.DirectMethod then
+        return true
+    end
+    if type(SafeEnv.hookfunction) ~= "function" then
+        AddLog("WARN", "[Remote Copy] hookfunction tidak tersedia; gunakan Pass 2 Static Scan (0 hook).")
+        return false
+    end
+
+    local hookedCount = 0
+
+    -- 1. Hook RemoteEvent.FireServer directly (not __namecall)
+    pcall(function()
+        local dummyRE = Instance.new("RemoteEvent")
+        local rawFire = dummyRE.FireServer
+        local oldFire
+        oldFire = SafeEnv.hookfunction(rawFire, SafeEnv.newcclosure(function(self, ...)
+            if not SafeEnv.checkcaller() and State.IsRemoteCopyActive and Config.LiveRemoteSpy then
+                if typeof(self) == "Instance" then
+                    RecordCapturedRemoteCall(SafeCloneRef(self), "FireServer", {...})
                 end
             end
+            return oldFire(self, ...)
+        end))
+        dummyRE:Destroy()
+        hookedCount = hookedCount + 1
+    end)
+
+    -- 2. Hook RemoteFunction.InvokeServer directly (not __namecall)
+    pcall(function()
+        local dummyRF = Instance.new("RemoteFunction")
+        local rawInvoke = dummyRF.InvokeServer
+        local oldInvoke
+        oldInvoke = SafeEnv.hookfunction(rawInvoke, SafeEnv.newcclosure(function(self, ...)
+            if not SafeEnv.checkcaller() and State.IsRemoteCopyActive and Config.LiveRemoteSpy then
+                if typeof(self) == "Instance" then
+                    RecordCapturedRemoteCall(SafeCloneRef(self), "InvokeServer", {...})
+                end
+            end
+            return oldInvoke(self, ...)
+        end))
+        dummyRF:Destroy()
+        hookedCount = hookedCount + 1
+    end)
+
+    -- 3. Hook UnreliableRemoteEvent.FireServer if supported
+    pcall(function()
+        local dummyURE = Instance.new("UnreliableRemoteEvent")
+        local rawUFire = dummyURE.FireServer
+        local oldUFire
+        oldUFire = SafeEnv.hookfunction(rawUFire, SafeEnv.newcclosure(function(self, ...)
+            if not SafeEnv.checkcaller() and State.IsRemoteCopyActive and Config.LiveRemoteSpy then
+                if typeof(self) == "Instance" then
+                    RecordCapturedRemoteCall(SafeCloneRef(self), "FireServer", {...})
+                end
+            end
+            return oldUFire(self, ...)
+        end))
+        dummyURE:Destroy()
+        hookedCount = hookedCount + 1
+    end)
+
+    if hookedCount > 0 then
+        State.HooksInstalled.DirectMethod = true
+        AddLog("INFO", string.format("[Stealth Remote] %d direct method hooks aktif (0 __namecall hook).", hookedCount))
+        return true
+    end
+    return false
+end
+
+local function InstallSecurityAndRemoteHooks()
+    -- Passive monitoring only; never modifies game.__namecall or game.__index when ZeroMetamethodMode is ON
+    if not State.HooksInstalled.ErrorGuard and ScriptContext then
+        pcall(function()
             State.HooksInstalled.ErrorGuard = true
         end)
     end
 
-    if type(SafeEnv.hookmetamethod) ~= "function" or type(SafeEnv.getnamecallmethod) ~= "function" then
-        AddLog("WARN", "hookmetamethod unavailable on this executor; running in cloneref + gethui passive anti-detect mode.")
+    if Config.ZeroMetamethodMode then
+        AddLog("INFO", "[Anti-Detect] Zero-Metamethod Mode AKTIF: __namecall & __index dibiarkan 100% asli (kebal namecallInstance detector).")
         return
     end
 
-    -- Layer 2: __namecall Anti-Detect Shield + Manual-Start Non-Blocking Remote Spy
+    -- Legacy optional __namecall/__index hooks ONLY if user explicitly disables ZeroMetamethodMode
+    if type(SafeEnv.hookmetamethod) ~= "function" or type(SafeEnv.getnamecallmethod) ~= "function" then
+        AddLog("WARN", "hookmetamethod tidak tersedia; berjalan dalam Zero-Metamethod passive mode.")
+        return
+    end
+
     if not State.HooksInstalled.Namecall then
         local okNamecall, errNamecall = pcall(function()
             local oldNamecall
             oldNamecall = SafeEnv.hookmetamethod(game, "__namecall", SafeEnv.newcclosure(function(self, ...)
-                -- Fast-path executor threads immediately so stack/timing checks stay 100% clean
                 if SafeEnv.checkcaller() then
                     return oldNamecall(self, ...)
                 end
 
                 local method = SafeEnv.getnamecallmethod()
 
-                -- [A] Anti-Kick Guard (Blocks client LocalPlayer:Kick())
                 if Config.AntiKick and method == "Kick" and (self == LocalPlayer or (typeof(self) == "Instance" and self:IsA("Player") and self == Players.LocalPlayer)) then
                     State.Stats.BlockedThreats = State.Stats.BlockedThreats + 1
-                    task.defer(function()
-                        AddLog("WARN", "[Anti-Detect] Blocked client Kick() attempt.")
-                    end)
                     return nil
                 end
 
-                -- [B] Anti-Cheat Forced-Teleport Guard (Blocks ban-place teleports triggered by map anti-cheats)
                 if Config.BlockForcedTeleport and TeleportService and (method == "Teleport" or method == "TeleportToPlaceInstance" or method == "TeleportAsync") then
                     if self == TeleportService or (typeof(self) == "Instance" and self:IsA("TeleportService")) then
                         State.Stats.BlockedThreats = State.Stats.BlockedThreats + 1
-                        task.defer(function()
-                            AddLog("WARN", "[Anti-Detect] Blocked forced anti-cheat Teleport (" .. tostring(method) .. ").")
-                        end)
                         return nil
                     end
                 end
 
-                -- [C] Anti-Scan Instance Cloaking on FindFirstChild / GetChildren / GetDescendants
-                if Config.AntiScan and typeof(self) == "Instance" then
-                    if method == "FindFirstChild" or method == "FindFirstChildWhichIsA" or method == "WaitForChild" then
-                        local firstArg = select(1, ...)
-                        if type(firstArg) == "string" and firstArg == StealthGuiName then
-                            return nil
-                        end
-                        local res = oldNamecall(self, ...)
-                        if typeof(res) == "Instance" and IsHiddenProtectedGui(res) then
-                            return nil
-                        end
-                        return res
-                    elseif method == "GetChildren" or method == "GetDescendants" then
-                        local list = oldNamecall(self, ...)
-                        if type(list) == "table" and (self == CoreGui or self == game or self:IsA("PlayerGui")) then
-                            local filtered = {}
-                            for i = 1, #list do
-                                local item = list[i]
-                                if not IsHiddenProtectedGui(item) then
-                                    filtered[#filtered + 1] = item
-                                end
-                            end
-                            return filtered
-                        end
-                        return list
-                    end
-                end
-
-                -- [D] Manual-Start Non-Blocking Remote Spy & Honeypot-Aware Remote Copy Capture
-                -- Active ONLY when user clicks "MULAI REMOTE COPY" (State.IsRemoteCopyActive == true)
                 if Config.LiveRemoteSpy and State.IsRemoteCopyActive and (method == "FireServer" or method == "InvokeServer") then
                     if typeof(self) == "Instance" then
                         local okClass, isRemote = pcall(function()
                             return self:IsA("RemoteEvent") or self:IsA("RemoteFunction") or self:IsA("UnreliableRemoteEvent")
                         end)
                         if okClass and isRemote then
-                            local safeRemote = SafeCloneRef(self)
-                            local args = {...}
-                            -- Defer all inspection & formatting outside __namecall so game never lags or detects timing skew
-                            task.defer(function()
-                                if not State.IsRemoteCopyActive then return end
-                                pcall(function()
-                                    local rPath = GetSafeFullName(safeRemote)
-                                    local rName = safeRemote.Name
-                                    local isTrap, trapKw = ClassifyRemoteSecurity(rName, rPath)
-                                    local argTypes = {}
-                                    local serializedArgs = {}
-                                    for idx = 1, math.min(#args, 8) do
-                                        argTypes[idx] = typeof(args[idx])
-                                        serializedArgs[idx] = SafeSerializeValue(args[idx], 0, {})
-                                    end
-                                    local callCode = string.format(
-                                        "%sgame.%s:%s(%s)",
-                                        isTrap and ("-- [HONEYPOT/TRAP DETECTED: " .. tostring(trapKw) .. "] ") or "",
-                                        rPath,
-                                        method,
-                                        table.concat(serializedArgs, ", ")
-                                    )
-
-                                    State.Stats.RemoteCallsCaptured = State.Stats.RemoteCallsCaptured + 1
-
-                                    local payloadMeta = Cache.CapturedPayloads[rPath]
-                                    if not payloadMeta then
-                                        payloadMeta = {
-                                            LastMethod = method,
-                                            LastArgTypes = argTypes,
-                                            SampleSnippet = callCode,
-                                            IsHoneypot = isTrap,
-                                            TrapReason = trapKw,
-                                            Count = 0
-                                        }
-                                        Cache.CapturedPayloads[rPath] = payloadMeta
-                                    end
-                                    payloadMeta.Count = payloadMeta.Count + 1
-                                    payloadMeta.LastMethod = method
-                                    payloadMeta.LastArgTypes = argTypes
-                                    payloadMeta.SampleSnippet = callCode
-
-                                    local logEntry = {
-                                        Time = os.date("%H:%M:%S"),
-                                        Name = rName,
-                                        Path = rPath,
-                                        Method = method,
-                                        IsHoneypot = isTrap,
-                                        TrapReason = trapKw,
-                                        ArgsPreview = table.concat(serializedArgs, ", "),
-                                        CallCode = callCode
-                                    }
-                                    table.insert(State.RemoteLogs, logEntry)
-                                    if #State.RemoteLogs > MAX_REMOTE_LOGS then
-                                        table.remove(State.RemoteLogs, 1)
-                                    end
-                                    if type(OnRemoteAdded) == "function" then
-                                        pcall(OnRemoteAdded, logEntry)
-                                    end
-                                end)
-                            end)
+                            RecordCapturedRemoteCall(SafeCloneRef(self), method, {...})
                         end
                     end
                 end
@@ -763,40 +847,9 @@ local function InstallSecurityAndRemoteHooks()
 
         if okNamecall then
             State.HooksInstalled.Namecall = true
-            AddLog("INFO", "[Anti-Detect] __namecall Shield active (Remote Copy in STANDBY until started).")
+            AddLog("WARN", "[Legacy Mode] __namecall hook dipasang (berisiko pada map dengan namecallInstance detector).")
         else
-            AddLog("WARN", "[Anti-Detect] __namecall hook fallback: " .. tostring(errNamecall))
-        end
-    end
-
-    -- Layer 3: __index Cloaking Hook (Prevents direct property indexing game.CoreGui[StealthGuiName])
-    if not State.HooksInstalled.Index then
-        local okIndex, errIndex = pcall(function()
-            local oldIndex
-            oldIndex = SafeEnv.hookmetamethod(game, "__index", SafeEnv.newcclosure(function(self, key)
-                if SafeEnv.checkcaller() then
-                    return oldIndex(self, key)
-                end
-
-                if Config.AntiScan and type(key) == "string" and key == StealthGuiName then
-                    if typeof(self) == "Instance" and (self == CoreGui or self:IsA("PlayerGui")) then
-                        return nil
-                    end
-                end
-
-                local val = oldIndex(self, key)
-                if Config.AntiScan and typeof(val) == "Instance" and IsHiddenProtectedGui(val) then
-                    return nil
-                end
-                return val
-            end))
-        end)
-
-        if okIndex then
-            State.HooksInstalled.Index = true
-            AddLog("INFO", "[Anti-Detect] __index Instance Cloaking Shield active.")
-        else
-            AddLog("WARN", "[Anti-Detect] __index hook fallback: " .. tostring(errIndex))
+            AddLog("WARN", "[Anti-Detect] __namecall hook dilewati: " .. tostring(errNamecall))
         end
     end
 end
@@ -1724,18 +1777,18 @@ local function MountGuiRoot(screenGui)
 end
 
 local Colors = {
-    BgMain      = Color3.fromRGB(15, 19, 28),
-    BgSidebar   = Color3.fromRGB(20, 26, 38),
-    BgCard      = Color3.fromRGB(26, 33, 48),
-    BgCardHover = Color3.fromRGB(34, 43, 62),
-    Accent      = Color3.fromRGB(0, 210, 211),
-    AccentDark  = Color3.fromRGB(0, 145, 150),
-    Success     = Color3.fromRGB(46, 213, 115),
-    Warning     = Color3.fromRGB(255, 165, 2),
-    Danger      = Color3.fromRGB(255, 71, 87),
-    TextPrimary = Color3.fromRGB(240, 244, 250),
-    TextMuted   = Color3.fromRGB(150, 162, 185),
-    Border      = Color3.fromRGB(44, 54, 76),
+    BgMain      = Color3.fromRGB(22, 10, 14),     -- Deep Royal Velvet Noir
+    BgSidebar   = Color3.fromRGB(32, 13, 19),     -- Rich Burgundy Velvet
+    BgCard      = Color3.fromRGB(44, 18, 26),     -- Warm Crimson Velvet Card
+    BgCardHover = Color3.fromRGB(62, 24, 35),     -- Highlighted Velvet Crimson
+    Accent      = Color3.fromRGB(245, 200, 92),   -- Champagne Luxury Gold
+    AccentDark  = Color3.fromRGB(178, 34, 52),    -- Imperial Christmas Ruby
+    Success     = Color3.fromRGB(34, 166, 98),    -- Emerald Pine Green
+    Warning     = Color3.fromRGB(255, 196, 68),   -- Warm Candlelight Gold
+    Danger      = Color3.fromRGB(214, 48, 65),    -- Crimson Berry Red
+    TextPrimary = Color3.fromRGB(252, 248, 242),  -- Warm Snow Ivory
+    TextMuted   = Color3.fromRGB(212, 188, 178),  -- Frosted Champagne Muted
+    Border      = Color3.fromRGB(212, 168, 78),   -- Metallic Gold Trim
 }
 
 local ScreenGui = CreateElement("ScreenGui", {
@@ -1746,70 +1799,343 @@ local ScreenGui = CreateElement("ScreenGui", {
 })
 MountGuiRoot(ScreenGui)
 
+-- ============================================================================
+-- LUXURY 3D ANIMATED SNOWMAN (☃️) EMBLEM BUILDER
+-- ============================================================================
+local Animated3DSnowmen = {}
+
+local function CreateLuxury3DSnowmanLogo(parent, sizePx, posUDim2, anchorVec, zIndexBase)
+    local z = zIndexBase or 15
+    local holder = CreateElement("Frame", {
+        Size = UDim2.new(0, sizePx, 0, sizePx),
+        Position = posUDim2,
+        AnchorPoint = anchorVec or Vector2.new(0.5, 0.5),
+        BackgroundColor3 = Color3.fromRGB(34, 12, 18),
+        BorderSizePixel = 0,
+        ZIndex = z
+    }, parent)
+    CreateElement("UICorner", { CornerRadius = UDim.new(1, 0) }, holder)
+
+    local outerStroke = CreateElement("UIStroke", {
+        Color = Color3.fromRGB(248, 208, 108),
+        Thickness = 1.6
+    }, holder)
+
+    -- 3D Layered Specular Sheen (Gold + Ruby + Frost White)
+    local bgGrad = CreateElement("UIGradient", {
+        Color = ColorSequence.new({
+            ColorSequenceKeypoint.new(0.00, Color3.fromRGB(155, 24, 42)),
+            ColorSequenceKeypoint.new(0.50, Color3.fromRGB(46, 14, 22)),
+            ColorSequenceKeypoint.new(1.00, Color3.fromRGB(20, 72, 48)),
+        }),
+        Rotation = 45
+    }, holder)
+
+    -- Soft 3D Ground Drop Shadow under the Snowman
+    local groundShadow = CreateElement("Frame", {
+        Size = UDim2.new(0.62, 0, 0.16, 0),
+        Position = UDim2.new(0.5, 0, 0.84, 0),
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        BackgroundColor3 = Color3.fromRGB(8, 3, 5),
+        BackgroundTransparency = 0.35,
+        BorderSizePixel = 0,
+        ZIndex = z + 1
+    }, holder)
+    CreateElement("UICorner", { CornerRadius = UDim.new(1, 0) }, groundShadow)
+
+    -- Back 3D Depth Extrusion Layer (Gives volumetric 3D rim relief)
+    local depthIcon = CreateElement("TextLabel", {
+        Size = UDim2.new(1, 0, 1, 0),
+        Position = UDim2.new(0.5, 1.5, 0.5, 2),
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        BackgroundTransparency = 1,
+        Text = "☃️",
+        TextColor3 = Color3.fromRGB(140, 175, 215),
+        TextTransparency = 0.45,
+        Font = Enum.Font.GothamBlack,
+        TextSize = math.floor(sizePx * 0.68),
+        ZIndex = z + 2
+    }, holder)
+
+    -- Main Crisp 3D Snowman Glyph
+    local frontIcon = CreateElement("TextLabel", {
+        Size = UDim2.new(1, 0, 1, 0),
+        Position = UDim2.new(0.5, 0, 0.5, -1),
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        BackgroundTransparency = 1,
+        Text = "☃️",
+        TextColor3 = Color3.fromRGB(255, 255, 255),
+        Font = Enum.Font.GothamBlack,
+        TextSize = math.floor(sizePx * 0.68),
+        ZIndex = z + 3
+    }, holder)
+
+    local iconScale = CreateElement("UIScale", { Scale = 1 }, frontIcon)
+
+    -- Top-Left 3D Glass Specular Highlight Dot
+    local glossDot = CreateElement("Frame", {
+        Size = UDim2.new(0.24, 0, 0.14, 0),
+        Position = UDim2.new(0.28, 0, 0.18, 0),
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        Rotation = -28,
+        BackgroundColor3 = Color3.fromRGB(255, 252, 245),
+        BackgroundTransparency = 0.55,
+        BorderSizePixel = 0,
+        ZIndex = z + 4
+    }, holder)
+    CreateElement("UICorner", { CornerRadius = UDim.new(1, 0) }, glossDot)
+
+    table.insert(Animated3DSnowmen, {
+        Holder = holder,
+        Front = frontIcon,
+        Depth = depthIcon,
+        Scale = iconScale,
+        Gradient = bgGrad,
+        Stroke = outerStroke,
+        Phase = #Animated3DSnowmen * 0.85
+    })
+
+    return holder
+end
+
+-- ============================================================================
+-- LUXURY CHRISTMAS FLOATING TOGGLE BUTTON (CLICK TO OPEN / HIDE PANEL)
+-- ============================================================================
+local FloatingToggleBtn = CreateElement("TextButton", {
+    Name = GenerateOpaqueName(10),
+    Size = UDim2.new(0, 56, 0, 56),
+    Position = UDim2.new(0, 22, 0.5, -28),
+    BackgroundColor3 = Color3.fromRGB(36, 12, 18),
+    Text = "",
+    AutoButtonColor = false,
+    BorderSizePixel = 0,
+    ZIndex = 50
+}, ScreenGui)
+CreateElement("UICorner", { CornerRadius = UDim.new(1, 0) }, FloatingToggleBtn)
+CreateElement("UIStroke", { Color = Color3.fromRGB(248, 206, 102), Thickness = 2.0 }, FloatingToggleBtn)
+
+-- 3D Snowman Emblem inside Floating Toggle
+CreateLuxury3DSnowmanLogo(FloatingToggleBtn, 46, UDim2.new(0.5, 0, 0.5, 0), Vector2.new(0.5, 0.5), 51)
+
+-- Small Luxury Status Indicator Pill at bottom of Floating Toggle
+local FloatingStateTag = CreateElement("TextLabel", {
+    Size = UDim2.new(0, 48, 0, 14),
+    Position = UDim2.new(0.5, 0, 1, 2),
+    AnchorPoint = Vector2.new(0.5, 0),
+    BackgroundColor3 = Color3.fromRGB(28, 10, 15),
+    Text = "MENU",
+    TextColor3 = Color3.fromRGB(248, 208, 108),
+    Font = Enum.Font.GothamBlack,
+    TextSize = 9,
+    ZIndex = 55
+}, FloatingToggleBtn)
+CreateElement("UICorner", { CornerRadius = UDim.new(0, 5) }, FloatingStateTag)
+CreateElement("UIStroke", { Color = Color3.fromRGB(212, 168, 78), Thickness = 1 }, FloatingStateTag)
+
+-- ============================================================================
+-- MAIN LUXURY CHRISTMAS PANEL (STARTS HIDDEN UNTIL FLOATING TOGGLE CLICKED)
+-- ============================================================================
+local HEADER_HEIGHT = 56
+local CurrentPanelWidth = 690
+local CurrentPanelHeight = 460
+local MIN_PANEL_WIDTH = 460
+local MAX_PANEL_WIDTH = 1120
+local MIN_PANEL_HEIGHT = 280
+local MAX_PANEL_HEIGHT = 820
+
+-- Wrapper container so 3D Corner Snowman emblems sit cleanly on all 4 corners without clipping
+local PanelShell = CreateElement("Frame", {
+    Name = GenerateOpaqueName(10),
+    Size = UDim2.new(0, CurrentPanelWidth, 0, CurrentPanelHeight),
+    Position = UDim2.new(0.5, -math.floor(CurrentPanelWidth / 2), 0.5, -math.floor(CurrentPanelHeight / 2)),
+    BackgroundTransparency = 1,
+    Visible = false, -- Hidden on execute; opens smoothly when Floating Toggle is clicked
+    ZIndex = 10
+}, ScreenGui)
+
+local UiScaleObj = CreateElement("UIScale", { Scale = Config.UiScale or 1.0 }, PanelShell)
+
 local MainFrame = CreateElement("Frame", {
     Name = GenerateOpaqueName(10),
-    Size = UDim2.new(0, 680, 0, 440),
-    Position = UDim2.new(0.5, -340, 0.5, -220),
+    Size = UDim2.new(1, 0, 1, 0),
+    Position = UDim2.new(0, 0, 0, 0),
     BackgroundColor3 = Colors.BgMain,
     BorderSizePixel = 0,
-    ClipsDescendants = true
-}, ScreenGui)
-CreateElement("UICorner", { CornerRadius = UDim.new(0, 10) }, MainFrame)
-CreateElement("UIStroke", { Color = Colors.Border, Thickness = 1.2 }, MainFrame)
+    ClipsDescendants = true,
+    ZIndex = 11
+}, PanelShell)
+CreateElement("UICorner", { CornerRadius = UDim.new(0, 12) }, MainFrame)
+local MainBorderStroke = CreateElement("UIStroke", { Color = Colors.Border, Thickness = 1.6 }, MainFrame)
 
-local UiScaleObj = CreateElement("UIScale", { Scale = Config.UiScale or 1.0 }, MainFrame)
+-- Luxury Subtle Royal Velvet Gradient Backdrop
+CreateElement("UIGradient", {
+    Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0.00, Color3.fromRGB(28, 12, 17)),
+        ColorSequenceKeypoint.new(0.50, Color3.fromRGB(20, 9, 13)),
+        ColorSequenceKeypoint.new(1.00, Color3.fromRGB(16, 24, 20)),
+    }),
+    Rotation = 135
+}, MainFrame)
+
+-- 4-Corner 3D Animated Snowman (☃️) Ornaments on every corner of the Panel
+local CornerTL = CreateLuxury3DSnowmanLogo(PanelShell, 28, UDim2.new(0, 2, 0, 2), Vector2.new(0.5, 0.5), 30)
+local CornerTR = CreateLuxury3DSnowmanLogo(PanelShell, 28, UDim2.new(1, -2, 0, 2), Vector2.new(0.5, 0.5), 30)
+local CornerBL = CreateLuxury3DSnowmanLogo(PanelShell, 28, UDim2.new(0, 2, 1, -2), Vector2.new(0.5, 0.5), 30)
+local CornerBR = CreateLuxury3DSnowmanLogo(PanelShell, 28, UDim2.new(1, -2, 1, -2), Vector2.new(0.5, 0.5), 30)
 
 local TopBar = CreateElement("Frame", {
     Name = GenerateOpaqueName(8),
-    Size = UDim2.new(1, 0, 0, 42),
+    Size = UDim2.new(1, 0, 0, HEADER_HEIGHT),
     BackgroundColor3 = Colors.BgSidebar,
-    BorderSizePixel = 0
+    BorderSizePixel = 0,
+    ZIndex = 12
 }, MainFrame)
+CreateElement("UIGradient", {
+    Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0.00, Color3.fromRGB(78, 18, 30)),
+        ColorSequenceKeypoint.new(0.55, Color3.fromRGB(38, 14, 21)),
+        ColorSequenceKeypoint.new(1.00, Color3.fromRGB(22, 48, 34)),
+    }),
+    Rotation = 0
+}, TopBar)
 
-CreateElement("TextLabel", {
-    Size = UDim2.new(0, 390, 1, 0),
-    Position = UDim2.new(0, 14, 0, 0),
+-- Header 3D Snowman Emblem next to Title
+local HeaderSnowman = CreateLuxury3DSnowmanLogo(TopBar, 34, UDim2.new(0, 32, 0.5, 0), Vector2.new(0.5, 0.5), 14)
+
+-- Row 1: Primary Menu Title ("BimSakSin Hub") + Auto-Updated Version Tag behind it
+local TitleRowContainer = CreateElement("Frame", {
+    Size = UDim2.new(0, 360, 0, 22),
+    Position = UDim2.new(0, 56, 0, 7),
     BackgroundTransparency = 1,
-    Text = "APEX 4-PASS MAP ARCHITECT  |  STEALTH REMOTE COPY",
+    ZIndex = 13
+}, TopBar)
+CreateElement("UIListLayout", {
+    FillDirection = Enum.FillDirection.Horizontal,
+    VerticalAlignment = Enum.VerticalAlignment.Center,
+    Padding = UDim.new(0, 8),
+    SortOrder = Enum.SortOrder.LayoutOrder
+}, TitleRowContainer)
+
+local HubTitleLabel = CreateElement("TextLabel", {
+    Size = UDim2.new(0, 0, 1, 0),
+    AutomaticSize = Enum.AutomaticSize.X,
+    BackgroundTransparency = 1,
+    Text = SCRIPT_META.HubName,
+    TextColor3 = Colors.TextPrimary,
+    Font = Enum.Font.GothamBlack,
+    TextSize = 15,
+    TextXAlignment = Enum.TextXAlignment.Left,
+    LayoutOrder = 1,
+    ZIndex = 13
+}, TitleRowContainer)
+
+local VersionBadge = CreateElement("TextLabel", {
+    Size = UDim2.new(0, 0, 0, 18),
+    AutomaticSize = Enum.AutomaticSize.X,
+    BackgroundColor3 = Color3.fromRGB(58, 20, 28),
+    Text = GetFormattedScriptVersion(),
     TextColor3 = Colors.Accent,
     Font = Enum.Font.GothamBold,
-    TextSize = 13,
-    TextXAlignment = Enum.TextXAlignment.Left
+    TextSize = 11,
+    LayoutOrder = 2,
+    ZIndex = 13
+}, TitleRowContainer)
+CreateElement("UICorner", { CornerRadius = UDim.new(0, 5) }, VersionBadge)
+CreateElement("UIStroke", { Color = Colors.Border, Thickness = 1 }, VersionBadge)
+CreateElement("UIPadding", { PaddingLeft = UDim.new(0, 7), PaddingRight = UDim.new(0, 7) }, VersionBadge)
+
+-- Row 2: Subtitle directly beneath "BimSakSin Hub vX.X.X"
+local HubSubtitleLabel = CreateElement("TextLabel", {
+    Size = UDim2.new(0, 360, 0, 16),
+    Position = UDim2.new(0, 56, 0, 31),
+    BackgroundTransparency = 1,
+    Text = SCRIPT_META.Subtitle,
+    TextColor3 = Colors.Accent,
+    Font = Enum.Font.GothamSemibold,
+    TextSize = 10,
+    TextXAlignment = Enum.TextXAlignment.Left,
+    ZIndex = 13
+}, TopBar)
+
+-- Bottom gold hairline divider separating header from workspace
+CreateElement("Frame", {
+    Size = UDim2.new(1, 0, 0, 1),
+    Position = UDim2.new(0, 0, 1, -1),
+    BackgroundColor3 = Colors.Border,
+    BorderSizePixel = 0,
+    ZIndex = 13
 }, TopBar)
 
 local HeartbeatBadge = CreateElement("TextLabel", {
-    Size = UDim2.new(0, 174, 0, 24),
+    Size = UDim2.new(0, 168, 0, 24),
     Position = UDim2.new(1, -252, 0.5, -12),
     BackgroundColor3 = Colors.BgCard,
     Text = "REMOTE: STANDBY [7ms]",
     TextColor3 = Colors.Warning,
     Font = Enum.Font.GothamSemibold,
-    TextSize = 11
+    TextSize = 10,
+    ZIndex = 13
 }, TopBar)
 CreateElement("UICorner", { CornerRadius = UDim.new(0, 6) }, HeartbeatBadge)
+CreateElement("UIStroke", { Color = Color3.fromRGB(120, 92, 42), Thickness = 1 }, HeartbeatBadge)
 
 local MinimizeBtn = CreateElement("TextButton", {
     Size = UDim2.new(0, 28, 0, 26),
-    Position = UDim2.new(1, -68, 0.5, -13),
+    Position = UDim2.new(1, -74, 0.5, -13),
     BackgroundColor3 = Colors.BgCard,
     Text = "-",
-    TextColor3 = Colors.TextPrimary,
+    TextColor3 = Colors.Accent,
     Font = Enum.Font.GothamBold,
-    TextSize = 15
+    TextSize = 16,
+    ZIndex = 14
 }, TopBar)
 CreateElement("UICorner", { CornerRadius = UDim.new(0, 6) }, MinimizeBtn)
+CreateElement("UIStroke", { Color = Colors.Border, Thickness = 1 }, MinimizeBtn)
 
 local CloseBtn = CreateElement("TextButton", {
     Size = UDim2.new(0, 28, 0, 26),
-    Position = UDim2.new(1, -34, 0.5, -13),
+    Position = UDim2.new(1, -40, 0.5, -13),
     BackgroundColor3 = Colors.Danger,
     Text = "X",
     TextColor3 = Colors.TextPrimary,
     Font = Enum.Font.GothamBold,
-    TextSize = 13
+    TextSize = 13,
+    ZIndex = 14
 }, TopBar)
 CreateElement("UICorner", { CornerRadius = UDim.new(0, 6) }, CloseBtn)
 
+-- ============================================================================
+-- BOTTOM-LEFT & BOTTOM-RIGHT INTERACTIVE RESIZE GRIP BARS
+-- ============================================================================
+local ResizeGripBL = CreateElement("TextButton", {
+    Name = GenerateOpaqueName(8),
+    Size = UDim2.new(0, 26, 0, 26),
+    Position = UDim2.new(0, 0, 1, -26),
+    BackgroundColor3 = Color3.fromRGB(54, 20, 30),
+    BackgroundTransparency = 0.25,
+    Text = "↙",
+    TextColor3 = Colors.Accent,
+    Font = Enum.Font.GothamBold,
+    TextSize = 13,
+    ZIndex = 25
+}, MainFrame)
+CreateElement("UICorner", { CornerRadius = UDim.new(0, 7) }, ResizeGripBL)
+
+local ResizeGripBR = CreateElement("TextButton", {
+    Name = GenerateOpaqueName(8),
+    Size = UDim2.new(0, 26, 0, 26),
+    Position = UDim2.new(1, -26, 1, -26),
+    BackgroundColor3 = Color3.fromRGB(54, 20, 30),
+    BackgroundTransparency = 0.25,
+    Text = "↘",
+    TextColor3 = Colors.Accent,
+    Font = Enum.Font.GothamBold,
+    TextSize = 13,
+    ZIndex = 25
+}, MainFrame)
+CreateElement("UICorner", { CornerRadius = UDim.new(0, 7) }, ResizeGripBR)
+
+-- Dragging TopBar to move PanelShell
 do
     local dragging = false
     local dragInput, dragStart, startPos
@@ -1817,7 +2143,7 @@ do
         if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
             dragging = true
             dragStart = input.Position
-            startPos = MainFrame.Position
+            startPos = PanelShell.Position
             input.Changed:Connect(function()
                 if input.UserInputState == Enum.UserInputState.End then
                     dragging = false
@@ -1833,26 +2159,190 @@ do
     TrackConnection(UserInputService.InputChanged:Connect(function(input)
         if input == dragInput and dragging then
             local delta = input.Position - dragStart
-            MainFrame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+            PanelShell.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
         end
     end))
 end
 
+-- Interactive Bottom-Left & Bottom-Right Resize Logic
 local IsMinimized = false
+do
+    local resizingMode = nil -- "BL" or "BR"
+    local resizeInput, resizeStartMouse, startSize, startPanelPos
+
+    local function BeginResize(mode, input)
+        if IsMinimized then return end
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            resizingMode = mode
+            resizeStartMouse = input.Position
+            startSize = PanelShell.AbsoluteSize
+            startPanelPos = PanelShell.Position
+            input.Changed:Connect(function()
+                if input.UserInputState == Enum.UserInputState.End then
+                    resizingMode = nil
+                end
+            end)
+        end
+    end
+
+    TrackConnection(ResizeGripBL.InputBegan:Connect(function(input) BeginResize("BL", input) end))
+    TrackConnection(ResizeGripBR.InputBegan:Connect(function(input) BeginResize("BR", input) end))
+
+    TrackConnection(ResizeGripBL.InputChanged:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+            resizeInput = input
+        end
+    end))
+    TrackConnection(ResizeGripBR.InputChanged:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+            resizeInput = input
+        end
+    end))
+
+    TrackConnection(UserInputService.InputChanged:Connect(function(input)
+        if not resizingMode or input ~= resizeInput then return end
+        local scale = (UiScaleObj and UiScaleObj.Scale > 0) and UiScaleObj.Scale or 1
+        local deltaX = (input.Position.X - resizeStartMouse.X) / scale
+        local deltaY = (input.Position.Y - resizeStartMouse.Y) / scale
+        local baseW = startSize.X / scale
+        local baseH = startSize.Y / scale
+
+        if resizingMode == "BR" then
+            local newW = math.clamp(math.floor(baseW + deltaX), MIN_PANEL_WIDTH, MAX_PANEL_WIDTH)
+            local newH = math.clamp(math.floor(baseH + deltaY), MIN_PANEL_HEIGHT, MAX_PANEL_HEIGHT)
+            CurrentPanelWidth = newW
+            CurrentPanelHeight = newH
+            PanelShell.Size = UDim2.new(0, newW, 0, newH)
+        elseif resizingMode == "BL" then
+            local newW = math.clamp(math.floor(baseW - deltaX), MIN_PANEL_WIDTH, MAX_PANEL_WIDTH)
+            local newH = math.clamp(math.floor(baseH + deltaY), MIN_PANEL_HEIGHT, MAX_PANEL_HEIGHT)
+            local actualDeltaW = newW - baseW
+            CurrentPanelWidth = newW
+            CurrentPanelHeight = newH
+            PanelShell.Size = UDim2.new(0, newW, 0, newH)
+            PanelShell.Position = UDim2.new(
+                startPanelPos.X.Scale,
+                startPanelPos.X.Offset - math.floor(actualDeltaW * scale),
+                startPanelPos.Y.Scale,
+                startPanelPos.Y.Offset
+            )
+        end
+    end))
+end
+
+-- Smart Title-Fitted Minimize (-) / Restore (+)
+local function ComputeCompactTitleWidth()
+    local titleW = HubTitleLabel.TextBounds.X
+    local verW = VersionBadge.AbsoluteSize.X
+    if titleW <= 0 then
+        titleW = #tostring(SCRIPT_META.HubName) * 9
+    end
+    if verW <= 0 then
+        verW = 48
+    end
+    -- Left Snowman (56) + Title + Gap (8) + Version + Action Buttons (88)
+    return math.clamp(math.ceil(56 + titleW + 8 + verW + 88), 270, 440)
+end
+
 TrackConnection(MinimizeBtn.MouseButton1Click:Connect(function()
     IsMinimized = not IsMinimized
     if IsMinimized then
-        MainFrame.Size = UDim2.new(0, 680, 0, 42)
+        local compactW = ComputeCompactTitleWidth()
+        HubSubtitleLabel.Visible = false
+        HeartbeatBadge.Visible = false
+        ResizeGripBL.Visible = false
+        ResizeGripBR.Visible = false
+        CornerBL.Visible = false
+        CornerBR.Visible = false
+        TitleRowContainer.Position = UDim2.new(0, 56, 0.5, -11)
+        PanelShell.Size = UDim2.new(0, compactW, 0, HEADER_HEIGHT)
         MinimizeBtn.Text = "+"
     else
-        MainFrame.Size = UDim2.new(0, 680, 0, 440)
+        HubSubtitleLabel.Visible = true
+        HeartbeatBadge.Visible = true
+        ResizeGripBL.Visible = true
+        ResizeGripBR.Visible = true
+        CornerBL.Visible = true
+        CornerBR.Visible = true
+        TitleRowContainer.Position = UDim2.new(0, 56, 0, 7)
+        PanelShell.Size = UDim2.new(0, CurrentPanelWidth, 0, CurrentPanelHeight)
         MinimizeBtn.Text = "-"
     end
 end))
 
+-- Floating Toggle Click & Smooth Drag Logic
+local function ToggleMainPanelVisibility()
+    local nextVis = not PanelShell.Visible
+    PanelShell.Visible = nextVis
+    FloatingStateTag.Text = nextVis and "OPEN" or "MENU"
+    FloatingStateTag.TextColor3 = nextVis and Colors.Success or Colors.Accent
+end
+
+do
+    local fDragging = false
+    local fMoved = false
+    local fDragInput, fDragStart, fStartPos
+
+    TrackConnection(FloatingToggleBtn.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            fDragging = true
+            fMoved = false
+            fDragStart = input.Position
+            fStartPos = FloatingToggleBtn.Position
+            input.Changed:Connect(function()
+                if input.UserInputState == Enum.UserInputState.End then
+                    fDragging = false
+                    if not fMoved then
+                        ToggleMainPanelVisibility()
+                    end
+                end
+            end)
+        end
+    end))
+
+    TrackConnection(FloatingToggleBtn.InputChanged:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+            fDragInput = input
+        end
+    end))
+
+    TrackConnection(UserInputService.InputChanged:Connect(function(input)
+        if input == fDragInput and fDragging then
+            local delta = input.Position - fDragStart
+            if delta.Magnitude > 5 then
+                fMoved = true
+            end
+            if fMoved then
+                FloatingToggleBtn.Position = UDim2.new(fStartPos.X.Scale, fStartPos.X.Offset + delta.X, fStartPos.Y.Scale, fStartPos.Y.Offset + delta.Y)
+            end
+        end
+    end))
+end
+
+-- Smooth 3D Snowman (☃️) Gentle Sway, 3D Parallax & Shimmer Loop
+local SnowmanAnimTime = 0
+TrackConnection(RunService.RenderStepped:Connect(function(dt)
+    SnowmanAnimTime = SnowmanAnimTime + dt
+    for _, item in ipairs(Animated3DSnowmen) do
+        if item.Holder and item.Holder.Parent then
+            local t = (SnowmanAnimTime * 2.1) + item.Phase
+            local swayRot = math.sin(t) * 9.5
+            local bobY = math.cos(t * 1.4) * 1.4
+            local pulseScale = 1 + (math.sin(t * 1.8) * 0.055)
+
+            item.Front.Rotation = swayRot
+            item.Front.Position = UDim2.new(0.5, 0, 0.5, -1 + bobY)
+            item.Depth.Rotation = swayRot * 0.85
+            item.Depth.Position = UDim2.new(0.5, 1.5 - (math.sin(t) * 1.2), 0.5, 2 + bobY)
+            item.Scale.Scale = pulseScale
+            item.Gradient.Rotation = (SnowmanAnimTime * 42 + (item.Phase * 45)) % 360
+        end
+    end
+end))
+
 local Sidebar = CreateElement("Frame", {
-    Size = UDim2.new(0, 156, 1, -42),
-    Position = UDim2.new(0, 0, 0, 42),
+    Size = UDim2.new(0, 156, 1, -HEADER_HEIGHT),
+    Position = UDim2.new(0, 0, 0, HEADER_HEIGHT),
     BackgroundColor3 = Colors.BgSidebar,
     BorderSizePixel = 0
 }, MainFrame)
@@ -1867,8 +2357,8 @@ CreateElement("UIPadding", {
 }, Sidebar)
 
 local ContentArea = CreateElement("Frame", {
-    Size = UDim2.new(1, -156, 1, -42),
-    Position = UDim2.new(0, 156, 0, 42),
+    Size = UDim2.new(1, -156, 1, -HEADER_HEIGHT),
+    Position = UDim2.new(0, 156, 0, HEADER_HEIGHT),
     BackgroundTransparency = 1
 }, MainFrame)
 
@@ -1933,6 +2423,7 @@ local PageRemotes  = CreateTab("Remotes",  "2. Remote Copy & Spy", 2)
 local PageTuning   = CreateTab("Tuning",   "3. Scope & Anti-Freeze", 3)
 local PageSecurity = CreateTab("Security", "4. Anti-Detect & Guards", 4)
 local PageLogs     = CreateTab("Logs",     "5. Error Log & Config", 5)
+local PagePlayer   = CreateTab("Player",   "6. Fly, Speed, TP & ESP", 6)
 
 local function CreateToggleRow(parent, labelText, initialState, order, onChanged)
     local row = CreateElement("Frame", {
@@ -2279,6 +2770,11 @@ local function SetRemoteCopyActive(enableState)
     Config.LiveRemoteSpy = nextState
     RefreshRemoteCopyControls()
     if nextState then
+        if Config.ZeroMetamethodMode then
+            InstallDirectRemoteMethodHooks()
+        else
+            InstallSecurityAndRemoteHooks()
+        end
         AddLog("INFO", "[Remote Copy] Live Remote Capture DIMULAI secara manual oleh user.")
     else
         AddLog("INFO", "[Remote Copy] Live Remote Capture DIHENTIKAN (Standby).")
@@ -2441,35 +2937,42 @@ end
 -- ============================================================================
 -- TAB 4: MULTI-LAYER ANTI-DETECT & PER-MAP ANTI-SECURITY GUARDS
 -- ============================================================================
-CreateToggleRow(PageSecurity, "Anti-Kick Shield (__namecall LocalPlayer:Kick Guard)", Config.AntiKick, 1, function(v)
-    Config.AntiKick = v
+CreateToggleRow(PageSecurity, "Zero-Metamethod Mode (Bypass namecallInstance Detector)", Config.ZeroMetamethodMode, 1, function(v)
+    Config.ZeroMetamethodMode = v
+    if v then
+        AddLog("INFO", "[Anti-Detect] Zero-Metamethod Mode ON (re-execute jika sebelumnya __namecall sempat terpasang).")
+    else
+        InstallSecurityAndRemoteHooks()
+    end
 end)
-CreateToggleRow(PageSecurity, "Block Forced Anti-Cheat Teleports (TeleportService Guard)", Config.BlockForcedTeleport, 2, function(v)
-    Config.BlockForcedTeleport = v
-end)
-CreateToggleRow(PageSecurity, "Anti-Scan Cloaking (__index & GetDescendants UI Hide)", Config.AntiScan, 3, function(v)
-    Config.AntiScan = v
-end)
-CreateToggleRow(PageSecurity, "Remote Honeypot & Anti-Cheat Trap Quarantine", Config.HoneypotFilter, 4, function(v)
+CreateToggleRow(PageSecurity, "Remote Honeypot & Anti-Cheat Trap Quarantine", Config.HoneypotFilter, 2, function(v)
     Config.HoneypotFilter = v
 end)
-CreateToggleRow(PageSecurity, "cloneref Weak-Table Reference Isolation", Config.UseCloneRef, 5, function(v)
+CreateToggleRow(PageSecurity, "cloneref Weak-Table Reference Isolation", Config.UseCloneRef, 3, function(v)
     Config.UseCloneRef = v
 end)
-CreateToggleRow(PageSecurity, "Stealth GUI Mounting (gethui + Opaque Random Name)", Config.StealthGui, 6, function(v)
+CreateToggleRow(PageSecurity, "Stealth GUI Mounting (gethui + Opaque Random Name)", Config.StealthGui, 4, function(v)
     Config.StealthGui = v
+end)
+CreateToggleRow(PageSecurity, "Legacy __namecall Kick Guard (Off by default - Risky)", Config.AntiKick, 5, function(v)
+    Config.AntiKick = v
+end)
+CreateToggleRow(PageSecurity, "Legacy __namecall Teleport Guard (Off by default - Risky)", Config.BlockForcedTeleport, 6, function(v)
+    Config.BlockForcedTeleport = v
 end)
 
 local DiagCard = CreateElement("TextLabel", {
     Size = UDim2.new(1, 0, 0, 175),
     BackgroundColor3 = Colors.BgCard,
     Text = string.format(
-        "Anti-Detect & Executor Security Status:\n• __namecall Shield (Kick/Teleport/Spy): %s\n• __index Instance Cloaking: %s\n• cloneref Isolation: %s | gethui: %s\n• Opaque GUI Name: %s\n• decompile: %s | writefile: %s",
-        tostring(type(SafeEnv.hookmetamethod) == "function"),
-        tostring(type(SafeEnv.hookmetamethod) == "function"),
+        "%s (%s) — Security Status:\n• Zero-Metamethod Bypass (namecallInstance Safe): %s\n• __namecall Hook Status: DISABLED (Native Instance)\n• cloneref Isolation: %s | gethui: %s\n• Opaque GUI Name: %s\n• hookfunction: %s | decompile: %s | writefile: %s",
+        SCRIPT_META.HubName,
+        GetFormattedScriptVersion(),
+        tostring(Config.ZeroMetamethodMode),
         tostring(type(SafeEnv.cloneref) == "function"),
         tostring(type(SafeEnv.gethui) == "function"),
         StealthGuiName,
+        tostring(type(SafeEnv.hookfunction) == "function"),
         tostring(type(SafeEnv.decompile) == "function"),
         tostring(type(SafeEnv.writefile) == "function")
     ),
@@ -2580,15 +3083,1004 @@ end))
 
 TrackConnection(UserInputService.InputBegan:Connect(function(input, gp)
     if not gp and input.KeyCode == Enum.KeyCode.RightShift then
-        ScreenGui.Enabled = not ScreenGui.Enabled
+        ToggleMainPanelVisibility()
     end
 end))
+
+-- ============================================================================
+-- 13. ADMIN SMOOTH FLY, UNLIMITED SPEED, CROSS-REALM TP & CUSTOM ESP ENGINE
+-- ============================================================================
+local FeatureRuntime = {
+    -- 1. Admin Smooth Camera-Analog Fly
+    Fly = {
+        Active = false,
+        CurrentVel = Vector3.zero,
+        BodyGyro = nil,
+        BodyVelocity = nil,
+        RenderConn = nil,
+        NoClipConn = nil,
+        AscendHeld = false,
+        DescendHeld = false,
+    },
+    -- 2. Unlimited WalkSpeed
+    Speed = {
+        Active = false,
+        HeartbeatConn = nil,
+        CharAddedConn = nil,
+    },
+    -- 3. Cross-Realm / Multi-World Player Teleport
+    Teleport = {
+        SelectedPlayer = nil,
+        LoopFollowActive = false,
+        LoopConn = nil,
+        PlayerRows = {},
+    },
+    -- 4. Custom Unlimited-Distance ESP
+    Esp = {
+        Active = false,
+        Entries = {}, -- [Player] = { Gui, Highlight, NameFrame, NameLabel, DistLabel, BorderGradient, Conns }
+        RenderConn = nil,
+        PlayerAddedConn = nil,
+        PlayerRemovingConn = nil,
+    }
+}
+
+local function GetLocalCharacterAndParts()
+    local lp = Players and Players.LocalPlayer
+    if not lp then return nil, nil, nil end
+    local char = lp.Character
+    if not char then return nil, nil, nil end
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    local root = char:FindFirstChild("HumanoidRootPart") or char.PrimaryPart or char:FindFirstChildWhichIsA("BasePart")
+    return char, hum, root
+end
+
+local function CreateSectionBanner(parent, titleText, subtitleText, order)
+    local box = CreateElement("Frame", {
+        Size = UDim2.new(1, 0, 0, 38),
+        BackgroundColor3 = Colors.BgSidebar,
+        LayoutOrder = order
+    }, parent)
+    CreateElement("UICorner", { CornerRadius = UDim.new(0, 7) }, box)
+    CreateElement("UIStroke", { Color = Colors.AccentDark, Thickness = 1 }, box)
+
+    local bar = CreateElement("Frame", {
+        Size = UDim2.new(0, 3, 0, 22),
+        Position = UDim2.new(0, 8, 0.5, -11),
+        BackgroundColor3 = Colors.Accent,
+        BorderSizePixel = 0
+    }, box)
+    CreateElement("UICorner", { CornerRadius = UDim.new(0, 2) }, bar)
+
+    CreateElement("TextLabel", {
+        Size = UDim2.new(1, -22, 0, 18),
+        Position = UDim2.new(0, 16, 0, 3),
+        BackgroundTransparency = 1,
+        Text = titleText,
+        TextColor3 = Colors.TextPrimary,
+        Font = Enum.Font.GothamBold,
+        TextSize = 12,
+        TextXAlignment = Enum.TextXAlignment.Left
+    }, box)
+
+    CreateElement("TextLabel", {
+        Size = UDim2.new(1, -22, 0, 14),
+        Position = UDim2.new(0, 16, 0, 20),
+        BackgroundTransparency = 1,
+        Text = subtitleText,
+        TextColor3 = Colors.TextMuted,
+        Font = Enum.Font.Gotham,
+        TextSize = 10,
+        TextXAlignment = Enum.TextXAlignment.Left
+    }, box)
+    return box
+end
+
+local function CreateUnlimitedSpeedInputCard(parent, labelText, initialVal, presets, order, onValueApplied)
+    local card = CreateElement("Frame", {
+        Size = UDim2.new(1, 0, 0, 68),
+        BackgroundColor3 = Colors.BgCard,
+        LayoutOrder = order
+    }, parent)
+    CreateElement("UICorner", { CornerRadius = UDim.new(0, 7) }, card)
+
+    local statusLbl = CreateElement("TextLabel", {
+        Size = UDim2.new(1, -185, 0, 26),
+        Position = UDim2.new(0, 12, 0, 6),
+        BackgroundTransparency = 1,
+        Text = string.format("%s: %s (Tanpa Batas)", labelText, tostring(initialVal)),
+        TextColor3 = Colors.TextPrimary,
+        Font = Enum.Font.GothamSemibold,
+        TextSize = 12,
+        TextXAlignment = Enum.TextXAlignment.Left
+    }, card)
+
+    local inputBox = CreateElement("TextBox", {
+        Size = UDim2.new(0, 96, 0, 24),
+        Position = UDim2.new(1, -172, 0, 7),
+        BackgroundColor3 = Colors.BgSidebar,
+        PlaceholderText = "Bebas angka...",
+        PlaceholderColor3 = Colors.TextMuted,
+        Text = tostring(initialVal),
+        TextColor3 = Colors.Accent,
+        Font = Enum.Font.GothamBold,
+        TextSize = 12,
+        ClearTextOnFocus = false
+    }, card)
+    CreateElement("UICorner", { CornerRadius = UDim.new(0, 5) }, inputBox)
+    CreateElement("UIStroke", { Color = Colors.Border, Thickness = 1 }, inputBox)
+
+    local applyBtn = CreateElement("TextButton", {
+        Size = UDim2.new(0, 64, 0, 24),
+        Position = UDim2.new(1, -72, 0, 7),
+        BackgroundColor3 = Colors.AccentDark,
+        Text = "TERAPKAN",
+        TextColor3 = Colors.TextPrimary,
+        Font = Enum.Font.GothamBold,
+        TextSize = 10
+    }, card)
+    CreateElement("UICorner", { CornerRadius = UDim.new(0, 5) }, applyBtn)
+
+    local presetRow = CreateElement("Frame", {
+        Size = UDim2.new(1, -24, 0, 24),
+        Position = UDim2.new(0, 12, 0, 37),
+        BackgroundTransparency = 1
+    }, card)
+    CreateElement("UIListLayout", {
+        FillDirection = Enum.FillDirection.Horizontal,
+        Padding = UDim.new(0, 5),
+        SortOrder = Enum.SortOrder.LayoutOrder
+    }, presetRow)
+
+    local function CommitNumber(num)
+        local parsed = tonumber(num)
+        if not parsed or parsed ~= parsed or parsed == math.huge or parsed == -math.huge then
+            AddLog("WARN", "Masukkan angka valid untuk " .. labelText)
+            return
+        end
+        if parsed < 0 then parsed = math.abs(parsed) end
+        inputBox.Text = tostring(parsed)
+        statusLbl.Text = string.format("%s: %s (Tanpa Batas)", labelText, tostring(parsed))
+        SafeCall(onValueApplied, parsed)
+    end
+
+    TrackConnection(applyBtn.MouseButton1Click:Connect(function()
+        CommitNumber(inputBox.Text)
+    end))
+
+    TrackConnection(inputBox.FocusLost:Connect(function()
+        CommitNumber(inputBox.Text)
+    end))
+
+    for idx, pVal in ipairs(presets) do
+        local pBtn = CreateElement("TextButton", {
+            Size = UDim2.new(0, 58, 1, 0),
+            BackgroundColor3 = Colors.BgCardHover,
+            Text = tostring(pVal),
+            TextColor3 = Colors.TextPrimary,
+            Font = Enum.Font.GothamSemibold,
+            TextSize = 10,
+            LayoutOrder = idx
+        }, presetRow)
+        CreateElement("UICorner", { CornerRadius = UDim.new(0, 5) }, pBtn)
+        TrackConnection(pBtn.MouseButton1Click:Connect(function()
+            CommitNumber(pVal)
+        end))
+    end
+
+    return card, CommitNumber
+end
+
+-- ----------------------------------------------------------------------------
+-- MODULE 1: ADMIN SMOOTH CAMERA-ANALOG FLY (UNLIMITED SPEED + NO-CLIP)
+-- ----------------------------------------------------------------------------
+local function CleanupFlyInstances()
+    if FeatureRuntime.Fly.RenderConn then
+        pcall(function() FeatureRuntime.Fly.RenderConn:Disconnect() end)
+        FeatureRuntime.Fly.RenderConn = nil
+    end
+    if FeatureRuntime.Fly.NoClipConn then
+        pcall(function() FeatureRuntime.Fly.NoClipConn:Disconnect() end)
+        FeatureRuntime.Fly.NoClipConn = nil
+    end
+    if FeatureRuntime.Fly.BodyGyro then
+        pcall(function() FeatureRuntime.Fly.BodyGyro:Destroy() end)
+        FeatureRuntime.Fly.BodyGyro = nil
+    end
+    if FeatureRuntime.Fly.BodyVelocity then
+        pcall(function() FeatureRuntime.Fly.BodyVelocity:Destroy() end)
+        FeatureRuntime.Fly.BodyVelocity = nil
+    end
+    FeatureRuntime.Fly.CurrentVel = Vector3.zero
+    local _, hum, _ = GetLocalCharacterAndParts()
+    if hum then
+        pcall(function() hum.PlatformStand = false end)
+    end
+end
+
+local function SetAdminFlyEnabled(enableState)
+    local nextState = (enableState == true)
+    Config.FlyEnabled = nextState
+    FeatureRuntime.Fly.Active = nextState
+
+    CleanupFlyInstances()
+    if not nextState then
+        AddLog("INFO", "[Admin Fly] Dimatikan.")
+        return
+    end
+
+    local char, hum, root = GetLocalCharacterAndParts()
+    if not char or not root then
+        AddLog("WARN", "[Admin Fly] Karakter belum siap, menunggu spawn...")
+    end
+
+    -- Smooth NoClip loop if enabled
+    FeatureRuntime.Fly.NoClipConn = TrackConnection(RunService.Stepped:Connect(function()
+        if not FeatureRuntime.Fly.Active or not Config.FlyNoClip then return end
+        local c = Players and Players.LocalPlayer and Players.LocalPlayer.Character
+        if not c then return end
+        for _, part in ipairs(c:GetDescendants()) do
+            if part:IsA("BasePart") and part.CanCollide then
+                part.CanCollide = false
+            end
+        end
+    end))
+
+    -- Camera-Analog Smooth RenderStepped Flight Controller
+    FeatureRuntime.Fly.RenderConn = TrackConnection(RunService.RenderStepped:Connect(function(dt)
+        if not FeatureRuntime.Fly.Active then return end
+        local c, h, r = GetLocalCharacterAndParts()
+        if not c or not r then return end
+
+        if not FeatureRuntime.Fly.BodyGyro or FeatureRuntime.Fly.BodyGyro.Parent ~= r then
+            if FeatureRuntime.Fly.BodyGyro then pcall(function() FeatureRuntime.Fly.BodyGyro:Destroy() end) end
+            local bg = Instance.new("BodyGyro")
+            bg.P = 9e4
+            bg.MaxTorque = Vector3.new(9e9, 9e9, 9e9)
+            bg.CFrame = r.CFrame
+            bg.Parent = r
+            FeatureRuntime.Fly.BodyGyro = bg
+        end
+
+        if not FeatureRuntime.Fly.BodyVelocity or FeatureRuntime.Fly.BodyVelocity.Parent ~= r then
+            if FeatureRuntime.Fly.BodyVelocity then pcall(function() FeatureRuntime.Fly.BodyVelocity:Destroy() end) end
+            local bv = Instance.new("BodyVelocity")
+            bv.MaxForce = Vector3.new(9e9, 9e9, 9e9)
+            bv.Velocity = Vector3.zero
+            bv.Parent = r
+            FeatureRuntime.Fly.BodyVelocity = bv
+        end
+
+        if h then
+            h.PlatformStand = true
+        end
+
+        local cam = workspace.CurrentCamera
+        if not cam then return end
+
+        local moveDir = Vector3.zero
+        local forward = cam.CFrame.LookVector
+        local right = cam.CFrame.RightVector
+        local up = Vector3.new(0, 1, 0)
+
+        -- 1. Keyboard WASD + Space / LeftControl / E / Q
+        if not UserInputService:GetFocusedTextBox() then
+            if UserInputService:IsKeyDown(Enum.KeyCode.W) then moveDir = moveDir + forward end
+            if UserInputService:IsKeyDown(Enum.KeyCode.S) then moveDir = moveDir - forward end
+            if UserInputService:IsKeyDown(Enum.KeyCode.D) then moveDir = moveDir + right end
+            if UserInputService:IsKeyDown(Enum.KeyCode.A) then moveDir = moveDir - right end
+            if UserInputService:IsKeyDown(Enum.KeyCode.Space) or UserInputService:IsKeyDown(Enum.KeyCode.E) then
+                moveDir = moveDir + up
+            end
+            if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) or UserInputService:IsKeyDown(Enum.KeyCode.Q) then
+                moveDir = moveDir - up
+            end
+        end
+
+        -- 2. Mobile / Analog Thumbstick Integration (Humanoid.MoveDirection mapped to 3D Camera LookVector)
+        if moveDir.Magnitude < 0.01 and h and h.MoveDirection.Magnitude > 0.01 then
+            local md = h.MoveDirection
+            local camFlatForward = Vector3.new(forward.X, 0, forward.Z)
+            local camFlatRight = Vector3.new(right.X, 0, right.Z)
+            if camFlatForward.Magnitude > 0.001 then camFlatForward = camFlatForward.Unit end
+            if camFlatRight.Magnitude > 0.001 then camFlatRight = camFlatRight.Unit end
+
+            local forwardWeight = md:Dot(camFlatForward)
+            local rightWeight = md:Dot(camFlatRight)
+            moveDir = (forward * forwardWeight) + (right * rightWeight)
+        end
+
+        if FeatureRuntime.Fly.AscendHeld then
+            moveDir = moveDir + up
+        end
+        if FeatureRuntime.Fly.DescendHeld then
+            moveDir = moveDir - up
+        end
+
+        if moveDir.Magnitude > 1 then
+            moveDir = moveDir.Unit
+        end
+
+        local speed = tonumber(Config.FlySpeed) or 65
+        local targetVel = moveDir * speed
+        local smoothFactor = math.clamp((tonumber(Config.FlySmoothness) or 0.18) * (dt * 60), 0.04, 1.0)
+        FeatureRuntime.Fly.CurrentVel = FeatureRuntime.Fly.CurrentVel:Lerp(targetVel, smoothFactor)
+
+        FeatureRuntime.Fly.BodyVelocity.Velocity = FeatureRuntime.Fly.CurrentVel
+        FeatureRuntime.Fly.BodyGyro.CFrame = FeatureRuntime.Fly.BodyGyro.CFrame:Lerp(cam.CFrame, math.clamp(smoothFactor * 1.35, 0.08, 1.0))
+    end))
+
+    AddLog("INFO", string.format("[Admin Fly] Aktif! Speed: %s (Analog Kamera Halus).", tostring(Config.FlySpeed)))
+end
+
+-- ----------------------------------------------------------------------------
+-- MODULE 2: UNLIMITED WALKSPEED / SPEED HACK
+-- ----------------------------------------------------------------------------
+local function ApplyWalkSpeedNow()
+    local _, hum, _ = GetLocalCharacterAndParts()
+    if hum then
+        pcall(function()
+            hum.WalkSpeed = tonumber(Config.WalkSpeedValue) or 16
+        end)
+    end
+end
+
+local function SetUnlimitedWalkSpeedEnabled(enableState)
+    local nextState = (enableState == true)
+    Config.WalkSpeedEnabled = nextState
+    FeatureRuntime.Speed.Active = nextState
+
+    if FeatureRuntime.Speed.HeartbeatConn then
+        pcall(function() FeatureRuntime.Speed.HeartbeatConn:Disconnect() end)
+        FeatureRuntime.Speed.HeartbeatConn = nil
+    end
+    if FeatureRuntime.Speed.CharAddedConn then
+        pcall(function() FeatureRuntime.Speed.CharAddedConn:Disconnect() end)
+        FeatureRuntime.Speed.CharAddedConn = nil
+    end
+
+    if nextState then
+        ApplyWalkSpeedNow()
+        FeatureRuntime.Speed.HeartbeatConn = TrackConnection(RunService.Heartbeat:Connect(function()
+            if not FeatureRuntime.Speed.Active then return end
+            local _, hum, _ = GetLocalCharacterAndParts()
+            if hum and hum.WalkSpeed ~= Config.WalkSpeedValue then
+                pcall(function()
+                    hum.WalkSpeed = tonumber(Config.WalkSpeedValue) or 16
+                end)
+            end
+        end))
+        if LocalPlayer then
+            FeatureRuntime.Speed.CharAddedConn = TrackConnection(LocalPlayer.CharacterAdded:Connect(function()
+                task.wait(0.15)
+                if FeatureRuntime.Speed.Active then
+                    ApplyWalkSpeedNow()
+                end
+            end))
+        end
+        AddLog("INFO", string.format("[WalkSpeed] Aktif pada kecepatan %s (Tanpa Batas).", tostring(Config.WalkSpeedValue)))
+    else
+        local _, hum, _ = GetLocalCharacterAndParts()
+        if hum then
+            pcall(function() hum.WalkSpeed = 16 end)
+        end
+        AddLog("INFO", "[WalkSpeed] Dikembalikan ke normal (16).")
+    end
+end
+
+-- ----------------------------------------------------------------------------
+-- MODULE 3: CROSS-REALM / MULTI-WORLD UNLIMITED-RANGE PLAYER TELEPORT
+-- ----------------------------------------------------------------------------
+local function ResolveTargetPlayerWorldCFrame(targetPlayer)
+    if not targetPlayer or not targetPlayer.Parent then
+        return nil, "Player sudah keluar dari server"
+    end
+
+    -- 1. Check active Character in Workspace (works across any sub-world/dimension inside the same Place/Instance)
+    local char = targetPlayer.Character
+    if char then
+        local hrp = char:FindFirstChild("HumanoidRootPart")
+        if hrp and hrp:IsA("BasePart") then
+            return hrp.CFrame, "Character.HumanoidRootPart"
+        end
+        local head = char:FindFirstChild("Head")
+        if head and head:IsA("BasePart") then
+            return head.CFrame, "Character.Head"
+        end
+        local primary = char.PrimaryPart or char:FindFirstChildWhichIsA("BasePart", true)
+        if primary then
+            return primary.CFrame, "Character.Part"
+        end
+    end
+
+    -- 2. Fallback: Search Workspace descendants for a model matching player.Name (for custom avatar/sub-world rigs)
+    local modelInWs = workspace:FindFirstChild(targetPlayer.Name, true)
+    if modelInWs and modelInWs:IsA("Model") then
+        local part = modelInWs:FindFirstChild("HumanoidRootPart") or modelInWs.PrimaryPart or modelInWs:FindFirstChildWhichIsA("BasePart", true)
+        if part then
+            return part.CFrame, "WorkspaceModel." .. modelInWs.Name
+        end
+    end
+
+    return nil, "Karakter pemain belum dimuat di dunia ini"
+end
+
+local function TeleportToPlayerUnlimited(targetPlayer)
+    if not targetPlayer then
+        AddLog("WARN", "[Teleport] Pilih pemain tujuan terlebih dahulu.")
+        return false
+    end
+
+    local _, _, myRoot = GetLocalCharacterAndParts()
+    if not myRoot then
+        AddLog("WARN", "[Teleport] Karakter Anda belum siap.")
+        return false
+    end
+
+    local targetCf, sourceInfo = ResolveTargetPlayerWorldCFrame(targetPlayer)
+    if not targetCf then
+        AddLog("WARN", string.format("[Teleport] Gagal ke %s: %s", targetPlayer.Name, tostring(sourceInfo)))
+        return false
+    end
+
+    -- Pre-stream destination chunk if StreamingEnabled is active on multi-world maps (0 distance limit)
+    pcall(function()
+        if workspace.StreamingEnabled and LocalPlayer and LocalPlayer.RequestStreamAroundAsync then
+            LocalPlayer:RequestStreamAroundAsync(targetCf.Position)
+        end
+    end)
+
+    -- Zero velocity & CFrame pivot across any distance / sub-world coordinate
+    pcall(function()
+        myRoot.AssemblyLinearVelocity = Vector3.zero
+        myRoot.AssemblyAngularVelocity = Vector3.zero
+        local myChar = myRoot.Parent
+        local destCf = targetCf * CFrame.new(0, 3, 2.5)
+        if myChar and myChar:IsA("Model") then
+            myChar:PivotTo(destCf)
+        else
+            myRoot.CFrame = destCf
+        end
+    end)
+
+    AddLog("INFO", string.format("[Teleport] Berhasil teleport ke %s (%s) via %s!", targetPlayer.DisplayName, targetPlayer.Name, sourceInfo))
+    return true
+end
+
+local function SetLoopTeleportFollow(enableState)
+    local nextState = (enableState == true)
+    FeatureRuntime.Teleport.LoopFollowActive = nextState
+    if FeatureRuntime.Teleport.LoopConn then
+        pcall(function() FeatureRuntime.Teleport.LoopConn:Disconnect() end)
+        FeatureRuntime.Teleport.LoopConn = nil
+    end
+    if nextState then
+        FeatureRuntime.Teleport.LoopConn = TrackConnection(RunService.Heartbeat:Connect(function()
+            if not FeatureRuntime.Teleport.LoopFollowActive then return end
+            local target = FeatureRuntime.Teleport.SelectedPlayer
+            if not target or not target.Parent then return end
+            local _, _, myRoot = GetLocalCharacterAndParts()
+            local targetCf = ResolveTargetPlayerWorldCFrame(target)
+            if myRoot and targetCf then
+                pcall(function()
+                    myRoot.AssemblyLinearVelocity = Vector3.zero
+                    myRoot.CFrame = targetCf * CFrame.new(0, 2.5, 3)
+                end)
+            end
+        end))
+        AddLog("INFO", "[Teleport] Loop Follow / Tempel Pemain AKTIF.")
+    else
+        AddLog("INFO", "[Teleport] Loop Follow dimatikan.")
+    end
+end
+
+-- ----------------------------------------------------------------------------
+-- MODULE 4: UNLIMITED-DISTANCE CUSTOM ESP (RED NAME + MATTE BLACK/WHITE TRACE + YELLOW DISTANCE + RED BODY)
+-- ----------------------------------------------------------------------------
+local function DestroyPlayerEsp(plr)
+    local record = FeatureRuntime.Esp.Entries[plr]
+    if not record then return end
+    if record.Conns then
+        for _, c in ipairs(record.Conns) do
+            pcall(function() c:Disconnect() end)
+        end
+    end
+    if record.Gui then
+        pcall(function() record.Gui:Destroy() end)
+    end
+    if record.Highlight then
+        pcall(function() record.Highlight:Destroy() end)
+    end
+    FeatureRuntime.Esp.Entries[plr] = nil
+end
+
+local function ClearAllEsp()
+    if FeatureRuntime.Esp.RenderConn then
+        pcall(function() FeatureRuntime.Esp.RenderConn:Disconnect() end)
+        FeatureRuntime.Esp.RenderConn = nil
+    end
+    if FeatureRuntime.Esp.PlayerAddedConn then
+        pcall(function() FeatureRuntime.Esp.PlayerAddedConn:Disconnect() end)
+        FeatureRuntime.Esp.PlayerAddedConn = nil
+    end
+    if FeatureRuntime.Esp.PlayerRemovingConn then
+        pcall(function() FeatureRuntime.Esp.PlayerRemovingConn:Disconnect() end)
+        FeatureRuntime.Esp.PlayerRemovingConn = nil
+    end
+    for plr, _ in pairs(FeatureRuntime.Esp.Entries) do
+        DestroyPlayerEsp(plr)
+    end
+    FeatureRuntime.Esp.Entries = {}
+end
+
+local function AttachEspToCharacter(plr, char)
+    if not FeatureRuntime.Esp.Active or not plr or plr == LocalPlayer or not char then return end
+    DestroyPlayerEsp(plr)
+
+    local head = char:WaitForChild("Head", 5) or char:FindFirstChild("HumanoidRootPart") or char:FindFirstChildWhichIsA("BasePart")
+    if not head or not FeatureRuntime.Esp.Active then return end
+
+    local espParent = (type(SafeEnv.gethui) == "function" and SafeEnv.gethui()) or CoreGui or (LocalPlayer and LocalPlayer:FindFirstChildOfClass("PlayerGui"))
+    if not espParent then return end
+
+    -- 1. Red Body Highlight (Visible through walls & across unlimited distance)
+    local highlight = Instance.new("Highlight")
+    highlight.Name = GenerateOpaqueName(8)
+    highlight.Adornee = char
+    highlight.FillColor = Color3.fromRGB(255, 35, 35)       -- Merah solid terang
+    highlight.FillTransparency = 0.42
+    highlight.OutlineColor = Color3.fromRGB(255, 80, 80)
+    highlight.OutlineTransparency = 0.05
+    highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+    highlight.Enabled = (Config.EspShowBody == true)
+    highlight.Parent = espParent
+
+    -- 2. BillboardGui with MaxDistance = math.huge (Unlimited visibility at any range, natural world perspective)
+    local billboard = Instance.new("BillboardGui")
+    billboard.Name = GenerateOpaqueName(8)
+    billboard.Adornee = head
+    billboard.AlwaysOnTop = true
+    billboard.MaxDistance = math.huge -- Tanpa batas jarak sama sekali
+    billboard.Size = UDim2.new(0, 220, 0, 44)
+    billboard.StudsOffset = Vector3.new(0, 2.6, 0)
+    billboard.LightInfluence = 0
+    billboard.ResetOnSpawn = false
+    billboard.Parent = espParent
+
+    local container = Instance.new("Frame")
+    container.Size = UDim2.new(1, 0, 1, 0)
+    container.BackgroundTransparency = 1
+    container.Parent = billboard
+
+    local listLayout = Instance.new("UIListLayout")
+    listLayout.FillDirection = Enum.FillDirection.Vertical
+    listLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+    listLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+    listLayout.Padding = UDim.new(0, 2)
+    listLayout.SortOrder = Enum.SortOrder.LayoutOrder
+    listLayout.Parent = container
+
+    -- 3. Tight Text-Hugging Name Tag ONLY (No wide banner! Strictly wraps the name letters)
+    local nameWrap = Instance.new("Frame")
+    nameWrap.AutomaticSize = Enum.AutomaticSize.XY
+    nameWrap.Size = UDim2.new(0, 0, 0, 0)
+    nameWrap.BackgroundColor3 = Color3.fromRGB(14, 14, 16) -- Hitam Doff (Matte Black)
+    nameWrap.BackgroundTransparency = 0.12
+    nameWrap.BorderSizePixel = 0
+    nameWrap.Visible = (Config.EspShowName == true)
+    nameWrap.LayoutOrder = 1
+    nameWrap.Parent = container
+
+    local nameCorner = Instance.new("UICorner")
+    nameCorner.CornerRadius = UDim.new(0, 4)
+    nameCorner.Parent = nameWrap
+
+    local namePad = Instance.new("UIPadding")
+    namePad.PaddingLeft = UDim.new(0, 5)
+    namePad.PaddingRight = UDim.new(0, 5)
+    namePad.PaddingTop = UDim.new(0, 1)
+    namePad.PaddingBottom = UDim.new(0, 1)
+    namePad.Parent = nameWrap
+
+    -- Animated White & Matte-Black Smooth Moving Border strictly hugging the name text
+    local nameStroke = Instance.new("UIStroke")
+    nameStroke.Thickness = 1.3
+    nameStroke.Color = Color3.fromRGB(255, 255, 255)
+    nameStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+    nameStroke.Parent = nameWrap
+
+    local borderGradient = Instance.new("UIGradient")
+    borderGradient.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0.00, Color3.fromRGB(255, 255, 255)), -- Putih terang
+        ColorSequenceKeypoint.new(0.35, Color3.fromRGB(24, 24, 28)),    -- Hitam doff
+        ColorSequenceKeypoint.new(0.65, Color3.fromRGB(255, 255, 255)), -- Putih terang
+        ColorSequenceKeypoint.new(1.00, Color3.fromRGB(24, 24, 28)),    -- Hitam doff
+    })
+    borderGradient.Rotation = 0
+    borderGradient.Parent = nameStroke
+
+    local displayText = (plr.DisplayName ~= plr.Name)
+        and string.format("%s (@%s)", plr.DisplayName, plr.Name)
+        or plr.Name
+
+    local nameLabel = Instance.new("TextLabel")
+    nameLabel.AutomaticSize = Enum.AutomaticSize.XY
+    nameLabel.Size = UDim2.new(0, 0, 0, 0)
+    nameLabel.BackgroundTransparency = 1
+    nameLabel.Text = displayText
+    nameLabel.TextColor3 = Color3.fromRGB(255, 48, 48) -- Merah ESP Nama
+    nameLabel.Font = Enum.Font.GothamMedium            -- Tidak terlalu tebal & tidak terlalu tipis
+    nameLabel.TextSize = 13                            -- Ukuran pas (tidak terlalu besar/kecil)
+    nameLabel.TextStrokeColor3 = Color3.fromRGB(10, 10, 12)
+    nameLabel.TextStrokeTransparency = 0.25
+    nameLabel.Parent = nameWrap
+
+    -- 4. Yellow Distance Label (No banner, clean readable yellow font with matte shadow)
+    local distLabel = Instance.new("TextLabel")
+    distLabel.AutomaticSize = Enum.AutomaticSize.XY
+    distLabel.Size = UDim2.new(0, 0, 0, 0)
+    distLabel.BackgroundTransparency = 1
+    distLabel.Text = "[0m]"
+    distLabel.TextColor3 = Color3.fromRGB(255, 225, 45) -- Kuning Jarak
+    distLabel.Font = Enum.Font.GothamMedium
+    distLabel.TextSize = 12
+    distLabel.TextStrokeColor3 = Color3.fromRGB(12, 12, 14)
+    distLabel.TextStrokeTransparency = 0.15
+    distLabel.Visible = (Config.EspShowDistance == true)
+    distLabel.LayoutOrder = 2
+    distLabel.Parent = container
+
+    local entry = {
+        Player = plr,
+        Character = char,
+        Head = head,
+        Gui = billboard,
+        Highlight = highlight,
+        NameWrap = nameWrap,
+        NameLabel = nameLabel,
+        DistLabel = distLabel,
+        BorderGradient = borderGradient,
+        Conns = {}
+    }
+
+    local ancestryConn = char.AncestryChanged:Connect(function(_, parent)
+        if not parent then
+            DestroyPlayerEsp(plr)
+        end
+    end)
+    table.insert(entry.Conns, ancestryConn)
+
+    FeatureRuntime.Esp.Entries[plr] = entry
+end
+
+local function SetupPlayerEspTracking(plr)
+    if not plr or plr == LocalPlayer then return end
+    if plr.Character then
+        task.spawn(AttachEspToCharacter, plr, plr.Character)
+    end
+    plr.CharacterAdded:Connect(function(newChar)
+        if FeatureRuntime.Esp.Active then
+            task.wait(0.15)
+            AttachEspToCharacter(plr, newChar)
+        end
+    end)
+end
+
+local function SetCustomEspEnabled(enableState)
+    local nextState = (enableState == true)
+    Config.EspEnabled = nextState
+    FeatureRuntime.Esp.Active = nextState
+
+    ClearAllEsp()
+    if not nextState then
+        AddLog("INFO", "[ESP] Dimatikan.")
+        return
+    end
+
+    if Players then
+        for _, plr in ipairs(Players:GetPlayers()) do
+            if plr ~= LocalPlayer then
+                SetupPlayerEspTracking(plr)
+            end
+        end
+        FeatureRuntime.Esp.PlayerAddedConn = TrackConnection(Players.PlayerAdded:Connect(function(plr)
+            if FeatureRuntime.Esp.Active then
+                SetupPlayerEspTracking(plr)
+            end
+        end))
+        FeatureRuntime.Esp.PlayerRemovingConn = TrackConnection(Players.PlayerRemoving:Connect(function(plr)
+            DestroyPlayerEsp(plr)
+        end))
+    end
+
+    -- Smooth 60fps updater for distance calculation + rotating white/matte-black border around name text
+    local rotAngle = 0
+    FeatureRuntime.Esp.RenderConn = TrackConnection(RunService.RenderStepped:Connect(function(dt)
+        if not FeatureRuntime.Esp.Active then return end
+        rotAngle = (rotAngle + (dt * 140)) % 360
+
+        local _, _, myRoot = GetLocalCharacterAndParts()
+        local myPos = myRoot and myRoot.Position
+
+        for plr, entry in pairs(FeatureRuntime.Esp.Entries) do
+            if not plr or not plr.Parent or not entry.Character or not entry.Character.Parent then
+                DestroyPlayerEsp(plr)
+            else
+                entry.NameWrap.Visible = (Config.EspShowName == true)
+                entry.DistLabel.Visible = (Config.EspShowDistance == true)
+                entry.Highlight.Enabled = (Config.EspShowBody == true)
+
+                if entry.BorderGradient then
+                    entry.BorderGradient.Rotation = rotAngle
+                end
+
+                if Config.EspShowDistance and entry.Head and entry.Head.Parent then
+                    if myPos then
+                        local distStuds = (entry.Head.Position - myPos).Magnitude
+                        entry.DistLabel.Text = string.format("[%.0fm]", distStuds)
+                    else
+                        entry.DistLabel.Text = "[--m]"
+                    end
+                end
+            end
+        end
+    end))
+
+    AddLog("INFO", "[ESP] Aktif! Nama Merah (Hitam Doff + Garis Putih Bergerak), Jarak Kuning, Tubuh Merah (Tanpa Batas Jarak).")
+end
+
+-- ============================================================================
+-- TAB 6 UI: INTERACTIVE FLY, UNLIMITED SPEED, CROSS-REALM TP & CUSTOM ESP
+-- ============================================================================
+-- SECTION 1: ADMIN SMOOTH CAMERA-ANALOG FLY
+CreateSectionBanner(PagePlayer, "1. ADMIN SMOOTH FLY (ANALOG KAMERA HALUS)", "WASD / Analog + Space/E (Naik) + Ctrl/Q (Turun) | Tanpa Batas Speed", 1)
+
+CreateToggleRow(PagePlayer, "Aktifkan Admin Smooth Fly", Config.FlyEnabled, 2, function(v)
+    SetAdminFlyEnabled(v)
+end)
+
+CreateToggleRow(PagePlayer, "Fly No-Clip (Tembus Dinding & Objek Map)", Config.FlyNoClip, 3, function(v)
+    Config.FlyNoClip = v
+end)
+
+CreateUnlimitedSpeedInputCard(PagePlayer, "Fly Speed", Config.FlySpeed, {50, 150, 350, 800, 2000}, 4, function(newSpeed)
+    Config.FlySpeed = newSpeed
+    AddLog("INFO", "[Admin Fly] Kecepatan Fly diatur ke: " .. tostring(newSpeed))
+end)
+
+CreateStepperSlider(PagePlayer, "Kehalusan Analog Kamera (Smoothness)", 0.05, 1.0, 0.05, Config.FlySmoothness, "", 5, function(val)
+    Config.FlySmoothness = val
+end)
+
+-- Mobile / Touch Vertical Altitude Controls for Fly
+local FlyAltRow = CreateElement("Frame", {
+    Size = UDim2.new(1, 0, 0, 30),
+    BackgroundTransparency = 1,
+    LayoutOrder = 6
+}, PagePlayer)
+CreateElement("UIListLayout", {
+    FillDirection = Enum.FillDirection.Horizontal,
+    Padding = UDim.new(0, 6)
+}, FlyAltRow)
+
+local FlyUpBtn = CreateElement("TextButton", {
+    Size = UDim2.new(0.5, -3, 1, 0),
+    BackgroundColor3 = Colors.BgCardHover,
+    Text = "▲ TAHAN NAIK (FLY UP)",
+    TextColor3 = Colors.Accent,
+    Font = Enum.Font.GothamBold,
+    TextSize = 11
+}, FlyAltRow)
+CreateElement("UICorner", { CornerRadius = UDim.new(0, 6) }, FlyUpBtn)
+
+local FlyDownBtn = CreateElement("TextButton", {
+    Size = UDim2.new(0.5, -3, 1, 0),
+    BackgroundColor3 = Colors.BgCardHover,
+    Text = "▼ TAHAN TURUN (FLY DOWN)",
+    TextColor3 = Colors.Warning,
+    Font = Enum.Font.GothamBold,
+    TextSize = 11
+}, FlyAltRow)
+CreateElement("UICorner", { CornerRadius = UDim.new(0, 6) }, FlyDownBtn)
+
+TrackConnection(FlyUpBtn.MouseButton1Down:Connect(function() FeatureRuntime.Fly.AscendHeld = true end))
+TrackConnection(FlyUpBtn.MouseButton1Up:Connect(function() FeatureRuntime.Fly.AscendHeld = false end))
+TrackConnection(FlyUpBtn.MouseLeave:Connect(function() FeatureRuntime.Fly.AscendHeld = false end))
+
+TrackConnection(FlyDownBtn.MouseButton1Down:Connect(function() FeatureRuntime.Fly.DescendHeld = true end))
+TrackConnection(FlyDownBtn.MouseButton1Up:Connect(function() FeatureRuntime.Fly.DescendHeld = false end))
+TrackConnection(FlyDownBtn.MouseLeave:Connect(function() FeatureRuntime.Fly.DescendHeld = false end))
+
+-- SECTION 2: UNLIMITED WALKSPEED / SPEED HACK
+CreateSectionBanner(PagePlayer, "2. UNLIMITED WALKSPEED (SPEED HACK TANPA BATAS)", "Ketik angka kecepatan bebas atau pilih preset cepat", 7)
+
+CreateToggleRow(PagePlayer, "Aktifkan Unlimited WalkSpeed", Config.WalkSpeedEnabled, 8, function(v)
+    SetUnlimitedWalkSpeedEnabled(v)
+end)
+
+CreateUnlimitedSpeedInputCard(PagePlayer, "WalkSpeed", Config.WalkSpeedValue, {16, 50, 120, 300, 1000}, 9, function(newWalkSpeed)
+    Config.WalkSpeedValue = newWalkSpeed
+    if Config.WalkSpeedEnabled then
+        ApplyWalkSpeedNow()
+    end
+    AddLog("INFO", "[WalkSpeed] Kecepatan lari diatur ke: " .. tostring(newWalkSpeed))
+end)
+
+-- SECTION 3: UNLIMITED CROSS-REALM / MULTI-WORLD PLAYER TELEPORT
+CreateSectionBanner(PagePlayer, "3. TELEPORT PEMAIN TANPA BATAS JARAK & DUNIA", "Menjangkau pemain di koordinat/sub-dunia manapun dalam map", 10)
+
+local SelectedPlayerLbl = CreateElement("TextLabel", {
+    Size = UDim2.new(1, 0, 0, 28),
+    BackgroundColor3 = Colors.BgCard,
+    Text = "Target Pemain: Belum dipilih (Klik nama pemain di daftar bawah)",
+    TextColor3 = Colors.Accent,
+    Font = Enum.Font.GothamSemibold,
+    TextSize = 11,
+    LayoutOrder = 11
+}, PagePlayer)
+CreateElement("UICorner", { CornerRadius = UDim.new(0, 6) }, SelectedPlayerLbl)
+
+local TpActionRow = CreateElement("Frame", {
+    Size = UDim2.new(1, 0, 0, 32),
+    BackgroundTransparency = 1,
+    LayoutOrder = 12
+}, PagePlayer)
+CreateElement("UIListLayout", {
+    FillDirection = Enum.FillDirection.Horizontal,
+    Padding = UDim.new(0, 6)
+}, TpActionRow)
+
+local TpNowBtn = CreateElement("TextButton", {
+    Size = UDim2.new(0.42, -4, 1, 0),
+    BackgroundColor3 = Colors.AccentDark,
+    Text = "TELEPORT SEKARANG",
+    TextColor3 = Colors.TextPrimary,
+    Font = Enum.Font.GothamBold,
+    TextSize = 11
+}, TpActionRow)
+CreateElement("UICorner", { CornerRadius = UDim.new(0, 6) }, TpNowBtn)
+
+local LoopTpBtn = CreateElement("TextButton", {
+    Size = UDim2.new(0.34, -4, 1, 0),
+    BackgroundColor3 = Colors.BgCardHover,
+    Text = "LOOP FOLLOW: OFF",
+    TextColor3 = Colors.TextPrimary,
+    Font = Enum.Font.GothamBold,
+    TextSize = 10
+}, TpActionRow)
+CreateElement("UICorner", { CornerRadius = UDim.new(0, 6) }, LoopTpBtn)
+
+local RefreshPlayersBtn = CreateElement("TextButton", {
+    Size = UDim2.new(0.24, -4, 1, 0),
+    BackgroundColor3 = Colors.BgCard,
+    Text = "REFRESH LIST",
+    TextColor3 = Colors.TextPrimary,
+    Font = Enum.Font.GothamBold,
+    TextSize = 10
+}, TpActionRow)
+CreateElement("UICorner", { CornerRadius = UDim.new(0, 6) }, RefreshPlayersBtn)
+
+local PlayerListScroll = CreateElement("ScrollingFrame", {
+    Size = UDim2.new(1, 0, 0, 130),
+    BackgroundColor3 = Colors.BgCard,
+    BorderSizePixel = 0,
+    ScrollBarThickness = 4,
+    CanvasSize = UDim2.new(0, 0, 0, 0),
+    AutomaticCanvasSize = Enum.AutomaticSize.Y,
+    LayoutOrder = 13
+}, PagePlayer)
+CreateElement("UICorner", { CornerRadius = UDim.new(0, 7) }, PlayerListScroll)
+CreateElement("UIListLayout", { Padding = UDim.new(0, 4) }, PlayerListScroll)
+CreateElement("UIPadding", { PaddingTop = UDim.new(0, 6), PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 6) }, PlayerListScroll)
+
+local function RebuildTeleportPlayerList()
+    for _, ch in ipairs(PlayerListScroll:GetChildren()) do
+        if ch:IsA("TextButton") then
+            ch:Destroy()
+        end
+    end
+    if not Players then return end
+
+    local _, _, myRoot = GetLocalCharacterAndParts()
+    local myPos = myRoot and myRoot.Position
+
+    local count = 0
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr ~= LocalPlayer then
+            count = count + 1
+            local targetCf = ResolveTargetPlayerWorldCFrame(plr)
+            local distStr = (myPos and targetCf)
+                and string.format("%.0fm", (targetCf.Position - myPos).Magnitude)
+                or "Sub-Dunia / Remote"
+
+            local isSel = (FeatureRuntime.Teleport.SelectedPlayer == plr)
+            local pBtn = CreateElement("TextButton", {
+                Size = UDim2.new(1, 0, 0, 26),
+                BackgroundColor3 = isSel and Colors.AccentDark or Colors.BgSidebar,
+                Text = string.format(" %s (@%s)  |  Jarak: %s", plr.DisplayName, plr.Name, distStr),
+                TextColor3 = Colors.TextPrimary,
+                Font = Enum.Font.GothamSemibold,
+                TextSize = 11,
+                TextXAlignment = Enum.TextXAlignment.Left,
+                TextTruncate = Enum.TextTruncate.AtEnd
+            }, PlayerListScroll)
+            CreateElement("UICorner", { CornerRadius = UDim.new(0, 5) }, pBtn)
+
+            TrackConnection(pBtn.MouseButton1Click:Connect(function()
+                FeatureRuntime.Teleport.SelectedPlayer = plr
+                SelectedPlayerLbl.Text = string.format("Target Pemain: %s (@%s) — Siap Teleport", plr.DisplayName, plr.Name)
+                RebuildTeleportPlayerList()
+            end))
+        end
+    end
+
+    if count == 0 then
+        local emptyLbl = CreateElement("TextButton", {
+            Size = UDim2.new(1, 0, 0, 26),
+            BackgroundColor3 = Colors.BgSidebar,
+            Text = " Tidak ada pemain lain di dalam server ini.",
+            TextColor3 = Colors.TextMuted,
+            Font = Enum.Font.Gotham,
+            TextSize = 11,
+            TextXAlignment = Enum.TextXAlignment.Left
+        }, PlayerListScroll)
+        CreateElement("UICorner", { CornerRadius = UDim.new(0, 5) }, emptyLbl)
+    end
+end
+
+TrackConnection(TpNowBtn.MouseButton1Click:Connect(function()
+    TeleportToPlayerUnlimited(FeatureRuntime.Teleport.SelectedPlayer)
+end))
+
+TrackConnection(LoopTpBtn.MouseButton1Click:Connect(function()
+    local nextFollow = not FeatureRuntime.Teleport.LoopFollowActive
+    SetLoopTeleportFollow(nextFollow)
+    LoopTpBtn.Text = nextFollow and "LOOP FOLLOW: ON" or "LOOP FOLLOW: OFF"
+    LoopTpBtn.BackgroundColor3 = nextFollow and Colors.Success or Colors.BgCardHover
+end))
+
+TrackConnection(RefreshPlayersBtn.MouseButton1Click:Connect(RebuildTeleportPlayerList))
+if Players then
+    TrackConnection(Players.PlayerAdded:Connect(function() task.wait(0.2); RebuildTeleportPlayerList() end))
+    TrackConnection(Players.PlayerRemoving:Connect(function(plr)
+        if FeatureRuntime.Teleport.SelectedPlayer == plr then
+            FeatureRuntime.Teleport.SelectedPlayer = nil
+            SelectedPlayerLbl.Text = "Target Pemain: Keluar dari server"
+        end
+        task.wait(0.1)
+        RebuildTeleportPlayerList()
+    end))
+end
+RebuildTeleportPlayerList()
+
+-- SECTION 4: CUSTOM UNLIMITED-DISTANCE ESP
+CreateSectionBanner(PagePlayer, "4. ESP PEMAIN TANPA BATAS JARAK", "Nama Merah (Hitam Doff + Garis Putih Halus), Jarak Kuning, Tubuh Merah", 14)
+
+CreateToggleRow(PagePlayer, "Aktifkan Master ESP (Tanpa Batas Jarak)", Config.EspEnabled, 15, function(v)
+    SetCustomEspEnabled(v)
+end)
+
+CreateToggleRow(PagePlayer, "Tampilkan ESP Nama Merah (Latar Hitam Doff + Border Putih Bergerak)", Config.EspShowName, 16, function(v)
+    Config.EspShowName = v
+end)
+
+CreateToggleRow(PagePlayer, "Tampilkan ESP Jarak Kuning (Meter)", Config.EspShowDistance, 17, function(v)
+    Config.EspShowDistance = v
+end)
+
+CreateToggleRow(PagePlayer, "Tampilkan Highlight Tubuh Avatar Merah", Config.EspShowBody, 18, function(v)
+    Config.EspShowBody = v
+end)
 
 local function CleanupAll()
     State.IsCancelled = true
     State.IsPaused = false
     State.IsRemoteCopyActive = false
     Config.LiveRemoteSpy = false
+    pcall(function() SetAdminFlyEnabled(false) end)
+    pcall(function() SetUnlimitedWalkSpeedEnabled(false) end)
+    pcall(function() SetLoopTeleportFollow(false) end)
+    pcall(function() ClearAllEsp() end)
     for _, conn in ipairs(Connections) do
         pcall(function() conn:Disconnect() end)
     end
@@ -2606,4 +4098,4 @@ TrackConnection(CloseBtn.MouseButton1Click:Connect(CleanupAll))
 SwitchTab("Export")
 RefreshRemoteCopyControls()
 InstallSecurityAndRemoteHooks()
-AddLog("INFO", "Hub siap! Remote Copy dalam mode STANDBY (tidak otomatis meremote saat execute).")
+AddLog("INFO", string.format("%s %s (Christmas Luxury Edition) siap! Klik Floating Toggle ☃️ untuk membuka panel menu.", SCRIPT_META.HubName, GetFormattedScriptVersion()))

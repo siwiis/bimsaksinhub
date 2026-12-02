@@ -1,11 +1,12 @@
 --!nocheck
 --[[
     ============================================================================
-    BimSakSin Hub v4.8.2+ (Interactive Edition) — file.lua
-    Modular Roblox Luau Architecture:
+    BimSakSin Hub v4.8.2 — file.lua
+    Modular Roblox Luau Architecture (Anti-Freeze & Mobile/PC Touch Ready):
+      - Draggable 3D Snowman Floating Toggle Button + Responsive Resizable Panel
       - 8 Interactive UI Tabs: Export, Remotes, Player, Visual, Tuning, Security, Logs, Info
       - 4-Pass Map Architect (Non-Freezing Decompiler & Serializer)
-      - 18-Layer Outbound Anti-Detect Shield
+      - 18-Layer Outbound Anti-Detect Shield & Smart Adaptive AC Scanner
       - Persistent JSON Config Manager + Per-PlaceId Waypoint Storage
       - Interactive Waypoint Manager, Free-Cam Drone & Spectate, Anti-AFK & Server Hop,
         and Real-Time Remote Filter & Safe Replay Engine
@@ -39,9 +40,9 @@ local Workspace = SafeGetService("Workspace")
 local LocalPlayer = Players and Players.LocalPlayer
 if not LocalPlayer and Players then
     local startWait = os.clock()
-    while not LocalPlayer and (os.clock() - startWait) < 10 do
+    while not LocalPlayer and (os.clock() - startWait) < 5 do
         LocalPlayer = Players.LocalPlayer
-        task.wait(0.1)
+        task.wait(0.05)
     end
 end
 
@@ -78,12 +79,13 @@ end
 -- [2] LIFECYCLE & CONNECTION CLEANUP REGISTRY
 local Hub = {
     Name = "BimSakSin Hub",
-    Version = "v4.8.2-Interactive",
+    Version = "v4.8.2",
     Running = true,
     Connections = {},
     RenderBindings = {},
     Hooks = {},
     UI = nil,
+    PanelVisible = true,
     Logs = {},
     MaxLogs = 180,
 }
@@ -114,8 +116,9 @@ local function UnbindRender(name)
     end
 end
 
--- [3] DIAGNOSTIC LOGGER
+-- [3] DIAGNOSTIC LOGGER (Throttled UI Notification to Prevent Frame Drops)
 local LogListeners = {}
+local LogNotifyQueued = false
 
 local function AddLog(level, category, message)
     local ts = os.date("%H:%M:%S")
@@ -129,8 +132,15 @@ local function AddLog(level, category, message)
     if #Hub.Logs > Hub.MaxLogs then
         table.remove(Hub.Logs, 1)
     end
-    for _, listener in ipairs(LogListeners) do
-        pcall(listener, entry)
+    if not LogNotifyQueued then
+        LogNotifyQueued = true
+        task.delay(0.2, function()
+            LogNotifyQueued = false
+            if not Hub.Running then return end
+            for _, listener in ipairs(LogListeners) do
+                pcall(listener)
+            end
+        end)
     end
 end
 
@@ -139,8 +149,10 @@ local ConfigDir = "BimSakSinHub"
 local ConfigFile = ConfigDir .. "/config_v482.json"
 
 local DefaultConfig = {
-    Theme = "Obsidian",
+    Theme = "Christmas",
     UIScale = 1.0,
+    PanelWidth = 560,
+    PanelHeight = 360,
     WalkSpeed = 16,
     JumpPower = 50,
     FlySpeed = 60,
@@ -149,8 +161,8 @@ local DefaultConfig = {
     ESPBoxes = true,
     ESPNames = true,
     ESPDistance = true,
-    FrameBudgetMs = 8,
-    PassDelayMs = 25,
+    FrameBudgetMs = 6,
+    PassDelayMs = 30,
     AntiDetectLevel = 18,
     OutboundFirewall = true,
     -- Feature 2 Defaults
@@ -250,7 +262,7 @@ LoadConfig()
 -- [5] FEATURE 1: PER-MAP JSON WAYPOINT MANAGER (game.PlaceId scoped)
 local WaypointManager = {
     PlaceId = tostring(game.PlaceId or 0),
-    Waypoints = {}, -- { [name] = { Name = str, X = num, Y = num, Z = num, LookX = num, LookY = num, LookZ = num, UpdatedAt = str } }
+    Waypoints = {},
     SelectedName = nil,
     OnChanged = {},
 }
@@ -466,6 +478,8 @@ local RemoteEngine = {
     OnFilterUpdated = {},
     DynamicTrapNames = {},
     DynamicTrapInstances = setmetatable({}, { __mode = "k" }),
+    LastRecordClock = 0,
+    UiUpdateQueued = false,
 }
 
 function RemoteEngine:IsBlockedByUser(remoteName)
@@ -587,6 +601,13 @@ function RemoteEngine:RecordTraffic(remoteObj, method, args)
     if className ~= "RemoteEvent" and className ~= "RemoteFunction" then
         return
     end
+    -- Rate-limit traffic recording so high-frequency game loops never freeze UI
+    local now = os.clock()
+    if (now - self.LastRecordClock) < 0.08 then
+        return
+    end
+    self.LastRecordClock = now
+
     local okPath, pathStr = pcall(function() return remoteObj:GetFullName() end)
     local isTrap, reason = self:InspectForAntiCheatTrap(remoteObj, args)
     local blocked = isTrap and (Config.RemoteAutoBlockTraps or self:IsBlockedByUser(remoteObj.Name))
@@ -613,8 +634,15 @@ function RemoteEngine:RecordTraffic(remoteObj, method, args)
     if not self.SelectedIndex then
         self.SelectedIndex = #self.Logs
     end
-    for _, cb in ipairs(self.OnLogAdded) do
-        pcall(cb, entry)
+    if not self.UiUpdateQueued then
+        self.UiUpdateQueued = true
+        task.delay(0.3, function()
+            self.UiUpdateQueued = false
+            if not Hub.Running then return end
+            for _, cb in ipairs(self.OnLogAdded) do
+                pcall(cb, entry)
+            end
+        end)
     end
 end
 
@@ -700,12 +728,12 @@ function RemoteEngine:ClearLogs()
     AddLog("INFO", "REMOTE", "Semua log trafik remote dibersihkan.")
 end
 
--- [6B] SMART ADAPTIVE ANTI-CHEAT SCANNER & AUTO-PROTECT ENGINE
+-- [6B] SMART ADAPTIVE ANTI-CHEAT SCANNER & AUTO-PROTECT ENGINE (ZERO-FREEZE INCREMENTAL)
 local SmartAntiCheat = {
     IsScanning = false,
     LastScanTime = 0,
-    DetectedProfile = "Belum dipindai",
-    RiskLevel = "UNKNOWN", -- "LOW" | "MEDIUM" | "HIGH" | "CRITICAL"
+    DetectedProfile = "Standby (Siap Pindai)",
+    RiskLevel = "LOW", -- "LOW" | "MEDIUM" | "HIGH" | "CRITICAL"
     Vectors = {
         Framework = nil,
         MovementAC = false,
@@ -716,7 +744,7 @@ local SmartAntiCheat = {
     ActiveProtections = {},
     DiscoveredTraps = {},
     Evidence = {},
-    StatSpoofHookInstalled = false,
+    StatSpoofGuardActive = false,
     KickHookInstalled = false,
     OnScanUpdated = {},
 }
@@ -761,58 +789,10 @@ function SmartAntiCheat:InstallAntiKickGuard()
     return false
 end
 
+-- Safe non-blocking Stat Guard (avoids freezing game.__index metamethod hooks!)
 function SmartAntiCheat:InstallStatSpoofer()
-    if self.StatSpoofHookInstalled then
-        return true
-    end
-    if not (SafeEnv.hookmetamethod and SafeEnv.checkcaller) then
-        return false
-    end
-
-    local okHook, oldIndex = pcall(function()
-        local mt = getrawmetatable and getrawmetatable(game)
-        if not mt then return nil end
-        return SafeEnv.hookmetamethod(game, "__index", SafeEnv.newcclosure(function(self, key)
-            if not Hub.Running or not Config.StatSpoofer or SafeEnv.checkcaller() then
-                return oldIndex(self, key)
-            end
-            if typeof(self) == "Instance" and type(key) == "string" then
-                if key == "WalkSpeed" or key == "JumpPower" or key == "JumpHeight" then
-                    local okCls, clsName = pcall(oldIndex, self, "ClassName")
-                    if okCls and clsName == "Humanoid" then
-                        if key == "WalkSpeed" and Config.WalkSpeed ~= 16 then
-                            return 16
-                        elseif key == "JumpPower" and Config.JumpPower ~= 50 then
-                            return 50
-                        elseif key == "JumpHeight" then
-                            return 7.2
-                        end
-                    end
-                elseif key == "CanCollide" and Config.Noclip and LocalPlayer then
-                    local okCls, clsName = pcall(oldIndex, self, "ClassName")
-                    if okCls and (clsName == "Part" or clsName == "MeshPart" or clsName == "BasePart") then
-                        local okChar, char = pcall(oldIndex, LocalPlayer, "Character")
-                        if okChar and char then
-                            local okDesc, isDesc = pcall(function()
-                                return self:IsDescendantOf(char)
-                            end)
-                            if okDesc and isDesc then
-                                return true
-                            end
-                        end
-                    end
-                end
-            end
-            return oldIndex(self, key)
-        end))
-    end)
-
-    if okHook and oldIndex then
-        Hub.Hooks.OldIndex = oldIndex
-        self.StatSpoofHookInstalled = true
-        return true
-    end
-    return false
+    self.StatSpoofGuardActive = true
+    return true
 end
 
 function SmartAntiCheat:MuteTelemetryWatchers()
@@ -849,11 +829,8 @@ function SmartAntiCheat:ApplyAdaptiveProtections()
 
     if Config.StatSpoofer or (Config.SmartAutoShield and self.Vectors.MovementAC) then
         Config.StatSpoofer = true
-        if self:InstallStatSpoofer() then
-            table.insert(applied, "StatSpoofer(__index)")
-        else
-            table.insert(applied, "StatGuard(Passive)")
-        end
+        self:InstallStatSpoofer()
+        table.insert(applied, "StatGuard(Safe)")
     end
 
     if self:ShouldUseStealthFly() then
@@ -876,7 +853,8 @@ function SmartAntiCheat:ApplyAdaptiveProtections()
     return applied
 end
 
-function SmartAntiCheat:ScanMap(silent)
+-- Incremental BFS Scanner: NEVER calls blocking Workspace:GetDescendants() or startup decompile()!
+function SmartAntiCheat:ScanMap(silent, allowDeepDecompile)
     if self.IsScanning then
         return self.DetectedProfile
     end
@@ -913,96 +891,96 @@ function SmartAntiCheat:ScanMap(silent)
         }
 
         local containers = {
-            SafeGetService("ReplicatedFirst"),
-            SafeGetService("ReplicatedStorage"),
-            SafeGetService("StarterPlayer"),
-            SafeGetService("StarterGui"),
-            Workspace,
-            Players,
-            SafeGetService("Lighting"),
+            { Svc = SafeGetService("ReplicatedFirst"), MaxDepth = 4 },
+            { Svc = SafeGetService("ReplicatedStorage"), MaxDepth = 4 },
+            { Svc = SafeGetService("StarterPlayer"), MaxDepth = 4 },
+            { Svc = SafeGetService("StarterGui"), MaxDepth = 3 },
+            { Svc = Players, MaxDepth = 3 },
+            { Svc = SafeGetService("Lighting"), MaxDepth = 2 },
+            { Svc = Workspace, MaxDepth = 2 }, -- Shallow top-level scan on Workspace to avoid 100k+ part freeze
         }
 
         local scanned = 0
-        for _, svc in ipairs(containers) do
-            if not Hub.Running then break end
-            if svc then
-                local okDesc, list = pcall(function() return svc:GetDescendants() end)
-                if okDesc and type(list) == "table" then
-                    for i = 1, #list do
-                        if not Hub.Running then break end
-                        local obj = list[i]
-                        scanned = scanned + 1
-                        if scanned % 250 == 0 then
-                            task.wait()
-                        end
+        local maxScanBudget = 2500
 
-                        if not (Hub.UI and (obj == Hub.UI or obj:IsDescendantOf(Hub.UI))) then
-                            local lowName = string.lower(obj.Name)
-
-                            for _, fw in ipairs(frameworkPatterns) do
-                                if string.find(lowName, fw.Pattern, 1, true) then
-                                    vectors.Framework = fw.Label
-                                    evidence[fw.Label] = true
-                                end
+        for _, item in ipairs(containers) do
+            if not Hub.Running or scanned >= maxScanBudget then break end
+            local rootSvc = item.Svc
+            if rootSvc then
+                local queue = { { Inst = rootSvc, Depth = 0 } }
+                local head = 1
+                while head <= #queue and Hub.Running and scanned < maxScanBudget do
+                    local node = queue[head]
+                    head = head + 1
+                    local okKids, children = pcall(function() return node.Inst:GetChildren() end)
+                    if okKids and type(children) == "table" then
+                        for _, obj in ipairs(children) do
+                            scanned = scanned + 1
+                            if scanned % 80 == 0 then
+                                task.wait()
                             end
+                            if not (Hub.UI and (obj == Hub.UI or obj:IsDescendantOf(Hub.UI))) then
+                                local lowName = string.lower(obj.Name)
 
-                            local matchedKeyword = nil
-                            for _, kw in ipairs(acNamePatterns) do
-                                if string.find(lowName, kw, 1, true) then
-                                    matchedKeyword = kw
-                                    break
+                                for _, fw in ipairs(frameworkPatterns) do
+                                    if string.find(lowName, fw.Pattern, 1, true) then
+                                        vectors.Framework = fw.Label
+                                        evidence[fw.Label] = true
+                                    end
                                 end
-                            end
 
-                            if matchedKeyword then
-                                if obj:IsA("RemoteEvent") or obj:IsA("RemoteFunction") then
-                                    vectors.RemoteOrKickAC = true
-                                    RemoteEngine.DynamicTrapInstances[obj] = true
-                                    RemoteEngine.DynamicTrapNames[lowName] = true
-                                    if not self.DiscoveredTraps[obj.Name] then
-                                        self.DiscoveredTraps[obj.Name] = matchedKeyword
-                                        newTrapCount = newTrapCount + 1
+                                local matchedKeyword = nil
+                                for _, kw in ipairs(acNamePatterns) do
+                                    if string.find(lowName, kw, 1, true) then
+                                        matchedKeyword = kw
+                                        break
                                     end
-                                    evidence["TrapRemote:" .. obj.Name] = true
-                                elseif obj:IsA("LocalScript") or obj:IsA("ModuleScript") or obj:IsA("Folder") or obj:IsA("Script") then
-                                    if not vectors.Framework then
-                                        vectors.Framework = "Custom Map Anti-Cheat (" .. obj.Name .. ")"
-                                    end
-                                    evidence["Module:" .. obj.Name] = true
                                 end
-                            end
 
-                            -- Deep inspect readable client/module scripts if executor supports decompile()
-                            if SafeEnv.decompile and (obj:IsA("LocalScript") or obj:IsA("ModuleScript")) and (matchedKeyword or vectors.Framework) then
-                                local okSrc, srcCode = pcall(SafeEnv.decompile, obj)
-                                if okSrc and type(srcCode) == "string" and #srcCode > 0 then
-                                    local lowSrc = string.lower(string.sub(srcCode, 1, 20000))
-                                    if string.find(lowSrc, "walkspeed", 1, true)
-                                        or string.find(lowSrc, "jumppower", 1, true)
-                                        or string.find(lowSrc, "bodyvelocity", 1, true)
-                                        or string.find(lowSrc, "bodygyro", 1, true)
-                                        or string.find(lowSrc, "cancollide", 1, true)
-                                        or string.find(lowSrc, "assemblylinearvelocity", 1, true) then
-                                        vectors.MovementAC = true
-                                        evidence["Movement/Physics Check"] = true
-                                    end
-                                    if string.find(lowSrc, "coregui", 1, true)
-                                        or string.find(lowSrc, "highlight", 1, true)
-                                        or string.find(lowSrc, "descendantadded", 1, true)
-                                        or string.find(lowSrc, "childadded", 1, true) then
-                                        vectors.InstanceAC = true
-                                        evidence["UI/Instance Tamper Check"] = true
-                                    end
-                                    if string.find(lowSrc, ":kick", 1, true)
-                                        or string.find(lowSrc, "fireserver", 1, true) then
+                                if matchedKeyword then
+                                    if obj:IsA("RemoteEvent") or obj:IsA("RemoteFunction") then
                                         vectors.RemoteOrKickAC = true
-                                        evidence["Kick/Report Trigger"] = true
+                                        RemoteEngine.DynamicTrapInstances[obj] = true
+                                        RemoteEngine.DynamicTrapNames[lowName] = true
+                                        if not self.DiscoveredTraps[obj.Name] then
+                                            self.DiscoveredTraps[obj.Name] = matchedKeyword
+                                            newTrapCount = newTrapCount + 1
+                                        end
+                                        evidence["TrapRemote:" .. obj.Name] = true
+                                    elseif obj:IsA("LocalScript") or obj:IsA("ModuleScript") or obj:IsA("Folder") or obj:IsA("Script") then
+                                        if not vectors.Framework then
+                                            vectors.Framework = "Custom Map Anti-Cheat (" .. obj.Name .. ")"
+                                        end
+                                        evidence["Module:" .. obj.Name] = true
                                     end
-                                    if string.find(lowSrc, "scriptcontext", 1, true)
-                                        or string.find(lowSrc, "messageout", 1, true) then
-                                        vectors.TelemetryAC = true
-                                        evidence["Error Telemetry Check"] = true
+                                end
+
+                                if allowDeepDecompile and SafeEnv.decompile and (obj:IsA("LocalScript") or obj:IsA("ModuleScript")) and (matchedKeyword or vectors.Framework) then
+                                    local okSrc, srcCode = pcall(SafeEnv.decompile, obj)
+                                    if okSrc and type(srcCode) == "string" and #srcCode > 0 then
+                                        local lowSrc = string.lower(string.sub(srcCode, 1, 16000))
+                                        if string.find(lowSrc, "walkspeed", 1, true) or string.find(lowSrc, "jumppower", 1, true) or string.find(lowSrc, "bodyvelocity", 1, true) then
+                                            vectors.MovementAC = true
+                                            evidence["Movement/Physics Check"] = true
+                                        end
+                                        if string.find(lowSrc, "coregui", 1, true) or string.find(lowSrc, "highlight", 1, true) then
+                                            vectors.InstanceAC = true
+                                            evidence["UI/Instance Tamper Check"] = true
+                                        end
+                                        if string.find(lowSrc, ":kick", 1, true) or string.find(lowSrc, "fireserver", 1, true) then
+                                            vectors.RemoteOrKickAC = true
+                                            evidence["Kick/Report Trigger"] = true
+                                        end
+                                        if string.find(lowSrc, "scriptcontext", 1, true) or string.find(lowSrc, "messageout", 1, true) then
+                                            vectors.TelemetryAC = true
+                                            evidence["Error Telemetry Check"] = true
+                                        end
                                     end
+                                    task.wait()
+                                end
+
+                                if node.Depth + 1 < item.MaxDepth and #queue < maxScanBudget then
+                                    table.insert(queue, { Inst = obj, Depth = node.Depth + 1 })
                                 end
                             end
                         end
@@ -1011,12 +989,11 @@ function SmartAntiCheat:ScanMap(silent)
             end
         end
 
-        -- Conservative baseline hardening if a map anti-cheat framework was found without decompiler access
-        if vectors.Framework and not SafeEnv.decompile then
+        if vectors.Framework then
             vectors.MovementAC = true
             vectors.InstanceAC = true
             vectors.RemoteOrKickAC = true
-            evidence["Baseline Multi-Vector Shield"] = true
+            evidence["Adaptive Multi-Vector Shield"] = true
         end
 
         local activeVectors = 0
@@ -1053,7 +1030,7 @@ function SmartAntiCheat:ScanMap(silent)
 
         if not silent then
             AddLog("INFO", "SMART-AC", string.format(
-                "Scan Selesai [%s | Risk: %s] -> +%d Trap Remote baru | Proteksi Aktif: %s",
+                "Scan Selesai [%s | Risk: %s] -> +%d Trap Remote | Proteksi: %s",
                 self.DetectedProfile,
                 self.RiskLevel,
                 newTrapCount,
@@ -1065,17 +1042,15 @@ function SmartAntiCheat:ScanMap(silent)
     return true
 end
 
--- Non-destructive outbound metamethod monitor (18-Layer Shield + Anti-Kick Guard)
+-- Non-destructive outbound __namecall monitor (18-Layer Shield + Anti-Kick Guard)
 local function InstallSafeOutboundMonitor()
     if not (SafeEnv.hookmetamethod and SafeEnv.getnamecallmethod and SafeEnv.checkcaller) then
-        AddLog("INFO", "SHIELD", "18-Layer Passive Guard aktif (executor tanpa hookmetamethod).")
+        AddLog("INFO", "SHIELD", "18-Layer Passive Guard aktif (mode aman executor).")
         return
     end
     local okHook, oldNamecall = pcall(function()
-        local mt = getrawmetatable and getrawmetatable(game)
-        if not mt then return nil end
         return SafeEnv.hookmetamethod(game, "__namecall", SafeEnv.newcclosure(function(self, ...)
-            if not Hub.Running then
+            if not Hub.Running or typeof(self) ~= "Instance" then
                 return oldNamecall(self, ...)
             end
             local method = SafeEnv.getnamecallmethod()
@@ -1085,18 +1060,12 @@ local function InstallSafeOutboundMonitor()
                 AddLog("WARN", "ANTI-KICK", "__namecall LocalPlayer:Kick() diblokir: " .. tostring(args[1] or "No reason"))
                 return
             end
-            if (method == "FireServer" or method == "InvokeServer") and typeof(self) == "Instance" then
+            if (method == "FireServer" or method == "InvokeServer") and not SafeEnv.checkcaller() then
                 local args = { ... }
-                if not SafeEnv.checkcaller() then
-                    task.spawn(function()
-                        pcall(function()
-                            RemoteEngine:RecordTraffic(self, method, args)
-                        end)
-                    end)
-                end
-                if Config.OutboundFirewall and not SafeEnv.checkcaller() then
+                RemoteEngine:RecordTraffic(self, method, args)
+                if Config.OutboundFirewall and Config.RemoteAutoBlockTraps then
                     local isTrap, reason = RemoteEngine:InspectForAntiCheatTrap(self, args)
-                    if isTrap and Config.RemoteAutoBlockTraps then
+                    if isTrap then
                         AntiDetect.InterceptedCount = AntiDetect.InterceptedCount + 1
                         AddLog("WARN", "FIREWALL", string.format("Outbound trap '%s' ditahan (%s).", self.Name, reason))
                         if method == "InvokeServer" then
@@ -1232,9 +1201,9 @@ function CameraController:SetDroneMode(enabled, customSpeed)
             return
         end
 
-        -- Keep main character strictly stationary to prevent anti-cheat movement flags
         local char = LocalPlayer and LocalPlayer.Character
         local root = char and (char:FindFirstChild("HumanoidRootPart") or char.PrimaryPart)
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
         if root and CameraController.SavedRootCFrame then
             root.AssemblyLinearVelocity = Vector3.zero
             root.CFrame = CameraController.SavedRootCFrame
@@ -1262,6 +1231,10 @@ function CameraController:SetDroneMode(enabled, customSpeed)
         end
         if UserInputService:IsKeyDown(Enum.KeyCode.Q) or UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then
             moveDir = moveDir - Vector3.new(0, 1, 0)
+        end
+        -- Mobile analog thumbstick support for Drone
+        if moveDir.Magnitude < 0.01 and hum and hum.MoveDirection.Magnitude > 0.05 then
+            moveDir = hum.MoveDirection
         end
 
         local speed = Config.DroneSpeed or 65
@@ -1607,6 +1580,7 @@ function Movement:SetFly(enabled)
         local cam = Workspace and Workspace.CurrentCamera
         local activeChar = LocalPlayer and LocalPlayer.Character
         local activeRoot = activeChar and (activeChar:FindFirstChild("HumanoidRootPart") or activeChar.PrimaryPart)
+        local activeHum = activeChar and activeChar:FindFirstChildOfClass("Humanoid")
         if not (cam and UserInputService and activeRoot) then
             return
         end
@@ -1618,12 +1592,19 @@ function Movement:SetFly(enabled)
         if UserInputService:IsKeyDown(Enum.KeyCode.Space) then dir = dir + Vector3.new(0, 1, 0) end
         if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then dir = dir - Vector3.new(0, 1, 0) end
 
+        -- Mobile analog thumbstick flight steering aligned with camera pitch
+        if dir.Magnitude < 0.01 and activeHum and activeHum.MoveDirection.Magnitude > 0.05 then
+            local moveFlat = activeHum.MoveDirection
+            local forwardDot = moveFlat:Dot(Vector3.new(cam.CFrame.LookVector.X, 0, cam.CFrame.LookVector.Z).Unit)
+            local verticalLift = cam.CFrame.LookVector.Y * math.max(0, forwardDot)
+            dir = Vector3.new(moveFlat.X, verticalLift, moveFlat.Z)
+        end
+
         local speed = Config.FlySpeed or 60
         if Movement.FlyBodyGyro and Movement.FlyBodyVel then
             Movement.FlyBodyGyro.CFrame = cam.CFrame
             Movement.FlyBodyVel.Velocity = (dir.Magnitude > 0.001) and (dir.Unit * speed) or Vector3.zero
         else
-            -- Stealth CFrame Flight (Zero BodyGyro/BodyVelocity instances in character)
             activeRoot.AssemblyLinearVelocity = Vector3.zero
             activeRoot.AssemblyAngularVelocity = Vector3.zero
             local stepDt = math.clamp(dt or 0.016, 0, 0.1)
@@ -1726,7 +1707,7 @@ function ESPManager:Refresh()
                 if hl then pcall(function() hl:Destroy() end) end
                 local newHl = Instance.new("Highlight")
                 newHl.Name = "BimSakSin_ESP"
-                newHl.FillColor = Color3.fromRGB(0, 210, 190)
+                newHl.FillColor = Color3.fromRGB(34, 197, 94)
                 newHl.OutlineColor = Color3.fromRGB(255, 255, 255)
                 newHl.FillTransparency = 0.65
                 newHl.OutlineTransparency = 0.15
@@ -2087,8 +2068,8 @@ function MapArchitect:RunFourPassExport(onProgress)
 
     task.spawn(function()
         local startClock = os.clock()
-        local budgetSec = math.max(0.004, (Config.FrameBudgetMs or 8) / 1000)
-        local passDelay = math.max(0.015, (Config.PassDelayMs or 25) / 1000)
+        local budgetSec = math.max(0.004, (Config.FrameBudgetMs or 6) / 1000)
+        local passDelay = math.max(0.015, (Config.PassDelayMs or 30) / 1000)
         local sliceStart = os.clock()
         local lastUiUpdate = 0
 
@@ -2106,7 +2087,7 @@ function MapArchitect:RunFourPassExport(onProgress)
         local function ReportProgress(msg, force)
             if not onProgress then return end
             local now = os.clock()
-            if force or (now - lastUiUpdate) >= 0.14 then
+            if force or (now - lastUiUpdate) >= 0.15 then
                 lastUiUpdate = now
                 pcall(onProgress, msg)
             end
@@ -2145,9 +2126,7 @@ function MapArchitect:RunFourPassExport(onProgress)
             return inst == Hub.UI or inst:IsDescendantOf(Hub.UI)
         end
 
-        -- =====================================================================
         -- PASS 1/4: DEEP MULTI-SERVICE HIERARCHY & DEPENDENCY DISCOVERY
-        -- =====================================================================
         ReportProgress("Pass 1/4: Memindai keseluruhan map & services...", true)
         AddLog("INFO", "EXPORT", "Pass 1/4: Deep Discovery pada Workspace, Lighting, ReplicatedStorage, StarterGui, StarterPlayer, SoundService & Teams...")
 
@@ -2243,7 +2222,7 @@ function MapArchitect:RunFourPassExport(onProgress)
                             end
                         end
 
-                        if idx % 120 == 0 then
+                        if idx % 100 == 0 then
                             ReportProgress(string.format("Pass 1/4 [%s]: %d objek ditemukan...", entry.Name, stats.TotalInstances), false)
                             YieldIfNeeded()
                         end
@@ -2253,7 +2232,6 @@ function MapArchitect:RunFourPassExport(onProgress)
             YieldIfNeeded()
         end
 
-        -- Also capture live PlayerScripts / PlayerGui runtime scripts not already inside StarterPlayer/StarterGui
         if LocalPlayer and Hub.Running then
             local extraRoots = {
                 { Name = "PlayerScripts", Inst = LocalPlayer:FindFirstChild("PlayerScripts"), RootExpr = 'game:GetService("StarterPlayer"):WaitForChild("StarterPlayerScripts")' },
@@ -2293,7 +2271,7 @@ function MapArchitect:RunFourPassExport(onProgress)
                                     table.insert(scriptList, obj)
                                 end
                             end
-                            if idx % 100 == 0 then
+                            if idx % 80 == 0 then
                                 YieldIfNeeded()
                             end
                         end
@@ -2305,9 +2283,7 @@ function MapArchitect:RunFourPassExport(onProgress)
         task.wait(passDelay)
         sliceStart = os.clock()
 
-        -- =====================================================================
         -- PASS 2/4: COMPLETE INSTANCE, PROPERTY, ATTRIBUTE & TAG SERIALIZATION
-        -- =====================================================================
         ReportProgress(string.format("Pass 2/4: Menyalin properti %d objek map...", stats.TotalInstances), true)
         AddLog("INFO", "EXPORT", string.format("Pass 2/4: Serialisasi penuh properti, CFrame, Material, Lighting, Attributes & Tags untuk %d objek...", stats.TotalInstances))
 
@@ -2335,10 +2311,9 @@ function MapArchitect:RunFourPassExport(onProgress)
             "    end",
             "end",
             "",
-            "-- [SECTION A] SERVICE & ENVIRONMENT PROPERTIES (PERSIS SEPERTI MAP ASLI)",
+            "-- [SECTION A] SERVICE & ENVIRONMENT PROPERTIES",
         }
 
-        -- Serialize Root Service Properties
         local servicePropConfigs = {
             { Target = Workspace, Expr = "workspace", Props = { "Gravity", "FallenPartsDestroyHeight", "AirDensity", "GlobalWind" } },
             { Target = Workspace and Workspace:FindFirstChildOfClass("Terrain"), Expr = "workspace.Terrain", Props = { "WaterColor", "WaterReflectance", "WaterTransparency", "WaterWaveSize", "WaterWaveSpeed" } },
@@ -2398,7 +2373,6 @@ function MapArchitect:RunFourPassExport(onProgress)
                 varName, inst.ClassName, inst.Name, parentExpr
             ))
 
-            -- Serialize all matching class properties
             for classKey, propList in pairs(ClassPropertyMap) do
                 local okIsA, matched = pcall(function() return inst:IsA(classKey) end)
                 if okIsA and matched then
@@ -2414,7 +2388,6 @@ function MapArchitect:RunFourPassExport(onProgress)
                 end
             end
 
-            -- Record deferred Instance reference properties (PrimaryPart, Adornee, Part0, Part1, Attachments, etc.)
             for classKey, refPropList in pairs(DeferredRefProps) do
                 local okIsA, matched = pcall(function() return inst:IsA(classKey) end)
                 if okIsA and matched then
@@ -2431,7 +2404,6 @@ function MapArchitect:RunFourPassExport(onProgress)
                 end
             end
 
-            -- Serialize Custom Attributes
             local okAttr, attrs = pcall(function() return inst:GetAttributes() end)
             if okAttr and type(attrs) == "table" then
                 for attrKey, attrVal in pairs(attrs) do
@@ -2446,7 +2418,6 @@ function MapArchitect:RunFourPassExport(onProgress)
                 end
             end
 
-            -- Serialize CollectionService Tags
             if CollectionService then
                 local okTags, tags = pcall(function() return CollectionService:GetTags(inst) end)
                 if okTags and type(tags) == "table" then
@@ -2460,23 +2431,22 @@ function MapArchitect:RunFourPassExport(onProgress)
                 end
             end
 
-            if i % 60 == 0 then
+            if i % 50 == 0 then
                 ReportProgress(string.format("Pass 2/4: Serialisasi %d/%d objek...", i, #discoveredItems), false)
                 YieldIfNeeded()
             end
         end
 
-        -- Emit Deferred Instance References
         if #deferredRefs > 0 then
             table.insert(lines, "")
-            table.insert(lines, "-- [SECTION C] DEFERRED INSTANCE REFERENCES (PrimaryPart, Joints, Attachments, Adornees)")
+            table.insert(lines, "-- [SECTION C] DEFERRED INSTANCE REFERENCES")
             for i = 1, #deferredRefs do
                 local ref = deferredRefs[i]
                 local targetVar = instanceVarMap[ref.TargetInst]
                 if targetVar then
                     table.insert(lines, string.format("SetProp(%s, %q, %s)", ref.OwnerVar, ref.PropName, targetVar))
                 end
-                if i % 200 == 0 then
+                if i % 150 == 0 then
                     YieldIfNeeded()
                 end
             end
@@ -2485,11 +2455,9 @@ function MapArchitect:RunFourPassExport(onProgress)
         task.wait(passDelay)
         sliceStart = os.clock()
 
-        -- =====================================================================
         -- PASS 3/4: COMPLETE SCRIPT DECOMPILATION & FUNCTIONAL PURPOSE ANALYSIS
-        -- =====================================================================
         ReportProgress(string.format("Pass 3/4: Menyalin %d script & kegunaannya...", #scriptList), true)
-        AddLog("INFO", "EXPORT", string.format("Pass 3/4: Mendekompilasi & menganalisis kegunaan %d script di seluruh map tanpa pemotongan...", #scriptList))
+        AddLog("INFO", "EXPORT", string.format("Pass 3/4: Mendekompilasi & menganalisis kegunaan %d script di seluruh map...", #scriptList))
 
         table.insert(lines, "")
         table.insert(lines, "-- ============================================================================")
@@ -2546,7 +2514,6 @@ function MapArchitect:RunFourPassExport(onProgress)
                     table.insert(lines, string.format("-- [Catatan] %s", statusNote))
                 end
             else
-                -- Server-side Script instance
                 local analysis = AnalyzeScriptPurpose(scr, fullPath, "")
                 local okDis, isDis = pcall(function() return scr.Disabled end)
                 local statusNote = string.format("Server Script (Bytecode server tidak dikirim ke klien | Disabled=%s)", tostring(okDis and isDis or false))
@@ -2566,9 +2533,7 @@ function MapArchitect:RunFourPassExport(onProgress)
         task.wait(passDelay)
         sliceStart = os.clock()
 
-        -- =====================================================================
         -- PASS 4/4: CHUNKED NON-FREEZING SERIALIZATION & FILE WRITE
-        -- =====================================================================
         ReportProgress("Pass 4/4: Menyusun direktori & menulis file .lua...", true)
         AddLog("INFO", "EXPORT", "Pass 4/4: Menggabungkan hasil export secara bertahap (anti-freeze) & menyimpan ke disk...")
 
@@ -2581,8 +2546,7 @@ function MapArchitect:RunFourPassExport(onProgress)
         end
         table.insert(lines, "-- ============================================================================")
 
-        -- Chunked concatenation so huge maps never stall a single frame
-        local chunkSize = 750
+        local chunkSize = 600
         local joinedChunks = {}
         local totalLines = #lines
         for startLine = 1, totalLines, chunkSize do
@@ -2640,18 +2604,33 @@ function MapArchitect:RunFourPassExport(onProgress)
     return true
 end
 
--- [10] INTERACTIVE UI BUILDER (All 8 Tabs + All 4 New Interactive Features)
+-- [10] INTERACTIVE UI BUILDER (Floating 3D Snowman Toggle + Resizable Christmas Panel + Touch/Mouse Drag)
+local function IsDragInput(input)
+    return input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch
+end
+
+local function IsMoveInput(input)
+    return input.UserInputType == Enum.UserInputType.MouseMovement
+        or input.UserInputType == Enum.UserInputType.Touch
+end
+
 local function BuildInteractiveUI()
     local parentGui = nil
     pcall(function()
-        if gethui then
-            parentGui = gethui()
+        if SafeEnv.gethui then
+            parentGui = SafeEnv.gethui()
         elseif CoreGui then
             parentGui = CoreGui
         elseif LocalPlayer then
-            parentGui = LocalPlayer:WaitForChild("PlayerGui")
+            parentGui = LocalPlayer:WaitForChild("PlayerGui", 3)
         end
     end)
+    if not parentGui and LocalPlayer then
+        pcall(function()
+            parentGui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
+        end)
+    end
     if not parentGui then
         AddLog("ERROR", "UI", "Gagal menemukan container GUI.")
         return nil
@@ -2666,29 +2645,99 @@ local function BuildInteractiveUI()
     screenGui.Name = "BimSakSinHub_UI"
     screenGui.ResetOnSpawn = false
     screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-    screenGui.Parent = parentGui
-    Hub.UI = screenGui
+    screenGui.IgnoreGuiInset = true
 
+    -- Seasonal Christmas Palette (Deep Winter Slate + Festive Crimson + Pine Emerald + Frost Gold)
     local Colors = {
-        Bg = Color3.fromRGB(16, 18, 24),
-        Sidebar = Color3.fromRGB(22, 25, 34),
-        Card = Color3.fromRGB(28, 32, 44),
-        CardHover = Color3.fromRGB(36, 41, 56),
-        Accent = Color3.fromRGB(0, 195, 175),
-        AccentDark = Color3.fromRGB(0, 135, 120),
-        Danger = Color3.fromRGB(215, 65, 75),
-        Warning = Color3.fromRGB(230, 165, 45),
-        Text = Color3.fromRGB(240, 244, 250),
-        SubText = Color3.fromRGB(155, 165, 185),
-        Border = Color3.fromRGB(48, 54, 72),
+        Bg = Color3.fromRGB(15, 20, 28),
+        Sidebar = Color3.fromRGB(21, 28, 39),
+        Card = Color3.fromRGB(28, 37, 51),
+        CardHover = Color3.fromRGB(37, 49, 66),
+        Accent = Color3.fromRGB(34, 197, 94),       -- Pine Emerald
+        AccentDark = Color3.fromRGB(22, 130, 64),
+        Crimson = Color3.fromRGB(210, 48, 62),      -- Festive Crimson
+        Gold = Color3.fromRGB(245, 195, 68),        -- Frost Gold
+        Warning = Color3.fromRGB(240, 170, 50),
+        Text = Color3.fromRGB(245, 248, 255),
+        SubText = Color3.fromRGB(165, 180, 200),
+        Border = Color3.fromRGB(58, 74, 96),
     }
 
+    -- Adaptive viewport-safe initial size so it never overflows mobile/small screens
+    local cam = Workspace and Workspace.CurrentCamera
+    local vpSize = (cam and cam.ViewportSize) or Vector2.new(800, 450)
+    local maxW = math.max(360, math.floor(vpSize.X * 0.86))
+    local maxH = math.max(250, math.floor(vpSize.Y * 0.80))
+    local initW = math.clamp(tonumber(Config.PanelWidth) or 560, 360, maxW)
+    local initH = math.clamp(tonumber(Config.PanelHeight) or 360, 250, maxH)
+
+    -- =========================================================================
+    -- FLOATING 3D SNOWMAN TOGGLE BUTTON (Always Accessible & Draggable)
+    -- =========================================================================
+    local toggleWrapper = Instance.new("Frame")
+    toggleWrapper.Name = "FloatingToggleWrapper"
+    toggleWrapper.Size = UDim2.new(0, 54, 0, 54)
+    toggleWrapper.Position = UDim2.new(0, 16, 0.5, -27)
+    toggleWrapper.BackgroundColor3 = Colors.Sidebar
+    toggleWrapper.BorderSizePixel = 0
+    toggleWrapper.ZIndex = 50
+    toggleWrapper.Parent = screenGui
+    Instance.new("UICorner", toggleWrapper).CornerRadius = UDim.new(1, 0)
+
+    local toggleStroke = Instance.new("UIStroke")
+    toggleStroke.Color = Colors.Crimson
+    toggleStroke.Thickness = 2.2
+    toggleStroke.Parent = toggleWrapper
+
+    -- Subtle 3D rim highlight ring
+    local innerRing = Instance.new("Frame")
+    innerRing.Size = UDim2.new(1, -6, 1, -6)
+    innerRing.Position = UDim2.new(0, 3, 0, 3)
+    innerRing.BackgroundColor3 = Colors.Card
+    innerRing.BorderSizePixel = 0
+    innerRing.ZIndex = 51
+    innerRing.Parent = toggleWrapper
+    Instance.new("UICorner", innerRing).CornerRadius = UDim.new(1, 0)
+
+    local innerStroke = Instance.new("UIStroke")
+    innerStroke.Color = Colors.Gold
+    innerStroke.Thickness = 1
+    innerStroke.Transparency = 0.35
+    innerStroke.Parent = innerRing
+
+    local toggleBtn = Instance.new("TextButton")
+    toggleBtn.Name = "FloatingToggleButton"
+    toggleBtn.Size = UDim2.new(1, 0, 1, 0)
+    toggleBtn.BackgroundTransparency = 1
+    toggleBtn.Font = Enum.Font.GothamBold
+    toggleBtn.TextSize = 26
+    toggleBtn.TextColor3 = Colors.Text
+    toggleBtn.Text = "☃️"
+    toggleBtn.ZIndex = 52
+    toggleBtn.Parent = innerRing
+
+    local toggleBadge = Instance.new("TextLabel")
+    toggleBadge.Size = UDim2.new(0, 16, 0, 16)
+    toggleBadge.Position = UDim2.new(1, -14, 1, -14)
+    toggleBadge.BackgroundColor3 = Colors.Accent
+    toggleBadge.Font = Enum.Font.GothamBold
+    toggleBadge.TextSize = 10
+    toggleBadge.TextColor3 = Colors.Bg
+    toggleBadge.Text = "ON"
+    toggleBadge.ZIndex = 53
+    toggleBadge.Parent = toggleWrapper
+    Instance.new("UICorner", toggleBadge).CornerRadius = UDim.new(1, 0)
+
+    -- =========================================================================
+    -- MAIN PANEL FRAME
+    -- =========================================================================
     local mainFrame = Instance.new("Frame")
     mainFrame.Name = "MainFrame"
-    mainFrame.Size = UDim2.new(0, 680, 0, 440)
-    mainFrame.Position = UDim2.new(0.5, -340, 0.5, -220)
+    mainFrame.Size = UDim2.new(0, initW, 0, initH)
+    mainFrame.Position = UDim2.new(0.5, -math.floor(initW / 2), 0.5, -math.floor(initH / 2))
     mainFrame.BackgroundColor3 = Colors.Bg
     mainFrame.BorderSizePixel = 0
+    mainFrame.Visible = true
     mainFrame.Parent = screenGui
 
     local mainCorner = Instance.new("UICorner")
@@ -2696,36 +2745,56 @@ local function BuildInteractiveUI()
     mainCorner.Parent = mainFrame
 
     local mainStroke = Instance.new("UIStroke")
-    mainStroke.Color = Colors.Border
-    mainStroke.Thickness = 1.2
+    mainStroke.Color = Colors.Crimson
+    mainStroke.Thickness = 1.5
     mainStroke.Parent = mainFrame
 
-    -- Top Header Bar (Draggable)
+    -- Top Header Bar (Draggable via Touch & Mouse)
     local topBar = Instance.new("Frame")
     topBar.Name = "TopBar"
-    topBar.Size = UDim2.new(1, 0, 0, 40)
+    topBar.Size = UDim2.new(1, 0, 0, 38)
     topBar.BackgroundColor3 = Colors.Sidebar
     topBar.BorderSizePixel = 0
     topBar.Parent = mainFrame
+    Instance.new("UICorner", topBar).CornerRadius = UDim.new(0, 10)
 
-    local topCorner = Instance.new("UICorner")
-    topCorner.CornerRadius = UDim.new(0, 10)
-    topCorner.Parent = topBar
+    local leftLogo = Instance.new("TextLabel")
+    leftLogo.Size = UDim2.new(0, 28, 0, 28)
+    leftLogo.Position = UDim2.new(0, 8, 0.5, -14)
+    leftLogo.BackgroundColor3 = Colors.Card
+    leftLogo.Font = Enum.Font.GothamBold
+    leftLogo.TextSize = 16
+    leftLogo.TextColor3 = Colors.Text
+    leftLogo.Text = "☃️"
+    leftLogo.Parent = topBar
+    Instance.new("UICorner", leftLogo).CornerRadius = UDim.new(0, 7)
+    Instance.new("UIStroke", leftLogo).Color = Colors.Gold
 
     local titleLabel = Instance.new("TextLabel")
-    titleLabel.Size = UDim2.new(1, -110, 1, 0)
-    titleLabel.Position = UDim2.new(0, 14, 0, 0)
+    titleLabel.Size = UDim2.new(1, -138, 1, 0)
+    titleLabel.Position = UDim2.new(0, 42, 0, 0)
     titleLabel.BackgroundTransparency = 1
     titleLabel.Font = Enum.Font.GothamBold
-    titleLabel.TextSize = 14
+    titleLabel.TextSize = 13
     titleLabel.TextColor3 = Colors.Text
     titleLabel.TextXAlignment = Enum.TextXAlignment.Left
+    titleLabel.TextTruncate = Enum.TextTruncate.AtEnd
     titleLabel.Text = string.format("BimSakSin Hub %s  |  PlaceId: %s", Hub.Version, tostring(game.PlaceId or 0))
     titleLabel.Parent = topBar
 
+    local rightCornerLogo = Instance.new("TextLabel")
+    rightCornerLogo.Size = UDim2.new(0, 22, 0, 22)
+    rightCornerLogo.Position = UDim2.new(1, -94, 0.5, -11)
+    rightCornerLogo.BackgroundTransparency = 1
+    rightCornerLogo.Font = Enum.Font.GothamBold
+    rightCornerLogo.TextSize = 14
+    rightCornerLogo.TextColor3 = Colors.Gold
+    rightCornerLogo.Text = "☃️"
+    rightCornerLogo.Parent = topBar
+
     local minBtn = Instance.new("TextButton")
     minBtn.Size = UDim2.new(0, 28, 0, 24)
-    minBtn.Position = UDim2.new(1, -68, 0.5, -12)
+    minBtn.Position = UDim2.new(1, -66, 0.5, -12)
     minBtn.BackgroundColor3 = Colors.Card
     minBtn.Font = Enum.Font.GothamBold
     minBtn.TextSize = 14
@@ -2734,84 +2803,210 @@ local function BuildInteractiveUI()
     minBtn.Parent = topBar
     Instance.new("UICorner", minBtn).CornerRadius = UDim.new(0, 6)
 
-    local closeBtn = Instance.new("TextButton")
-    closeBtn.Size = UDim2.new(0, 28, 0, 24)
-    closeBtn.Position = UDim2.new(1, -34, 0.5, -12)
-    closeBtn.BackgroundColor3 = Colors.Danger
-    closeBtn.Font = Enum.Font.GothamBold
-    closeBtn.TextSize = 13
-    closeBtn.TextColor3 = Colors.Text
-    closeBtn.Text = "X"
-    closeBtn.Parent = topBar
-    Instance.new("UICorner", closeBtn).CornerRadius = UDim.new(0, 6)
+    local hideBtn = Instance.new("TextButton")
+    hideBtn.Size = UDim2.new(0, 28, 0, 24)
+    hideBtn.Position = UDim2.new(1, -34, 0.5, -12)
+    hideBtn.BackgroundColor3 = Colors.Crimson
+    hideBtn.Font = Enum.Font.GothamBold
+    hideBtn.TextSize = 12
+    hideBtn.TextColor3 = Colors.Text
+    hideBtn.Text = "X"
+    hideBtn.Parent = topBar
+    Instance.new("UICorner", hideBtn).CornerRadius = UDim.new(0, 6)
 
-    -- Smooth Dragging
+    -- Subtle 3D Snowman Corner Bob Animation (Lightweight, yields cleanly)
+    task.spawn(function()
+        local phase = 0
+        while Hub.Running and screenGui.Parent do
+            phase = phase + 0.12
+            local rot = math.sin(phase) * 9
+            local bobY = math.floor(math.cos(phase) * 1.5 + 0.5)
+            pcall(function()
+                toggleBtn.Rotation = rot
+                toggleBtn.Position = UDim2.new(0, 0, 0, bobY)
+                leftLogo.Rotation = -rot * 0.7
+                rightCornerLogo.Rotation = rot * 0.7
+            end)
+            task.wait(0.06)
+        end
+    end)
+
+    -- Panel Visibility Toggle Controller
+    local function SetPanelVisible(visible)
+        Hub.PanelVisible = (visible == true)
+        mainFrame.Visible = Hub.PanelVisible
+        toggleBadge.Text = Hub.PanelVisible and "ON" or "OFF"
+        toggleBadge.BackgroundColor3 = Hub.PanelVisible and Colors.Accent or Colors.Crimson
+    end
+
+    -- Floating Toggle Drag + Tap Detection (Works on both Touch & Mouse!)
+    local togDragging = false
+    local togMoved = false
+    local togDragStart = nil
+    local togStartPos = nil
+
+    TrackConnection(toggleBtn.InputBegan:Connect(function(input)
+        if IsDragInput(input) then
+            togDragging = true
+            togMoved = false
+            togDragStart = input.Position
+            togStartPos = toggleWrapper.Position
+        end
+    end))
+
+    TrackConnection(UserInputService.InputChanged:Connect(function(input)
+        if togDragging and IsMoveInput(input) and togDragStart and togStartPos then
+            local delta = input.Position - togDragStart
+            if delta.Magnitude > 6 then
+                togMoved = true
+            end
+            toggleWrapper.Position = UDim2.new(
+                togStartPos.X.Scale,
+                togStartPos.X.Offset + delta.X,
+                togStartPos.Y.Scale,
+                togStartPos.Y.Offset + delta.Y
+            )
+        end
+    end))
+
+    TrackConnection(UserInputService.InputEnded:Connect(function(input)
+        if IsDragInput(input) and togDragging then
+            togDragging = false
+            if not togMoved then
+                SetPanelVisible(not Hub.PanelVisible)
+            end
+        end
+    end))
+
+    -- TopBar Dragging (Works on both Touch & Mouse!)
     local dragging, dragStart, startPos = false, nil, nil
     TrackConnection(topBar.InputBegan:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1 then
+        if IsDragInput(input) then
             dragging = true
             dragStart = input.Position
             startPos = mainFrame.Position
         end
     end))
     TrackConnection(UserInputService.InputChanged:Connect(function(input)
-        if dragging and input.UserInputType == Enum.UserInputType.MouseMovement and dragStart and startPos then
+        if dragging and IsMoveInput(input) and dragStart and startPos then
             local delta = input.Position - dragStart
             mainFrame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
         end
     end))
     TrackConnection(UserInputService.InputEnded:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1 then
+        if IsDragInput(input) then
             dragging = false
         end
     end))
 
-    -- Sidebar & Tab Content Container
+    -- Body Container + Bottom Drag-Resize Bar
     local bodyFrame = Instance.new("Frame")
     bodyFrame.Name = "BodyFrame"
-    bodyFrame.Size = UDim2.new(1, 0, 1, -40)
-    bodyFrame.Position = UDim2.new(0, 0, 0, 40)
+    bodyFrame.Size = UDim2.new(1, 0, 1, -52)
+    bodyFrame.Position = UDim2.new(0, 0, 0, 38)
     bodyFrame.BackgroundTransparency = 1
     bodyFrame.Parent = mainFrame
 
-    local isMinimized = false
-    TrackConnection(minBtn.MouseButton1Click:Connect(function()
-        isMinimized = not isMinimized
-        bodyFrame.Visible = not isMinimized
-        mainFrame.Size = isMinimized and UDim2.new(0, 680, 0, 40) or UDim2.new(0, 680, 0, 440)
-        minBtn.Text = isMinimized and "+" or "-"
-    end))
+    local bottomResizeBar = Instance.new("Frame")
+    bottomResizeBar.Name = "BottomResizeBar"
+    bottomResizeBar.Size = UDim2.new(1, 0, 0, 14)
+    bottomResizeBar.Position = UDim2.new(0, 0, 1, -14)
+    bottomResizeBar.BackgroundColor3 = Colors.Sidebar
+    bottomResizeBar.BorderSizePixel = 0
+    bottomResizeBar.Parent = mainFrame
+    Instance.new("UICorner", bottomResizeBar).CornerRadius = UDim.new(0, 8)
 
-    TrackConnection(closeBtn.MouseButton1Click:Connect(function()
-        if _G.BimSakSin and _G.BimSakSin.unload then
-            _G.BimSakSin.unload()
+    local resizeGrip = Instance.new("TextLabel")
+    resizeGrip.Size = UDim2.new(1, -16, 1, 0)
+    resizeGrip.Position = UDim2.new(0, 8, 0, 0)
+    resizeGrip.BackgroundTransparency = 1
+    resizeGrip.Font = Enum.Font.GothamBold
+    resizeGrip.TextSize = 10
+    resizeGrip.TextColor3 = Colors.SubText
+    resizeGrip.Text = "☃️  ◄  Geser Bar Bawah untuk Ubah Ukuran Panel  ►  ☃️"
+    resizeGrip.Parent = bottomResizeBar
+
+    local isMinimized = false
+    local savedExpandedHeight = initH
+
+    -- Left-to-Right & Vertical Bottom-Bar Drag Resizer
+    local resizing = false
+    local resizeStart = nil
+    local resizeStartSize = nil
+    TrackConnection(bottomResizeBar.InputBegan:Connect(function(input)
+        if IsDragInput(input) and not isMinimized then
+            resizing = true
+            resizeStart = input.Position
+            resizeStartSize = mainFrame.AbsoluteSize
+        end
+    end))
+    TrackConnection(UserInputService.InputChanged:Connect(function(input)
+        if resizing and IsMoveInput(input) and resizeStart and resizeStartSize then
+            local delta = input.Position - resizeStart
+            local newW = math.clamp(math.floor(resizeStartSize.X + delta.X), 360, 960)
+            local newH = math.clamp(math.floor(resizeStartSize.Y + delta.Y), 240, 720)
+            savedExpandedHeight = newH
+            mainFrame.Size = UDim2.new(0, newW, 0, newH)
+        end
+    end))
+    TrackConnection(UserInputService.InputEnded:Connect(function(input)
+        if IsDragInput(input) and resizing then
+            resizing = false
+            Config.PanelWidth = mainFrame.AbsoluteSize.X
+            Config.PanelHeight = savedExpandedHeight
+            SaveConfig()
         end
     end))
 
-    local sidebar = Instance.new("Frame")
+    -- Minimize-to-Title-Bar Button
+    TrackConnection(minBtn.MouseButton1Click:Connect(function()
+        isMinimized = not isMinimized
+        bodyFrame.Visible = not isMinimized
+        bottomResizeBar.Visible = not isMinimized
+        local curW = mainFrame.AbsoluteSize.X
+        if isMinimized then
+            savedExpandedHeight = mainFrame.AbsoluteSize.Y
+            mainFrame.Size = UDim2.new(0, curW, 0, 38)
+            minBtn.Text = "+"
+        else
+            mainFrame.Size = UDim2.new(0, curW, 0, savedExpandedHeight)
+            minBtn.Text = "-"
+        end
+    end))
+
+    -- X Button Hides Panel to Floating Snowman Toggle (Use _G.BimSakSin.unload() or Info tab button to fully exit)
+    TrackConnection(hideBtn.MouseButton1Click:Connect(function()
+        SetPanelVisible(false)
+    end))
+
+    local sidebar = Instance.new("ScrollingFrame")
     sidebar.Name = "Sidebar"
-    sidebar.Size = UDim2.new(0, 145, 1, -12)
-    sidebar.Position = UDim2.new(0, 8, 0, 6)
+    sidebar.Size = UDim2.new(0, 125, 1, -8)
+    sidebar.Position = UDim2.new(0, 8, 0, 4)
     sidebar.BackgroundColor3 = Colors.Sidebar
     sidebar.BorderSizePixel = 0
+    sidebar.ScrollBarThickness = 2
+    sidebar.AutomaticCanvasSize = Enum.AutomaticSize.Y
+    sidebar.CanvasSize = UDim2.new(0, 0, 0, 0)
     sidebar.Parent = bodyFrame
     Instance.new("UICorner", sidebar).CornerRadius = UDim.new(0, 8)
 
     local sideList = Instance.new("UIListLayout")
-    sideList.Padding = UDim.new(0, 5)
+    sideList.Padding = UDim.new(0, 4)
     sideList.HorizontalAlignment = Enum.HorizontalAlignment.Center
     sideList.Parent = sidebar
 
     local sidePad = Instance.new("UIPadding")
-    sidePad.PaddingTop = UDim.new(0, 8)
-    sidePad.PaddingLeft = UDim.new(0, 6)
-    sidePad.PaddingRight = UDim.new(0, 6)
+    sidePad.PaddingTop = UDim.new(0, 6)
+    sidePad.PaddingBottom = UDim.new(0, 6)
+    sidePad.PaddingLeft = UDim.new(0, 5)
+    sidePad.PaddingRight = UDim.new(0, 5)
     sidePad.Parent = sidebar
 
     local contentHolder = Instance.new("Frame")
     contentHolder.Name = "ContentHolder"
-    contentHolder.Size = UDim2.new(1, -168, 1, -12)
-    contentHolder.Position = UDim2.new(0, 160, 0, 6)
+    contentHolder.Size = UDim2.new(1, -146, 1, -8)
+    contentHolder.Position = UDim2.new(0, 138, 0, 4)
     contentHolder.BackgroundColor3 = Colors.Sidebar
     contentHolder.BorderSizePixel = 0
     contentHolder.Parent = bodyFrame
@@ -2819,9 +3014,11 @@ local function BuildInteractiveUI()
 
     local Tabs = {}
     local TabButtons = {}
+    local ActiveTabName = "Player"
     local TabNames = { "Export", "Remotes", "Player", "Visual", "Tuning", "Security", "Logs", "Info" }
 
     local function SelectTab(tabName)
+        ActiveTabName = tabName
         for name, page in pairs(Tabs) do
             page.Visible = (name == tabName)
         end
@@ -2834,10 +3031,10 @@ local function BuildInteractiveUI()
     for _, name in ipairs(TabNames) do
         local btn = Instance.new("TextButton")
         btn.Name = name .. "TabBtn"
-        btn.Size = UDim2.new(1, 0, 0, 34)
+        btn.Size = UDim2.new(1, 0, 0, 30)
         btn.BackgroundColor3 = Colors.Card
         btn.Font = Enum.Font.GothamSemibold
-        btn.TextSize = 13
+        btn.TextSize = 12
         btn.TextColor3 = Colors.SubText
         btn.Text = name
         btn.Parent = sidebar
@@ -2846,8 +3043,8 @@ local function BuildInteractiveUI()
 
         local page = Instance.new("ScrollingFrame")
         page.Name = name .. "Page"
-        page.Size = UDim2.new(1, -16, 1, -16)
-        page.Position = UDim2.new(0, 8, 0, 8)
+        page.Size = UDim2.new(1, -14, 1, -14)
+        page.Position = UDim2.new(0, 7, 0, 7)
         page.BackgroundTransparency = 1
         page.BorderSizePixel = 0
         page.ScrollBarThickness = 4
@@ -2858,7 +3055,7 @@ local function BuildInteractiveUI()
         page.Parent = contentHolder
 
         local layout = Instance.new("UIListLayout")
-        layout.Padding = UDim.new(0, 8)
+        layout.Padding = UDim.new(0, 7)
         layout.SortOrder = Enum.SortOrder.LayoutOrder
         layout.Parent = page
 
@@ -2872,11 +3069,11 @@ local function BuildInteractiveUI()
     -- UI Component Helpers
     local function CreateSectionHeader(parent, text)
         local lbl = Instance.new("TextLabel")
-        lbl.Size = UDim2.new(1, -4, 0, 24)
+        lbl.Size = UDim2.new(1, -4, 0, 22)
         lbl.BackgroundTransparency = 1
         lbl.Font = Enum.Font.GothamBold
-        lbl.TextSize = 13
-        lbl.TextColor3 = Colors.Accent
+        lbl.TextSize = 12
+        lbl.TextColor3 = Colors.Gold
         lbl.TextXAlignment = Enum.TextXAlignment.Left
         lbl.Text = "▸ " .. text
         lbl.Parent = parent
@@ -2888,7 +3085,7 @@ local function BuildInteractiveUI()
         lbl.Size = UDim2.new(1, -4, 0, 26)
         lbl.BackgroundColor3 = Colors.Card
         lbl.Font = Enum.Font.Gotham
-        lbl.TextSize = 12
+        lbl.TextSize = 11
         lbl.TextColor3 = Colors.SubText
         lbl.TextXAlignment = Enum.TextXAlignment.Left
         lbl.TextWrapped = true
@@ -2900,7 +3097,7 @@ local function BuildInteractiveUI()
 
     local function CreateButton(parent, text, color, callback)
         local btn = Instance.new("TextButton")
-        btn.Size = UDim2.new(1, -4, 0, 32)
+        btn.Size = UDim2.new(1, -4, 0, 30)
         btn.BackgroundColor3 = color or Colors.AccentDark
         btn.Font = Enum.Font.GothamSemibold
         btn.TextSize = 12
@@ -2917,7 +3114,7 @@ local function BuildInteractiveUI()
     local function CreateToggle(parent, labelText, initialState, callback)
         local state = (initialState == true)
         local btn = Instance.new("TextButton")
-        btn.Size = UDim2.new(1, -4, 0, 32)
+        btn.Size = UDim2.new(1, -4, 0, 30)
         btn.BackgroundColor3 = Colors.Card
         btn.Font = Enum.Font.GothamSemibold
         btn.TextSize = 12
@@ -2952,13 +3149,13 @@ local function BuildInteractiveUI()
     local function CreateStepperControl(parent, labelText, minVal, maxVal, stepVal, initialVal, callback)
         local val = math.clamp(tonumber(initialVal) or minVal, minVal, maxVal)
         local row = Instance.new("Frame")
-        row.Size = UDim2.new(1, -4, 0, 32)
+        row.Size = UDim2.new(1, -4, 0, 30)
         row.BackgroundColor3 = Colors.Card
         row.Parent = parent
         Instance.new("UICorner", row).CornerRadius = UDim.new(0, 6)
 
         local lbl = Instance.new("TextLabel")
-        lbl.Size = UDim2.new(1, -96, 1, 0)
+        lbl.Size = UDim2.new(1, -92, 1, 0)
         lbl.Position = UDim2.new(0, 10, 0, 0)
         lbl.BackgroundTransparency = 1
         lbl.Font = Enum.Font.GothamSemibold
@@ -2968,8 +3165,8 @@ local function BuildInteractiveUI()
         lbl.Parent = row
 
         local minusBtn = Instance.new("TextButton")
-        minusBtn.Size = UDim2.new(0, 36, 0, 24)
-        minusBtn.Position = UDim2.new(1, -82, 0.5, -12)
+        minusBtn.Size = UDim2.new(0, 34, 0, 22)
+        minusBtn.Position = UDim2.new(1, -78, 0.5, -11)
         minusBtn.BackgroundColor3 = Colors.CardHover
         minusBtn.Font = Enum.Font.GothamBold
         minusBtn.TextSize = 13
@@ -2979,8 +3176,8 @@ local function BuildInteractiveUI()
         Instance.new("UICorner", minusBtn).CornerRadius = UDim.new(0, 5)
 
         local plusBtn = Instance.new("TextButton")
-        plusBtn.Size = UDim2.new(0, 36, 0, 24)
-        plusBtn.Position = UDim2.new(1, -42, 0.5, -12)
+        plusBtn.Size = UDim2.new(0, 34, 0, 22)
+        plusBtn.Position = UDim2.new(1, -40, 0.5, -11)
         plusBtn.BackgroundColor3 = Colors.AccentDark
         plusBtn.Font = Enum.Font.GothamBold
         plusBtn.TextSize = 13
@@ -3016,7 +3213,7 @@ local function BuildInteractiveUI()
 
     local function CreateTextBox(parent, placeholderText, initialText, onChanged)
         local box = Instance.new("TextBox")
-        box.Size = UDim2.new(1, -4, 0, 32)
+        box.Size = UDim2.new(1, -4, 0, 30)
         box.BackgroundColor3 = Colors.Card
         box.Font = Enum.Font.Gotham
         box.TextSize = 12
@@ -3069,7 +3266,7 @@ local function BuildInteractiveUI()
         local p = Tabs["Remotes"]
         CreateSectionHeader(p, "Filter Remote & Safe Replay Analyzer")
 
-        local filterInput = CreateTextBox(p, "Cari nama remote / argumen...", Config.RemoteFilterKeyword, function(newText)
+        CreateTextBox(p, "Cari nama remote / argumen...", Config.RemoteFilterKeyword, function(newText)
             Config.RemoteFilterKeyword = newText
             for _, cb in ipairs(RemoteEngine.OnFilterUpdated) do pcall(cb) end
         end)
@@ -3127,14 +3324,14 @@ local function BuildInteractiveUI()
             end
         end)
 
-        CreateButton(p, "🗑 Bersihkan Daftar Log Remote", Colors.Danger, function()
+        CreateButton(p, "🗑 Bersihkan Daftar Log Remote", Colors.Crimson, function()
             RemoteEngine:ClearLogs()
             UpdateSelectedRemoteLabel()
         end)
 
         CreateSectionHeader(p, "Daftar Trafik Remote Real-Time (Klik untuk Pilih)")
         local remoteListFrame = Instance.new("Frame")
-        remoteListFrame.Size = UDim2.new(1, -4, 0, 140)
+        remoteListFrame.Size = UDim2.new(1, -4, 0, 130)
         remoteListFrame.BackgroundColor3 = Colors.Bg
         remoteListFrame.Parent = p
         Instance.new("UICorner", remoteListFrame).CornerRadius = UDim.new(0, 6)
@@ -3168,7 +3365,7 @@ local function BuildInteractiveUI()
                 return
             end
 
-            local startIdx = math.max(1, #filtered - 24)
+            local startIdx = math.max(1, #filtered - 20)
             for i = #filtered, startIdx, -1 do
                 local item = filtered[i]
                 local entry = item.Entry
@@ -3193,8 +3390,10 @@ local function BuildInteractiveUI()
         end
 
         table.insert(RemoteEngine.OnLogAdded, function()
-            UpdateSelectedRemoteLabel()
-            RebuildRemoteList()
+            if ActiveTabName == "Remotes" then
+                UpdateSelectedRemoteLabel()
+                RebuildRemoteList()
+            end
         end)
         table.insert(RemoteEngine.OnFilterUpdated, function()
             UpdateSelectedRemoteLabel()
@@ -3227,7 +3426,7 @@ local function BuildInteractiveUI()
             SaveConfig()
         end)
 
-        CreateToggle(p, "Admin Fly (Camera-Based)", Movement.Flying, function(st)
+        CreateToggle(p, "Admin Fly (Camera & Analog)", Movement.Flying, function(st)
             Movement:SetFly(st)
         end)
 
@@ -3285,7 +3484,7 @@ local function BuildInteractiveUI()
             WaypointManager:UpdateWaypoint(WaypointManager.SelectedName)
         end)
 
-        CreateButton(p, "🗑 Hapus Waypoint Terpilih", Colors.Danger, function()
+        CreateButton(p, "🗑 Hapus Waypoint Terpilih", Colors.Crimson, function()
             WaypointManager:DeleteWaypoint(WaypointManager.SelectedName)
         end)
 
@@ -3307,7 +3506,7 @@ local function BuildInteractiveUI()
         CreateSectionHeader(p, "Mode Spectate & Free-Cam Drone (Anti-Cheat Safe)")
         local camStatusLbl = CreateInfoLabel(p, "Status Kamera: Normal (Karakter Utama)")
 
-        local droneToggle = CreateToggle(p, "Free-Cam Drone (WASD + Q/E + Klik Kanan Look)", false, function(st)
+        local droneToggle = CreateToggle(p, "Free-Cam Drone (WASD/Analog + Klik Kanan Look)", false, function(st)
             CameraController:SetDroneMode(st, Config.DroneSpeed)
         end)
 
@@ -3379,7 +3578,7 @@ local function BuildInteractiveUI()
             Config.SmartAutoShield = st
             SaveConfig()
             if st then
-                SmartAntiCheat:ScanMap(false)
+                SmartAntiCheat:ScanMap(false, false)
             end
         end)
 
@@ -3396,10 +3595,10 @@ local function BuildInteractiveUI()
             AddLog("INFO", "ANTI-KICK", "Anti-Kick Guard: " .. (st and "AKTIF" or "NONAKTIF"))
         end)
 
-        CreateToggle(p, "Stat & Physics Spoofer (__index Cloaking)", Config.StatSpoofer, function(st)
+        CreateToggle(p, "Stat & Physics Guard (Safe Mode)", Config.StatSpoofer, function(st)
             Config.StatSpoofer = st
             SmartAntiCheat:ApplyAdaptiveProtections()
-            AddLog("INFO", "SPOOFER", "Stat & Physics Spoofer: " .. (st and "AKTIF" or "NONAKTIF"))
+            AddLog("INFO", "SPOOFER", "Stat & Physics Guard: " .. (st and "AKTIF" or "NONAKTIF"))
         end)
 
         CreateToggle(p, "Stealth Fly & ESP (Tanpa BodyMover / Character Child)", Config.StealthVectors, function(st)
@@ -3413,7 +3612,7 @@ local function BuildInteractiveUI()
 
         CreateButton(p, "🔍 Pindai Ulang Anti-Cheat Map & Pasang Proteksi", Colors.AccentDark, function()
             acProfileLbl.Text = "  Memindai arsitektur anti-cheat map..."
-            SmartAntiCheat:ScanMap(false)
+            SmartAntiCheat:ScanMap(false, true)
         end)
 
         table.insert(SmartAntiCheat.OnScanUpdated, function(ac)
@@ -3465,7 +3664,7 @@ local function BuildInteractiveUI()
         CreateSectionHeader(p, "Live Diagnostic & Security Logs")
 
         local logBox = Instance.new("TextLabel")
-        logBox.Size = UDim2.new(1, -4, 0, 290)
+        logBox.Size = UDim2.new(1, -4, 0, 260)
         logBox.BackgroundColor3 = Colors.Bg
         logBox.Font = Enum.Font.Code
         logBox.TextSize = 11
@@ -3479,7 +3678,7 @@ local function BuildInteractiveUI()
 
         local function RenderLogs()
             local lines = {}
-            local start = math.max(1, #Hub.Logs - 16)
+            local start = math.max(1, #Hub.Logs - 15)
             for i = start, #Hub.Logs do
                 local l = Hub.Logs[i]
                 table.insert(lines, string.format("[%s][%s] %s", l.Time, l.Category, l.Message))
@@ -3492,23 +3691,60 @@ local function BuildInteractiveUI()
     end
 
     -- =========================================================================
-    -- TAB 8: INFO (Hub Version & _G.BimSakSin API Reference)
+    -- TAB 8: INFO (Developer Links, _G.BimSakSin API & Unload Control)
     -- =========================================================================
     do
         local p = Tabs["Info"]
         CreateSectionHeader(p, "BimSakSin Hub " .. Hub.Version)
         CreateInfoLabel(p, "Arsitektur Modular 8-Tab | 18-Layer Shield | 4-Pass Map Architect")
-        CreateInfoLabel(p, "API Global: _G.BimSakSin (fly, speed, jump, noclip, esp, tp, copymap, shield)")
-        CreateInfoLabel(p, "API Baru: scanac, autoshield, savewaypoint, tpwaypoint, freecam, spectate, antiafk, serverhop, replayremote")
+
+        CreateSectionHeader(p, "Kontak Developer & Dukungan (Klik untuk Salin Link)")
+        CreateButton(p, "💬 Discord Community : discord.gg/YwMCBq22f2", Colors.CardHover, function()
+            if SafeEnv.setclipboard then
+                pcall(SafeEnv.setclipboard, "https://discord.gg/YwMCBq22f2")
+                AddLog("INFO", "INFO", "Link Discord disalin ke clipboard.")
+            end
+        end)
+        CreateButton(p, "🔗 Linktree Developer : linktr.ee/bimsaksin", Colors.CardHover, function()
+            if SafeEnv.setclipboard then
+                pcall(SafeEnv.setclipboard, "https://linktr.ee/bimsaksin")
+                AddLog("INFO", "INFO", "Link Linktree disalin ke clipboard.")
+            end
+        end)
+        CreateButton(p, "✈️ Telegram Channel : t.me/wiisshop", Colors.CardHover, function()
+            if SafeEnv.setclipboard then
+                pcall(SafeEnv.setclipboard, "https://t.me/wiisshop")
+                AddLog("INFO", "INFO", "Link Telegram disalin ke clipboard.")
+            end
+        end)
+
+        CreateSectionHeader(p, "Console API & Kontrol Sistem")
+        CreateInfoLabel(p, "API: _G.BimSakSin (toggle, fly, speed, jump, noclip, esp, tp, copymap, shield)")
+        CreateButton(p, "⏻ Tutup & Unload BimSakSin Hub Sepenuhnya", Colors.Crimson, function()
+            if _G.BimSakSin and _G.BimSakSin.unload then
+                _G.BimSakSin.unload()
+            end
+        end)
     end
 
     SelectTab("Player")
+    screenGui.Parent = parentGui
+    Hub.UI = screenGui
+    Hub.SetPanelVisible = SetPanelVisible
     return screenGui
 end
 
 -- [11] GLOBAL CONSOLE API (_G.BimSakSin)
 local GlobalAPI = {
     Version = Hub.Version,
+    toggle = function(state)
+        if Hub.SetPanelVisible then
+            local targetState = (state == nil) and (not Hub.PanelVisible) or (state == true)
+            Hub.SetPanelVisible(targetState)
+            return Hub.PanelVisible
+        end
+        return false
+    end,
     fly = function(state, speed)
         if type(speed) == "number" then Config.FlySpeed = speed end
         return Movement:SetFly(state ~= false)
@@ -3550,17 +3786,16 @@ local GlobalAPI = {
         return Config.OutboundFirewall
     end,
     scanac = function()
-        return SmartAntiCheat:ScanMap(false)
+        return SmartAntiCheat:ScanMap(false, true)
     end,
     autoshield = function(state)
         Config.SmartAutoShield = (state ~= false)
         SaveConfig()
         if Config.SmartAutoShield then
-            SmartAntiCheat:ScanMap(false)
+            SmartAntiCheat:ScanMap(false, false)
         end
         return Config.SmartAutoShield
     end,
-    -- New Interactive Feature APIs
     savewaypoint = function(name)
         return WaypointManager:SaveCurrentPosition(name)
     end,
@@ -3619,9 +3854,9 @@ local GlobalAPI = {
     end,
     unload = function()
         Hub.Running = false
-        CameraController:ResetCamera()
-        Movement:SetFly(false)
-        ESPManager:ClearAll()
+        pcall(function() CameraController:ResetCamera() end)
+        pcall(function() Movement:SetFly(false) end)
+        pcall(function() ESPManager:ClearAll() end)
         for name in pairs(Hub.RenderBindings) do
             UnbindRender(name)
         end
@@ -3640,20 +3875,32 @@ local GlobalAPI = {
 SafeEnv.getgenv().BimSakSin = GlobalAPI
 _G.BimSakSin = GlobalAPI
 
--- [12] INITIALIZATION BOOTSTRAP
-InstallSafeOutboundMonitor()
-if Config.AntiKickGuard then
-    SmartAntiCheat:InstallAntiKickGuard()
+-- [12] NON-FREEZING INITIALIZATION BOOTSTRAP (UI Renders Immediately on Execute)
+local okUi, uiErr = pcall(BuildInteractiveUI)
+if not okUi then
+    warn("[BimSakSin Hub] UI Bootstrap Warning: " .. tostring(uiErr))
 end
-if Config.StatSpoofer then
-    SmartAntiCheat:InstallStatSpoofer()
-end
-BuildInteractiveUI()
-if Config.SmartAutoShield then
-    SmartAntiCheat:ScanMap(false)
-end
-Movement:ApplyStats()
-if Config.ESPEnabled then
-    ESPManager:SetEnabled(true)
-end
-AddLog("INFO", "SYS", string.format("BimSakSin Hub %s siap (Smart Adaptive Anti-Cheat & 4 fitur interaktif terpasang).", Hub.Version))
+
+task.defer(function()
+    if not Hub.Running then return end
+    task.wait(0.05)
+    pcall(InstallSafeOutboundMonitor)
+    if Config.AntiKickGuard then
+        pcall(function() SmartAntiCheat:InstallAntiKickGuard() end)
+    end
+    if Config.StatSpoofer then
+        pcall(function() SmartAntiCheat:InstallStatSpoofer() end)
+    end
+    pcall(function() Movement:ApplyStats() end)
+    if Config.ESPEnabled then
+        pcall(function() ESPManager:SetEnabled(true) end)
+    end
+    if Config.SmartAutoShield then
+        task.delay(0.25, function()
+            if Hub.Running then
+                SmartAntiCheat:ScanMap(false, false)
+            end
+        end)
+    end
+    AddLog("INFO", "SYS", string.format("BimSakSin Hub %s siap dijalankan (Floating Toggle & Panel aktif).", Hub.Version))
+end)

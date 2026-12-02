@@ -4424,8 +4424,7 @@ TrackConnection(CopyAllDevLinksBtn.MouseButton1Click:Connect(function()
         "Discord   : " .. DEV_LINKS.Discord,
         "Telegram  : " .. DEV_LINKS.Telegram,
         "Donasi Dev: " .. DEV_LINKS.Linktree
-    }, "
-")
+    }, "\n")
     if type(SafeEnv.setclipboard) == "function" then
         SafeEnv.setclipboard(bundle)
         CopyAllDevLinksBtn.Text = "SEMUA LINK DEVELOPER TERSALIN ✓"

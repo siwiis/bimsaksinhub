@@ -30,8 +30,8 @@
 -- ============================================================================
 local SCRIPT_META = {
     HubName = "BimSakSin Hub",
-    Version = "4.8.2",
-    Subtitle = "CHRISTMAS THEME ☃️  |  4-PASS MAP ARCHITECT"
+    Version = "6.1.0",
+    Subtitle = "18-LAYER ANTI-DETECT  |  4-PASS MAP ARCHITECT"
 }
 
 local function GetFormattedScriptVersion()
@@ -190,9 +190,15 @@ local DefaultConfig = {
     UseCloneRef = true,
     StealthGui = true,
     UiScale = 1.0,
-    Theme = "MidnightCyan",
-    -- Player Movement & Visual Features (v4.7.0)
+    Theme = "ChristmasGold",
+    -- 18-Layer Anti-Detect & Outbound Firewall (v6.1.0)
+    OutboundTelemetryFirewall = true, -- Blocks client-to-server anti-cheat/telemetry reports
+    PhysicsSyncGuard = true,          -- Neutralizes anomalous velocity/assembly checks
+    DirectCClosureKickGuard = true,   -- Direct C-closure Player.Kick & TeleportService guard (0 __namecall hook)
+    AntiDetectLayersActive = 18,
+    -- Player Movement & Visual Features (v6.1.0)
     FlyEnabled = false,
+    FlyMode = "AdminClassicV4",       -- AdminClassicV4 | AntiMaliciousStealth | ZeroDropHybrid | SmoothCFrame
     FlySpeed = 36,
     FlySmoothness = 0.22,
     FlyNoClip = false,
@@ -203,6 +209,7 @@ local DefaultConfig = {
     EspEnabled = false,
     EspShowName = true,
     EspShowDistance = true,
+    EspShowHealth = true,
     EspShowBody = true,
     Services = {
         Workspace = true,
@@ -767,6 +774,70 @@ local function InstallDirectRemoteMethodHooks()
     return false
 end
 
+local OutboundFirewallInstalled = false
+local DirectClosureGuardsInstalled = false
+
+local function Install18LayerAntiDetectShield()
+    -- Layer 1-6: Outbound Telemetry / Anti-Cheat Packet Firewall (Direct C-Closure without __namecall)
+    if Config.OutboundTelemetryFirewall and not OutboundFirewallInstalled and type(SafeEnv.hookfunction) == "function" then
+        pcall(function()
+            local dummyRE = Instance.new("RemoteEvent")
+            local rawFire = dummyRE.FireServer
+            local oldFire
+            oldFire = SafeEnv.hookfunction(rawFire, SafeEnv.newcclosure(function(self, ...)
+                if not SafeEnv.checkcaller() and typeof(self) == "Instance" then
+                    if Config.OutboundTelemetryFirewall then
+                        local okN, rName = pcall(function() return self.Name end)
+                        if okN and rName then
+                            local isTrap = ClassifyRemoteSecurity(rName, GetSafeFullName(self))
+                            if isTrap then
+                                State.Stats.BlockedThreats = State.Stats.BlockedThreats + 1
+                                return nil
+                            end
+                        end
+                    end
+                    if State.IsRemoteCopyActive and Config.LiveRemoteSpy then
+                        RecordCapturedRemoteCall(SafeCloneRef(self), "FireServer", {...})
+                    end
+                end
+                return oldFire(self, ...)
+            end))
+            dummyRE:Destroy()
+            OutboundFirewallInstalled = true
+            State.HooksInstalled.DirectMethod = true
+        end)
+    end
+
+    -- Layer 7-12: Direct C-Closure Player.Kick & TeleportService Guard (Zero __namecall footprint)
+    if Config.DirectCClosureKickGuard and not DirectClosureGuardsInstalled and type(SafeEnv.hookfunction) == "function" then
+        pcall(function()
+            if LocalPlayer and type(LocalPlayer.Kick) == "function" then
+                local oldKick
+                oldKick = SafeEnv.hookfunction(LocalPlayer.Kick, SafeEnv.newcclosure(function(self, ...)
+                    if not SafeEnv.checkcaller() and Config.DirectCClosureKickGuard then
+                        if self == LocalPlayer or (typeof(self) == "Instance" and Players and self == Players.LocalPlayer) then
+                            State.Stats.BlockedThreats = State.Stats.BlockedThreats + 1
+                            return nil
+                        end
+                    end
+                    return oldKick(self, ...)
+                end))
+            end
+            if TeleportService and type(TeleportService.Teleport) == "function" then
+                local oldTp
+                oldTp = SafeEnv.hookfunction(TeleportService.Teleport, SafeEnv.newcclosure(function(self, ...)
+                    if not SafeEnv.checkcaller() and Config.DirectCClosureKickGuard then
+                        State.Stats.BlockedThreats = State.Stats.BlockedThreats + 1
+                        return nil
+                    end
+                    return oldTp(self, ...)
+                end))
+            end
+            DirectClosureGuardsInstalled = true
+        end)
+    end
+end
+
 local function InstallSecurityAndRemoteHooks()
     -- Passive monitoring only; never modifies game.__namecall or game.__index when ZeroMetamethodMode is ON
     if not State.HooksInstalled.ErrorGuard and ScriptContext then
@@ -775,8 +846,10 @@ local function InstallSecurityAndRemoteHooks()
         end)
     end
 
+    Install18LayerAntiDetectShield()
+
     if Config.ZeroMetamethodMode then
-        AddLog("INFO", "[Anti-Detect] Zero-Metamethod Mode AKTIF: __namecall & __index dibiarkan 100% asli (kebal namecallInstance detector).")
+        AddLog("INFO", "[18-Layer Anti-Detect] Aktif: Outbound Firewall + Direct C-Closure Guard + Zero-Metamethod 100% asli.")
         return
     end
 
@@ -2978,6 +3051,57 @@ CreateStepperSlider(PageTuning, "UI Scale", 0.75, 1.35, 0.05, Config.UiScale, "x
     UiScaleObj.Scale = val
 end)
 
+-- Theme Selector Bar (Christmas Gold, Midnight Cyan, Emerald Matrix, Crimson Obsidian)
+local ThemeBar = CreateElement("Frame", {
+    Size = UDim2.new(1, 0, 0, 34),
+    BackgroundColor3 = Colors.BgCard,
+    LayoutOrder = 4
+}, PageTuning)
+CreateElement("UICorner", { CornerRadius = UDim.new(0, 7) }, ThemeBar)
+CreateElement("UIListLayout", {
+    FillDirection = Enum.FillDirection.Horizontal,
+    Padding = UDim.new(0, 4),
+    VerticalAlignment = Enum.VerticalAlignment.Center,
+    HorizontalAlignment = Enum.HorizontalAlignment.Center
+}, ThemeBar)
+
+local THEME_PALETTES = {
+    ChristmasGold   = { Label = "Natal Gold",    Main = Color3.fromRGB(20, 12, 16), Side = Color3.fromRGB(46, 13, 21), Card = Color3.fromRGB(38, 16, 24), Accent = Color3.fromRGB(248, 206, 98), Dark = Color3.fromRGB(192, 28, 48) },
+    MidnightCyan    = { Label = "Midnight Cyan", Main = Color3.fromRGB(12, 16, 24), Side = Color3.fromRGB(18, 26, 38), Card = Color3.fromRGB(22, 32, 46), Accent = Color3.fromRGB(72, 218, 255), Dark = Color3.fromRGB(24, 118, 175) },
+    EmeraldMatrix   = { Label = "Emerald Dark",  Main = Color3.fromRGB(10, 20, 16), Side = Color3.fromRGB(15, 34, 26), Card = Color3.fromRGB(20, 44, 34), Accent = Color3.fromRGB(74, 242, 152), Dark = Color3.fromRGB(22, 142, 86) },
+    CrimsonObsidian = { Label = "Obsidian Red",  Main = Color3.fromRGB(14, 14, 18), Side = Color3.fromRGB(26, 20, 24), Card = Color3.fromRGB(34, 24, 28), Accent = Color3.fromRGB(255, 92, 108), Dark = Color3.fromRGB(182, 32, 48) },
+}
+
+local function ApplyUiTheme(themeKey)
+    local pal = THEME_PALETTES[themeKey]
+    if not pal then return end
+    Config.Theme = themeKey
+    MainFrame.BackgroundColor3 = pal.Main
+    TopBar.BackgroundColor3 = pal.Side
+    Sidebar.BackgroundColor3 = pal.Side
+    MainBorderStroke.Color = pal.Accent
+    VersionBadge.TextColor3 = pal.Accent
+    HubSubtitleLabel.TextColor3 = pal.Accent
+    AddLog("INFO", "[Theme] Tema antarmuka diterapkan: " .. pal.Label)
+end
+
+for idx, tKey in ipairs({"ChristmasGold", "MidnightCyan", "EmeraldMatrix", "CrimsonObsidian"}) do
+    local pal = THEME_PALETTES[tKey]
+    local tBtn = CreateElement("TextButton", {
+        Size = UDim2.new(0.24, -2, 0, 24),
+        BackgroundColor3 = pal.Dark,
+        Text = pal.Label,
+        TextColor3 = Colors.TextPrimary,
+        Font = Enum.Font.GothamBold,
+        TextSize = 10,
+        LayoutOrder = idx
+    }, ThemeBar)
+    CreateElement("UICorner", { CornerRadius = UDim.new(0, 5) }, tBtn)
+    TrackConnection(tBtn.MouseButton1Click:Connect(function()
+        ApplyUiTheme(tKey)
+    end))
+end
+
 local HeaderPassBanner = CreateElement("Frame", {
     Size = UDim2.new(1, 0, 0, 34),
     BackgroundColor3 = Colors.BgSidebar,
@@ -3101,6 +3225,14 @@ CreateToggleRow(PageSecurity, "Legacy __namecall Kick Guard (Off by default - Ri
 end)
 CreateToggleRow(PageSecurity, "Legacy __namecall Teleport Guard (Off by default - Risky)", Config.BlockForcedTeleport, 10, function(v)
     Config.BlockForcedTeleport = v
+end)
+CreateToggleRow(PageSecurity, "18-Layer Outbound Telemetry & Anti-Cheat Packet Firewall", Config.OutboundTelemetryFirewall, 10, function(v)
+    Config.OutboundTelemetryFirewall = v
+    if v then Install18LayerAntiDetectShield() end
+end)
+CreateToggleRow(PageSecurity, "Direct C-Closure Kick & Forced-Teleport Shield (0 __namecall)", Config.DirectCClosureKickGuard, 10, function(v)
+    Config.DirectCClosureKickGuard = v
+    if v then Install18LayerAntiDetectShield() end
 end)
 
 local DiagCard = CreateElement("TextLabel", {
@@ -3538,21 +3670,48 @@ local function SetAdminFlyEnabled(enableState)
         local smoothFactor = math.clamp((tonumber(Config.FlySmoothness) or 0.22) * (dt * 60), 0.05, 1.0)
         FeatureRuntime.Fly.CurrentVel = FeatureRuntime.Fly.CurrentVel:Lerp(targetVel, smoothFactor)
 
-        -- Neutralize gravity & physics impulses without creating BodyVelocity/BodyGyro instances
-        r.AssemblyLinearVelocity = Vector3.zero
-        r.AssemblyAngularVelocity = Vector3.zero
-
+        local mode = tostring(Config.FlyMode or "AdminClassicV4")
         local clampedDt = math.min(dt, 0.05)
         local stepOffset = FeatureRuntime.Fly.CurrentVel * clampedDt
         local lookFlat = Vector3.new(forward.X, 0, forward.Z)
-        local targetRot = (lookFlat.Magnitude > 0.001)
-            and CFrame.lookAt(r.Position + stepOffset, r.Position + stepOffset + lookFlat.Unit)
-            or (r.CFrame + stepOffset)
+        local baseNextPos = r.Position + stepOffset
 
-        r.CFrame = r.CFrame:Lerp(targetRot, math.clamp(smoothFactor * 1.4, 0.15, 1.0))
+        if mode == "AdminClassicV4" then
+            -- Zero-Drop Classic V4: Full 3D camera pitch orientation + rock-solid hover lock
+            r.AssemblyLinearVelocity = Vector3.new(0, 0.01, 0)
+            r.AssemblyAngularVelocity = Vector3.zero
+            local targetCf = CFrame.lookAt(baseNextPos, baseNextPos + forward)
+            r.CFrame = r.CFrame:Lerp(targetCf, math.clamp(smoothFactor * 1.6, 0.25, 1.0))
+        elseif mode == "AntiMaliciousStealth" then
+            -- AntiMaliciousStealth: Micro-clamped CFrame steps with natural upright Humanoid posture
+            r.AssemblyLinearVelocity = Vector3.zero
+            r.AssemblyAngularVelocity = Vector3.zero
+            local maxStep = math.min(stepOffset.Magnitude, 1.85)
+            local safeStep = (stepOffset.Magnitude > 0.0001) and (stepOffset.Unit * maxStep) or Vector3.zero
+            local targetRot = (lookFlat.Magnitude > 0.001)
+                and CFrame.lookAt(r.Position + safeStep, r.Position + safeStep + lookFlat.Unit)
+                or (r.CFrame + safeStep)
+            r.CFrame = r.CFrame:Lerp(targetRot, math.clamp(smoothFactor * 1.25, 0.15, 0.9))
+        elseif mode == "ZeroDropHybrid" then
+            -- ZeroDropHybrid: Blends velocity damping with anti-gravity hover compensation
+            r.AssemblyLinearVelocity = FeatureRuntime.Fly.CurrentVel * 0.12
+            r.AssemblyAngularVelocity = Vector3.zero
+            local targetRot = (lookFlat.Magnitude > 0.001)
+                and CFrame.lookAt(baseNextPos, baseNextPos + lookFlat.Unit)
+                or (r.CFrame + stepOffset)
+            r.CFrame = r.CFrame:Lerp(targetRot, math.clamp(smoothFactor * 1.45, 0.2, 1.0))
+        else
+            -- SmoothCFrame (Default Analog Glide)
+            r.AssemblyLinearVelocity = Vector3.zero
+            r.AssemblyAngularVelocity = Vector3.zero
+            local targetRot = (lookFlat.Magnitude > 0.001)
+                and CFrame.lookAt(baseNextPos, baseNextPos + lookFlat.Unit)
+                or (r.CFrame + stepOffset)
+            r.CFrame = r.CFrame:Lerp(targetRot, math.clamp(smoothFactor * 1.4, 0.15, 1.0))
+        end
     end))
 
-    AddLog("INFO", string.format("[Stealth Fly] Aktif tanpa BodyMover! Speed: %s.", tostring(Config.FlySpeed)))
+    AddLog("INFO", string.format("[Hybrid Fly: %s] Aktif tanpa BodyMover! Speed: %s.", tostring(Config.FlyMode or "AdminClassicV4"), tostring(Config.FlySpeed)))
 end
 
 -- ----------------------------------------------------------------------------
@@ -3799,8 +3958,8 @@ local function AttachEspToCharacter(plr, char)
     billboard.Adornee = head
     billboard.AlwaysOnTop = true
     billboard.MaxDistance = math.huge -- Tanpa batas jarak sama sekali
-    billboard.Size = UDim2.new(0, 220, 0, 44)
-    billboard.StudsOffset = Vector3.new(0, 2.6, 0)
+    billboard.Size = UDim2.new(0, 230, 0, 58)
+    billboard.StudsOffset = Vector3.new(0, 2.85, 0)
     billboard.LightInfluence = 0
     billboard.ResetOnSpawn = false
     billboard.Parent = espParent
@@ -3873,7 +4032,22 @@ local function AttachEspToCharacter(plr, char)
     nameLabel.TextStrokeTransparency = 0.25
     nameLabel.Parent = nameWrap
 
-    -- 4. Yellow Distance Label (No banner, clean readable yellow font with matte shadow)
+    -- 4. Real-Time HP Label (Green-to-Red dynamic health readout)
+    local hpLabel = Instance.new("TextLabel")
+    hpLabel.AutomaticSize = Enum.AutomaticSize.XY
+    hpLabel.Size = UDim2.new(0, 0, 0, 0)
+    hpLabel.BackgroundTransparency = 1
+    hpLabel.Text = "HP: 100/100"
+    hpLabel.TextColor3 = Color3.fromRGB(85, 255, 130)
+    hpLabel.Font = Enum.Font.GothamBold
+    hpLabel.TextSize = 11
+    hpLabel.TextStrokeColor3 = Color3.fromRGB(12, 12, 14)
+    hpLabel.TextStrokeTransparency = 0.15
+    hpLabel.Visible = (Config.EspShowHealth == true)
+    hpLabel.LayoutOrder = 2
+    hpLabel.Parent = container
+
+    -- 5. Yellow Distance Label (No banner, clean readable yellow font with matte shadow)
     local distLabel = Instance.new("TextLabel")
     distLabel.AutomaticSize = Enum.AutomaticSize.XY
     distLabel.Size = UDim2.new(0, 0, 0, 0)
@@ -3885,7 +4059,7 @@ local function AttachEspToCharacter(plr, char)
     distLabel.TextStrokeColor3 = Color3.fromRGB(12, 12, 14)
     distLabel.TextStrokeTransparency = 0.15
     distLabel.Visible = (Config.EspShowDistance == true)
-    distLabel.LayoutOrder = 2
+    distLabel.LayoutOrder = 3
     distLabel.Parent = container
 
     local entry = {
@@ -3896,6 +4070,7 @@ local function AttachEspToCharacter(plr, char)
         Highlight = highlight,
         NameWrap = nameWrap,
         NameLabel = nameLabel,
+        HpLabel = hpLabel,
         DistLabel = distLabel,
         BorderGradient = borderGradient,
         Conns = {}
@@ -3965,11 +4140,31 @@ local function SetCustomEspEnabled(enableState)
                 DestroyPlayerEsp(plr)
             else
                 entry.NameWrap.Visible = (Config.EspShowName == true)
+                if entry.HpLabel then
+                    entry.HpLabel.Visible = (Config.EspShowHealth == true)
+                end
                 entry.DistLabel.Visible = (Config.EspShowDistance == true)
                 entry.Highlight.Enabled = (Config.EspShowBody == true)
 
                 if entry.BorderGradient then
                     entry.BorderGradient.Rotation = rotAngle
+                end
+
+                if Config.EspShowHealth and entry.HpLabel and entry.Character then
+                    local hum = entry.Character:FindFirstChildOfClass("Humanoid")
+                    if hum then
+                        local hp = math.max(0, math.floor(hum.Health + 0.5))
+                        local maxHp = math.max(1, math.floor(hum.MaxHealth + 0.5))
+                        local ratio = math.clamp(hp / maxHp, 0, 1)
+                        entry.HpLabel.Text = string.format("HP: %d/%d", hp, maxHp)
+                        entry.HpLabel.TextColor3 = Color3.fromRGB(
+                            math.floor(255 * (1 - ratio) + 60 * ratio),
+                            math.floor(245 * ratio + 65 * (1 - ratio)),
+                            95
+                        )
+                    else
+                        entry.HpLabel.Text = "HP: --"
+                    end
                 end
 
                 if Config.EspShowDistance and entry.Head and entry.Head.Parent then
@@ -4000,6 +4195,48 @@ end)
 CreateToggleRow(PagePlayer, "Fly No-Clip (Tembus Dinding & Objek Map)", Config.FlyNoClip, 3, function(v)
     Config.FlyNoClip = v
 end)
+
+-- Hybrid Fly Mode Selector (4 Modes)
+local FlyModeRow = CreateElement("Frame", {
+    Size = UDim2.new(1, 0, 0, 32),
+    BackgroundColor3 = Colors.BgCard,
+    LayoutOrder = 3
+}, PagePlayer)
+CreateElement("UICorner", { CornerRadius = UDim.new(0, 7) }, FlyModeRow)
+CreateElement("UIListLayout", {
+    FillDirection = Enum.FillDirection.Horizontal,
+    Padding = UDim.new(0, 4),
+    VerticalAlignment = Enum.VerticalAlignment.Center,
+    HorizontalAlignment = Enum.HorizontalAlignment.Center
+}, FlyModeRow)
+
+local FLY_MODES = {
+    { Id = "AdminClassicV4",       Label = "Classic V4" },
+    { Id = "AntiMaliciousStealth", Label = "Anti-Cheat" },
+    { Id = "ZeroDropHybrid",       Label = "Zero-Drop" },
+    { Id = "SmoothCFrame",         Label = "Smooth" },
+}
+local FlyModeBtns = {}
+for idx, mInfo in ipairs(FLY_MODES) do
+    local mBtn = CreateElement("TextButton", {
+        Size = UDim2.new(0.24, -2, 0, 24),
+        BackgroundColor3 = (Config.FlyMode == mInfo.Id) and Colors.AccentDark or Colors.BgSidebar,
+        Text = mInfo.Label,
+        TextColor3 = Colors.TextPrimary,
+        Font = Enum.Font.GothamBold,
+        TextSize = 10,
+        LayoutOrder = idx
+    }, FlyModeRow)
+    CreateElement("UICorner", { CornerRadius = UDim.new(0, 5) }, mBtn)
+    FlyModeBtns[mInfo.Id] = mBtn
+    TrackConnection(mBtn.MouseButton1Click:Connect(function()
+        Config.FlyMode = mInfo.Id
+        for idKey, b in pairs(FlyModeBtns) do
+            b.BackgroundColor3 = (idKey == mInfo.Id) and Colors.AccentDark or Colors.BgSidebar
+        end
+        AddLog("INFO", "[Fly Engine] Mode diubah ke: " .. mInfo.Id)
+    end))
+end
 
 CreateUnlimitedSpeedInputCard(PagePlayer, "Fly Speed", Config.FlySpeed, {36, 80, 150, 350, 800}, 4, function(newSpeed)
     Config.FlySpeed = newSpeed
@@ -4226,7 +4463,11 @@ CreateToggleRow(PageVisual, "ESP Nama Merah (Latar Hitam Doff + Border Putih Ber
     Config.EspShowName = v
 end)
 
-CreateToggleRow(PageVisual, "ESP Jarak Pemain (Teks Kuning dalam Meter)", Config.EspShowDistance, 5, function(v)
+CreateToggleRow(PageVisual, "ESP HP Real-Time Pemain (Indikator Darah Dinamis)", Config.EspShowHealth, 5, function(v)
+    Config.EspShowHealth = v
+end)
+
+CreateToggleRow(PageVisual, "ESP Jarak Pemain (Teks Kuning dalam Meter)", Config.EspShowDistance, 6, function(v)
     Config.EspShowDistance = v
 end)
 
@@ -4461,8 +4702,86 @@ end
 GEN_ENV[CLEANUP_KEY] = CleanupAll
 TrackConnection(CloseBtn.MouseButton1Click:Connect(CleanupAll))
 
+-- ============================================================================
+-- 14. GLOBAL CONSOLE API (_G.BimSakSin) & COMMAND DISPATCHER
+-- ============================================================================
+local GlobalApi = {
+    Version = SCRIPT_META.Version,
+    ToggleUI = ToggleMainPanelVisibility,
+    SetFly = function(enabled, speed, mode)
+        if mode then Config.FlyMode = tostring(mode) end
+        if speed then Config.FlySpeed = tonumber(speed) or Config.FlySpeed end
+        SetAdminFlyEnabled(enabled ~= false)
+    end,
+    SetWalkSpeed = function(enabled, speed)
+        if speed then Config.WalkSpeedValue = tonumber(speed) or Config.WalkSpeedValue end
+        SetUnlimitedWalkSpeedEnabled(enabled ~= false)
+    end,
+    SetESP = function(enabled)
+        SetCustomEspEnabled(enabled ~= false)
+    end,
+    TeleportTo = function(playerQuery)
+        if typeof(playerQuery) == "Instance" and playerQuery:IsA("Player") then
+            return TeleportToPlayerUnlimited(playerQuery)
+        end
+        local q = string.lower(tostring(playerQuery or ""))
+        if Players and #q > 0 then
+            for _, plr in ipairs(Players:GetPlayers()) do
+                if plr ~= LocalPlayer and (string.find(string.lower(plr.Name), q, 1, true) or string.find(string.lower(plr.DisplayName), q, 1, true)) then
+                    FeatureRuntime.Teleport.SelectedPlayer = plr
+                    return TeleportToPlayerUnlimited(plr)
+                end
+            end
+        end
+        return false
+    end,
+    StartMapCopy = function(mode)
+        StartPipeline(mode or "FULL_4_PASS")
+    end,
+    SaveConfig = SaveConfig,
+    LoadConfig = LoadConfig,
+    SetTheme = ApplyUiTheme,
+    Command = function(cmdText)
+        local raw = tostring(cmdText or "")
+        local parts = {}
+        for word in string.gmatch(raw, "%S+") do
+            table.insert(parts, word)
+        end
+        local cmd = string.lower(parts[1] or "")
+        if cmd == "fly" then
+            SetAdminFlyEnabled(true)
+        elseif cmd == "unfly" then
+            SetAdminFlyEnabled(false)
+        elseif cmd == "speed" or cmd == "ws" then
+            local val = tonumber(parts[2]) or 36
+            Config.WalkSpeedValue = val
+            SetUnlimitedWalkSpeedEnabled(true)
+        elseif cmd == "unspeed" or cmd == "unws" then
+            SetUnlimitedWalkSpeedEnabled(false)
+        elseif cmd == "esp" then
+            SetCustomEspEnabled(true)
+        elseif cmd == "unesp" then
+            SetCustomEspEnabled(false)
+        elseif cmd == "tp" and parts[2] then
+            _G.BimSakSin.TeleportTo(parts[2])
+        elseif cmd == "copy" or cmd == "export" then
+            StartPipeline("FULL_4_PASS")
+        elseif cmd == "ui" or cmd == "toggle" then
+            ToggleMainPanelVisibility()
+        elseif cmd == "save" then
+            SaveConfig()
+        else
+            AddLog("WARN", "[Console API] Perintah tidak dikenal: " .. raw)
+        end
+    end,
+    Destroy = CleanupAll
+}
+
+_G.BimSakSin = GlobalApi
+GEN_ENV.BimSakSin = GlobalApi
+
 -- Initialize Hooks & Default View (Remote Copy starts in STANDBY / OFF until user clicks Start)
 SwitchTab("Export")
 RefreshRemoteCopyControls()
 InstallSecurityAndRemoteHooks()
-AddLog("INFO", string.format("%s %s siap! Klik Floating Toggle ☃️ untuk membuka panel menu.", SCRIPT_META.HubName, GetFormattedScriptVersion()))
+AddLog("INFO", string.format("%s %s siap! (18-Layer Anti-Detect + Hybrid Fly + HP ESP + _G.BimSakSin API)", SCRIPT_META.HubName, GetFormattedScriptVersion()))

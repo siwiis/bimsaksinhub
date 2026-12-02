@@ -2,16 +2,17 @@
 --[[
     ============================================================================
     BimSakSin Hub — APEX MAP ARCHITECT & 4-PASS REMOTE COPY HUB (file.lua)
-    Version: 4.8.0 (Luxury Christmas 3D Snowman Edition + Interactive Resize + Floating Toggle)
+    Version: 4.8.0 (Christmas 3D Snowman Edition + Interactive Resize + Floating Toggle)
     ============================================================================
     Upgrades in v4.8.0:
-    1. Luxury Christmas Royal Theme (Crimson Velvet, Champagne Gold & Frost White)
+    1. Christmas Royal Theme (Crimson Velvet, Champagne Gold & Frost White)
     2. 3D Animated Snowman (☃️) Logos with smooth gentle rocking, breathing scale & golden aura:
        - Placed on all 4 panel corners (Top-Left, Top-Right, Bottom-Left, Bottom-Right) & Header
-       - Placed inside the Luxury Draggable Floating Toggle button
+       - Placed inside the Christmas Draggable Floating Toggle button
     3. Floating Toggle Button (Opens/Closes the main menu panel on click; starts closed until clicked)
     4. Interactive Bottom-Left & Bottom-Right Drag Resize Handles (smoothly resize width & height)
     5. Smart Compact Title Minimize (-): Shrinks panel neatly to fit just the hub title pill
+    6. Structured Purpose-Grouped Navigation & Professional Developer Info / Donation Portal
     Upgrades in v4.7.0:
     1. Admin Smooth Camera-Analog Fly (Unlimited Speed Input + Presets + Mobile/PC Analog)
     2. Unlimited WalkSpeed / Speed Hack (Custom Speed Input + Presets + Re-apply on Respawn)
@@ -24,7 +25,7 @@
     1. Professional Two-Tier Panel Header ("BimSakSin Hub" + Auto-Read Version):
        - Primary title displays "BimSakSin Hub" followed dynamically by the
          current SCRIPT_META.Version badge whenever the script is updated.
-       - Subtitle "APEX 4-PASS MAP ARCHITECT  |  STEALTH REMOTE COPY" positioned
+       - Subtitle "CHRISTMAS EDITION ☃️  |  4-PASS ARCHITECT" positioned
          cleanly directly beneath the main hub title.
     Upgrades in v4.5.0:
     1. Zero-Metamethod Stealth Mode (Fixes 'namecallInstance detector detected'):
@@ -38,12 +39,6 @@
          in Tab 2 (Remote Copy & Spy) + synced toggle & status badge.
        - Anti-Detect Shields (Anti-Kick, Anti-Scan, Forced-Teleport Guard,
          cloneref isolation) still initialize silently on execute for safety.
-    2. Multi-Layer Remote & Per-Map Anti-Detect Suite:
-       - [Anti-Kick & Forced-Teleport Shield]
-       - [Anti-Scan Instance & Error Cloaking]
-       - [cloneref Weak-Table Isolation]
-       - [Remote Honeypot / Trap Quarantine]
-       - [Opaque Random Identity]
     3. Anti-Freeze Adaptive Frame-Budget Engine (os.clock(), 7ms default) +
        Per-Item Watchdog Timeout + Chunked 4KB Static Analysis + .rbxlx Export.
     ============================================================================
@@ -55,7 +50,14 @@
 local SCRIPT_META = {
     HubName = "BimSakSin Hub",
     Version = "4.8.0", -- Ubah versi di sini, judul panel menu otomatis mengikuti di belakang "BimSakSin Hub"
-    Subtitle = "CHRISTMAS LUXURY EDITION  |  4-PASS ARCHITECT"
+    Subtitle = "CHRISTMAS EDITION ☃️  |  4-PASS ARCHITECT"
+}
+
+local DEV_INFO = {
+    Creator = "BimSakSin",
+    Discord = "https://discord.gg/YwMCBq22f2",
+    Linktree = "https://linktr.ee/bimsaksin",
+    Telegram = "https://t.me/wiisshop"
 }
 
 local function GetFormattedScriptVersion()
@@ -214,7 +216,7 @@ local DefaultConfig = {
     UseCloneRef = true,
     StealthGui = true,
     UiScale = 1.0,
-    Theme = "MidnightCyan",
+    Theme = "ChristmasSnowman",
     -- Player Movement & Visual Features (v4.7.0)
     FlyEnabled = false,
     FlySpeed = 65,
@@ -1734,7 +1736,7 @@ local function StartPipeline(mode)
 end
 
 -- ============================================================================
--- 12. INTERACTIVE MODERN UI HUB (STEALTH MOUNT + OPAQUE IDENTITY)
+-- 12. INTERACTIVE CHRISTMAS UI HUB (STEALTH MOUNT + OPAQUE IDENTITY)
 -- ============================================================================
 local function CreateElement(className, props, parent)
     local inst = Instance.new(className)
@@ -1781,7 +1783,7 @@ local Colors = {
     BgSidebar   = Color3.fromRGB(32, 13, 19),     -- Rich Burgundy Velvet
     BgCard      = Color3.fromRGB(44, 18, 26),     -- Warm Crimson Velvet Card
     BgCardHover = Color3.fromRGB(62, 24, 35),     -- Highlighted Velvet Crimson
-    Accent      = Color3.fromRGB(245, 200, 92),   -- Champagne Luxury Gold
+    Accent      = Color3.fromRGB(245, 200, 92),   -- Champagne Gold
     AccentDark  = Color3.fromRGB(178, 34, 52),    -- Imperial Christmas Ruby
     Success     = Color3.fromRGB(34, 166, 98),    -- Emerald Pine Green
     Warning     = Color3.fromRGB(255, 196, 68),   -- Warm Candlelight Gold
@@ -1800,11 +1802,11 @@ local ScreenGui = CreateElement("ScreenGui", {
 MountGuiRoot(ScreenGui)
 
 -- ============================================================================
--- LUXURY 3D ANIMATED SNOWMAN (☃️) EMBLEM BUILDER
+-- CHRISTMAS 3D ANIMATED SNOWMAN (☃️) EMBLEM BUILDER
 -- ============================================================================
 local Animated3DSnowmen = {}
 
-local function CreateLuxury3DSnowmanLogo(parent, sizePx, posUDim2, anchorVec, zIndexBase)
+local function CreateChristmas3DSnowmanLogo(parent, sizePx, posUDim2, anchorVec, zIndexBase)
     local z = zIndexBase or 15
     local holder = CreateElement("Frame", {
         Size = UDim2.new(0, sizePx, 0, sizePx),
@@ -1821,7 +1823,7 @@ local function CreateLuxury3DSnowmanLogo(parent, sizePx, posUDim2, anchorVec, zI
         Thickness = 1.6
     }, holder)
 
-    -- 3D Layered Specular Sheen (Gold + Ruby + Frost White)
+    -- 3D Layered Specular Sheen (Gold + Ruby + Pine Green)
     local bgGrad = CreateElement("UIGradient", {
         Color = ColorSequence.new({
             ColorSequenceKeypoint.new(0.00, Color3.fromRGB(155, 24, 42)),
@@ -1899,7 +1901,7 @@ local function CreateLuxury3DSnowmanLogo(parent, sizePx, posUDim2, anchorVec, zI
 end
 
 -- ============================================================================
--- LUXURY CHRISTMAS FLOATING TOGGLE BUTTON (CLICK TO OPEN / HIDE PANEL)
+-- CHRISTMAS FLOATING TOGGLE BUTTON (CLICK TO OPEN / HIDE PANEL)
 -- ============================================================================
 local FloatingToggleBtn = CreateElement("TextButton", {
     Name = GenerateOpaqueName(10),
@@ -1915,9 +1917,9 @@ CreateElement("UICorner", { CornerRadius = UDim.new(1, 0) }, FloatingToggleBtn)
 CreateElement("UIStroke", { Color = Color3.fromRGB(248, 206, 102), Thickness = 2.0 }, FloatingToggleBtn)
 
 -- 3D Snowman Emblem inside Floating Toggle
-CreateLuxury3DSnowmanLogo(FloatingToggleBtn, 46, UDim2.new(0.5, 0, 0.5, 0), Vector2.new(0.5, 0.5), 51)
+CreateChristmas3DSnowmanLogo(FloatingToggleBtn, 46, UDim2.new(0.5, 0, 0.5, 0), Vector2.new(0.5, 0.5), 51)
 
--- Small Luxury Status Indicator Pill at bottom of Floating Toggle
+-- Small Christmas Status Indicator Pill at bottom of Floating Toggle
 local FloatingStateTag = CreateElement("TextLabel", {
     Size = UDim2.new(0, 48, 0, 14),
     Position = UDim2.new(0.5, 0, 1, 2),
@@ -1933,11 +1935,11 @@ CreateElement("UICorner", { CornerRadius = UDim.new(0, 5) }, FloatingStateTag)
 CreateElement("UIStroke", { Color = Color3.fromRGB(212, 168, 78), Thickness = 1 }, FloatingStateTag)
 
 -- ============================================================================
--- MAIN LUXURY CHRISTMAS PANEL (STARTS HIDDEN UNTIL FLOATING TOGGLE CLICKED)
+-- MAIN CHRISTMAS PANEL (STARTS HIDDEN UNTIL FLOATING TOGGLE CLICKED)
 -- ============================================================================
 local HEADER_HEIGHT = 56
-local CurrentPanelWidth = 690
-local CurrentPanelHeight = 460
+local CurrentPanelWidth = 700
+local CurrentPanelHeight = 468
 local MIN_PANEL_WIDTH = 460
 local MAX_PANEL_WIDTH = 1120
 local MIN_PANEL_HEIGHT = 280
@@ -1967,7 +1969,7 @@ local MainFrame = CreateElement("Frame", {
 CreateElement("UICorner", { CornerRadius = UDim.new(0, 12) }, MainFrame)
 local MainBorderStroke = CreateElement("UIStroke", { Color = Colors.Border, Thickness = 1.6 }, MainFrame)
 
--- Luxury Subtle Royal Velvet Gradient Backdrop
+-- Christmas Subtle Royal Velvet Gradient Backdrop
 CreateElement("UIGradient", {
     Color = ColorSequence.new({
         ColorSequenceKeypoint.new(0.00, Color3.fromRGB(28, 12, 17)),
@@ -1978,10 +1980,10 @@ CreateElement("UIGradient", {
 }, MainFrame)
 
 -- 4-Corner 3D Animated Snowman (☃️) Ornaments on every corner of the Panel
-local CornerTL = CreateLuxury3DSnowmanLogo(PanelShell, 28, UDim2.new(0, 2, 0, 2), Vector2.new(0.5, 0.5), 30)
-local CornerTR = CreateLuxury3DSnowmanLogo(PanelShell, 28, UDim2.new(1, -2, 0, 2), Vector2.new(0.5, 0.5), 30)
-local CornerBL = CreateLuxury3DSnowmanLogo(PanelShell, 28, UDim2.new(0, 2, 1, -2), Vector2.new(0.5, 0.5), 30)
-local CornerBR = CreateLuxury3DSnowmanLogo(PanelShell, 28, UDim2.new(1, -2, 1, -2), Vector2.new(0.5, 0.5), 30)
+local CornerTL = CreateChristmas3DSnowmanLogo(PanelShell, 28, UDim2.new(0, 2, 0, 2), Vector2.new(0.5, 0.5), 30)
+local CornerTR = CreateChristmas3DSnowmanLogo(PanelShell, 28, UDim2.new(1, -2, 0, 2), Vector2.new(0.5, 0.5), 30)
+local CornerBL = CreateChristmas3DSnowmanLogo(PanelShell, 28, UDim2.new(0, 2, 1, -2), Vector2.new(0.5, 0.5), 30)
+local CornerBR = CreateChristmas3DSnowmanLogo(PanelShell, 28, UDim2.new(1, -2, 1, -2), Vector2.new(0.5, 0.5), 30)
 
 local TopBar = CreateElement("Frame", {
     Name = GenerateOpaqueName(8),
@@ -2000,11 +2002,11 @@ CreateElement("UIGradient", {
 }, TopBar)
 
 -- Header 3D Snowman Emblem next to Title
-local HeaderSnowman = CreateLuxury3DSnowmanLogo(TopBar, 34, UDim2.new(0, 32, 0.5, 0), Vector2.new(0.5, 0.5), 14)
+local HeaderSnowman = CreateChristmas3DSnowmanLogo(TopBar, 34, UDim2.new(0, 32, 0.5, 0), Vector2.new(0.5, 0.5), 14)
 
 -- Row 1: Primary Menu Title ("BimSakSin Hub") + Auto-Updated Version Tag behind it
 local TitleRowContainer = CreateElement("Frame", {
-    Size = UDim2.new(0, 360, 0, 22),
+    Size = UDim2.new(1, -315, 0, 22),
     Position = UDim2.new(0, 56, 0, 7),
     BackgroundTransparency = 1,
     ZIndex = 13
@@ -2046,7 +2048,7 @@ CreateElement("UIPadding", { PaddingLeft = UDim.new(0, 7), PaddingRight = UDim.n
 
 -- Row 2: Subtitle directly beneath "BimSakSin Hub vX.X.X"
 local HubSubtitleLabel = CreateElement("TextLabel", {
-    Size = UDim2.new(0, 360, 0, 16),
+    Size = UDim2.new(1, -315, 0, 16),
     Position = UDim2.new(0, 56, 0, 31),
     BackgroundTransparency = 1,
     Text = SCRIPT_META.Subtitle,
@@ -2054,6 +2056,7 @@ local HubSubtitleLabel = CreateElement("TextLabel", {
     Font = Enum.Font.GothamSemibold,
     TextSize = 10,
     TextXAlignment = Enum.TextXAlignment.Left,
+    TextTruncate = Enum.TextTruncate.AtEnd,
     ZIndex = 13
 }, TopBar)
 
@@ -2254,6 +2257,7 @@ TrackConnection(MinimizeBtn.MouseButton1Click:Connect(function()
         ResizeGripBR.Visible = false
         CornerBL.Visible = false
         CornerBR.Visible = false
+        TitleRowContainer.Size = UDim2.new(1, -144, 0, 22)
         TitleRowContainer.Position = UDim2.new(0, 56, 0.5, -11)
         PanelShell.Size = UDim2.new(0, compactW, 0, HEADER_HEIGHT)
         MinimizeBtn.Text = "+"
@@ -2264,6 +2268,7 @@ TrackConnection(MinimizeBtn.MouseButton1Click:Connect(function()
         ResizeGripBR.Visible = true
         CornerBL.Visible = true
         CornerBR.Visible = true
+        TitleRowContainer.Size = UDim2.new(1, -315, 0, 22)
         TitleRowContainer.Position = UDim2.new(0, 56, 0, 7)
         PanelShell.Size = UDim2.new(0, CurrentPanelWidth, 0, CurrentPanelHeight)
         MinimizeBtn.Text = "-"
@@ -2340,25 +2345,31 @@ TrackConnection(RunService.RenderStepped:Connect(function(dt)
     end
 end))
 
-local Sidebar = CreateElement("Frame", {
-    Size = UDim2.new(0, 156, 1, -HEADER_HEIGHT),
+-- Structured Category-Grouped Navigation Sidebar
+local Sidebar = CreateElement("ScrollingFrame", {
+    Size = UDim2.new(0, 168, 1, -HEADER_HEIGHT),
     Position = UDim2.new(0, 0, 0, HEADER_HEIGHT),
     BackgroundColor3 = Colors.BgSidebar,
-    BorderSizePixel = 0
+    BorderSizePixel = 0,
+    ScrollBarThickness = 2,
+    ScrollBarImageColor3 = Colors.Accent,
+    CanvasSize = UDim2.new(0, 0, 0, 0),
+    AutomaticCanvasSize = Enum.AutomaticSize.Y
 }, MainFrame)
 CreateElement("UIListLayout", {
-    Padding = UDim.new(0, 6),
+    Padding = UDim.new(0, 4),
     SortOrder = Enum.SortOrder.LayoutOrder
 }, Sidebar)
 CreateElement("UIPadding", {
-    PaddingTop = UDim.new(0, 10),
+    PaddingTop = UDim.new(0, 8),
+    PaddingBottom = UDim.new(0, 10),
     PaddingLeft = UDim.new(0, 8),
     PaddingRight = UDim.new(0, 8)
 }, Sidebar)
 
 local ContentArea = CreateElement("Frame", {
-    Size = UDim2.new(1, -156, 1, -HEADER_HEIGHT),
-    Position = UDim2.new(0, 156, 0, HEADER_HEIGHT),
+    Size = UDim2.new(1, -168, 1, -HEADER_HEIGHT),
+    Position = UDim2.new(0, 168, 0, HEADER_HEIGHT),
     BackgroundTransparency = 1
 }, MainFrame)
 
@@ -2380,17 +2391,32 @@ local function SwitchTab(tabKey)
     end
 end
 
-local function CreateTab(key, labelText, order)
-    local btn = CreateElement("TextButton", {
-        Size = UDim2.new(1, 0, 0, 34),
-        BackgroundColor3 = Colors.BgCard,
-        Text = labelText,
-        TextColor3 = Colors.TextMuted,
-        Font = Enum.Font.GothamSemibold,
-        TextSize = 12,
+local function CreateSidebarCategoryLabel(titleText, order)
+    local catLbl = CreateElement("TextLabel", {
+        Size = UDim2.new(1, 0, 0, 16),
+        BackgroundTransparency = 1,
+        Text = "  " .. string.upper(titleText),
+        TextColor3 = Colors.Accent,
+        Font = Enum.Font.GothamBlack,
+        TextSize = 9,
+        TextXAlignment = Enum.TextXAlignment.Left,
         LayoutOrder = order
     }, Sidebar)
-    CreateElement("UICorner", { CornerRadius = UDim.new(0, 7) }, btn)
+    return catLbl
+end
+
+local function CreateTab(key, labelText, order)
+    local btn = CreateElement("TextButton", {
+        Size = UDim2.new(1, 0, 0, 30),
+        BackgroundColor3 = Colors.BgCard,
+        Text = "  " .. labelText,
+        TextColor3 = Colors.TextMuted,
+        Font = Enum.Font.GothamSemibold,
+        TextSize = 11,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        LayoutOrder = order
+    }, Sidebar)
+    CreateElement("UICorner", { CornerRadius = UDim.new(0, 6) }, btn)
 
     local page = CreateElement("ScrollingFrame", {
         Size = UDim2.new(1, -16, 1, -16),
@@ -2407,6 +2433,9 @@ local function CreateTab(key, labelText, order)
         Padding = UDim.new(0, 8),
         SortOrder = Enum.SortOrder.LayoutOrder
     }, page)
+    CreateElement("UIPadding", {
+        PaddingBottom = UDim.new(0, 12)
+    }, page)
 
     TabButtons[key] = btn
     Pages[key] = page
@@ -2418,12 +2447,61 @@ local function CreateTab(key, labelText, order)
     return page
 end
 
-local PageExport   = CreateTab("Export",   "1. 4-Pass Map Copy", 1)
-local PageRemotes  = CreateTab("Remotes",  "2. Remote Copy & Spy", 2)
-local PageTuning   = CreateTab("Tuning",   "3. Scope & Anti-Freeze", 3)
-local PageSecurity = CreateTab("Security", "4. Anti-Detect & Guards", 4)
-local PageLogs     = CreateTab("Logs",     "5. Error Log & Config", 5)
-local PagePlayer   = CreateTab("Player",   "6. Fly, Speed, TP & ESP", 6)
+-- Structured Navigation Categories Grouped by Purpose
+CreateSidebarCategoryLabel("☃️ Map & Remote Tools", 1)
+local PageExport   = CreateTab("Export",      "1. 4-Pass Map Copy",    2)
+local PageRemotes  = CreateTab("Remotes",     "2. Remote Copy & Spy",  3)
+
+CreateSidebarCategoryLabel("☃️ Player & Visuals", 4)
+local PageMovement = CreateTab("Movement",    "3. Fly & WalkSpeed",    5)
+local PageVisuals  = CreateTab("WorldVisual", "4. Teleport & ESP",     6)
+
+CreateSidebarCategoryLabel("☃️ System & Developer", 7)
+local PageTuning   = CreateTab("Tuning",      "5. Scope & Anti-Freeze", 8)
+local PageSecurity = CreateTab("Security",    "6. Anti-Detect Shields", 9)
+local PageLogs     = CreateTab("Logs",        "7. Logs & JSON Config",  10)
+local PageInfo     = CreateTab("Info",        "8. Info & Support Dev",  11)
+
+local function CreateSectionBanner(parent, titleText, subtitleText, order)
+    local box = CreateElement("Frame", {
+        Size = UDim2.new(1, 0, 0, 38),
+        BackgroundColor3 = Colors.BgSidebar,
+        LayoutOrder = order
+    }, parent)
+    CreateElement("UICorner", { CornerRadius = UDim.new(0, 7) }, box)
+    CreateElement("UIStroke", { Color = Colors.AccentDark, Thickness = 1 }, box)
+
+    local bar = CreateElement("Frame", {
+        Size = UDim2.new(0, 3, 0, 22),
+        Position = UDim2.new(0, 8, 0.5, -11),
+        BackgroundColor3 = Colors.Accent,
+        BorderSizePixel = 0
+    }, box)
+    CreateElement("UICorner", { CornerRadius = UDim.new(0, 2) }, bar)
+
+    CreateElement("TextLabel", {
+        Size = UDim2.new(1, -22, 0, 18),
+        Position = UDim2.new(0, 16, 0, 3),
+        BackgroundTransparency = 1,
+        Text = titleText,
+        TextColor3 = Colors.TextPrimary,
+        Font = Enum.Font.GothamBold,
+        TextSize = 12,
+        TextXAlignment = Enum.TextXAlignment.Left
+    }, box)
+
+    CreateElement("TextLabel", {
+        Size = UDim2.new(1, -22, 0, 14),
+        Position = UDim2.new(0, 16, 0, 20),
+        BackgroundTransparency = 1,
+        Text = subtitleText,
+        TextColor3 = Colors.TextMuted,
+        Font = Enum.Font.Gotham,
+        TextSize = 10,
+        TextXAlignment = Enum.TextXAlignment.Left
+    }, box)
+    return box
+end
 
 local function CreateToggleRow(parent, labelText, initialState, order, onChanged)
     local row = CreateElement("Frame", {
@@ -2529,10 +2607,12 @@ end
 -- ============================================================================
 -- TAB 1: 4-PASS FULL-MAP EXPORT & REMOTE COPY DASHBOARD
 -- ============================================================================
+CreateSectionBanner(PageExport, "4-PASS MAP ARCHITECT & XML EXPORTER", "Decompile Script, Mapping Remote API, AI Server Synth & Export .rbxlx", 1)
+
 local ControlsRow = CreateElement("Frame", {
     Size = UDim2.new(1, 0, 0, 36),
     BackgroundTransparency = 1,
-    LayoutOrder = 1
+    LayoutOrder = 2
 }, PageExport)
 CreateElement("UIListLayout", {
     FillDirection = Enum.FillDirection.Horizontal,
@@ -2612,7 +2692,7 @@ for p = 1, 4 do
     local card = CreateElement("Frame", {
         Size = UDim2.new(1, 0, 0, 56),
         BackgroundColor3 = Colors.BgCard,
-        LayoutOrder = p + 1
+        LayoutOrder = p + 2
     }, PageExport)
     CreateElement("UICorner", { CornerRadius = UDim.new(0, 7) }, card)
 
@@ -2681,7 +2761,7 @@ local SummaryCard = CreateElement("TextLabel", {
     Font = Enum.Font.GothamSemibold,
     TextSize = 11,
     TextWrapped = true,
-    LayoutOrder = 6
+    LayoutOrder = 7
 }, PageExport)
 CreateElement("UICorner", { CornerRadius = UDim.new(0, 7) }, SummaryCard)
 
@@ -2726,6 +2806,8 @@ end
 -- ============================================================================
 -- TAB 2: REMOTE COPY & LIVE SPY EXPLORER (MANUAL START + HONEYPOT-SAFE)
 -- ============================================================================
+CreateSectionBanner(PageRemotes, "REMOTE COPY & LIVE TRAFFIC SPY", "Standby otomatis saat masuk map — klik tombol di bawah untuk mulai merekam", 1)
+
 local ToggleRemoteCaptureBtn = CreateElement("TextButton", {
     Size = UDim2.new(1, 0, 0, 36),
     BackgroundColor3 = Color3.fromRGB(24, 154, 84),
@@ -2733,7 +2815,7 @@ local ToggleRemoteCaptureBtn = CreateElement("TextButton", {
     TextColor3 = Colors.TextPrimary,
     Font = Enum.Font.GothamBold,
     TextSize = 12,
-    LayoutOrder = 1
+    LayoutOrder = 2
 }, PageRemotes)
 CreateElement("UICorner", { CornerRadius = UDim.new(0, 7) }, ToggleRemoteCaptureBtn)
 
@@ -2785,7 +2867,7 @@ TrackConnection(ToggleRemoteCaptureBtn.MouseButton1Click:Connect(function()
     SetRemoteCopyActive(not State.IsRemoteCopyActive)
 end))
 
-local _, setSpyToggle = CreateToggleRow(PageRemotes, "Status Live Remote Spy (Manual Start Only)", Config.LiveRemoteSpy, 2, function(v)
+local _, setSpyToggle = CreateToggleRow(PageRemotes, "Status Live Remote Spy (Manual Start Only)", Config.LiveRemoteSpy, 3, function(v)
     SetRemoteCopyActive(v)
 end)
 SetRemoteSpyToggleVisual = setSpyToggle
@@ -2793,7 +2875,7 @@ SetRemoteSpyToggleVisual = setSpyToggle
 local RemoteTopActions = CreateElement("Frame", {
     Size = UDim2.new(1, 0, 0, 32),
     BackgroundTransparency = 1,
-    LayoutOrder = 3
+    LayoutOrder = 4
 }, PageRemotes)
 CreateElement("UIListLayout", {
     FillDirection = Enum.FillDirection.Horizontal,
@@ -2821,13 +2903,13 @@ local ClearRemotesBtn = CreateElement("TextButton", {
 CreateElement("UICorner", { CornerRadius = UDim.new(0, 6) }, ClearRemotesBtn)
 
 local RemoteListBox = CreateElement("ScrollingFrame", {
-    Size = UDim2.new(1, 0, 0, 232),
+    Size = UDim2.new(1, 0, 0, 224),
     BackgroundColor3 = Colors.BgCard,
     BorderSizePixel = 0,
     ScrollBarThickness = 4,
     CanvasSize = UDim2.new(0, 0, 0, 0),
     AutomaticCanvasSize = Enum.AutomaticSize.Y,
-    LayoutOrder = 4
+    LayoutOrder = 5
 }, PageRemotes)
 CreateElement("UICorner", { CornerRadius = UDim.new(0, 7) }, RemoteListBox)
 CreateElement("UIListLayout", { Padding = UDim.new(0, 4) }, RemoteListBox)
@@ -2902,31 +2984,35 @@ TrackConnection(ClearRemotesBtn.MouseButton1Click:Connect(function()
 end))
 
 -- ============================================================================
--- TAB 3: MAP SCOPE & ANTI-FREEZE FRAME TUNING
+-- TAB 5: MAP SCOPE & ANTI-FREEZE FRAME TUNING
 -- ============================================================================
-CreateStepperSlider(PageTuning, "Frame Budget (Lower = Smoother FPS)", 3, 20, 1, Config.FrameBudgetMs, "ms", 1, function(val)
+CreateSectionBanner(PageTuning, "ENGINE PERFORMANCE & ANTI-FREEZE TUNING", "Atur batas kerja CPU per frame, timeout watchdog & skala tampilan", 1)
+
+CreateStepperSlider(PageTuning, "Frame Budget (Lower = Smoother FPS)", 3, 20, 1, Config.FrameBudgetMs, "ms", 2, function(val)
     Config.FrameBudgetMs = val
     RefreshRemoteCopyControls()
 end)
 
-CreateStepperSlider(PageTuning, "Watchdog Skip Timeout (Per Item)", 0.5, 4.0, 0.25, Config.WatchdogTimeout, "s", 2, function(val)
+CreateStepperSlider(PageTuning, "Watchdog Skip Timeout (Per Item)", 0.5, 4.0, 0.25, Config.WatchdogTimeout, "s", 3, function(val)
     Config.WatchdogTimeout = val
 end)
 
-CreateStepperSlider(PageTuning, "UI Scale", 0.75, 1.35, 0.05, Config.UiScale, "x", 3, function(val)
+CreateStepperSlider(PageTuning, "UI Scale", 0.75, 1.35, 0.05, Config.UiScale, "x", 4, function(val)
     Config.UiScale = val
     UiScaleObj.Scale = val
 end)
 
-CreateToggleRow(PageTuning, "Enable Pass 1 (Decompile Client & Module Scripts)", Config.EnablePass1, 4, function(v) Config.EnablePass1 = v end)
-CreateToggleRow(PageTuning, "Enable Pass 2 (Remote Copy & API Mapping)", Config.EnablePass2, 5, function(v) Config.EnablePass2 = v end)
-CreateToggleRow(PageTuning, "Enable Pass 3 (Smart AI Server Script Synth)", Config.SmartAISynth, 6, function(v)
+CreateSectionBanner(PageTuning, "PIPELINE PASS & SERVICE SCOPE FILTERS", "Pilih tahapan Pass dan service Roblox yang ikut dipindai", 5)
+
+CreateToggleRow(PageTuning, "Enable Pass 1 (Decompile Client & Module Scripts)", Config.EnablePass1, 6, function(v) Config.EnablePass1 = v end)
+CreateToggleRow(PageTuning, "Enable Pass 2 (Remote Copy & API Mapping)", Config.EnablePass2, 7, function(v) Config.EnablePass2 = v end)
+CreateToggleRow(PageTuning, "Enable Pass 3 (Smart AI Server Script Synth)", Config.SmartAISynth, 8, function(v)
     Config.SmartAISynth = v
     Config.EnablePass3 = v
 end)
-CreateToggleRow(PageTuning, "Enable Pass 4 (Full-Map .rbxlx XML Export)", Config.EnablePass4, 7, function(v) Config.EnablePass4 = v end)
+CreateToggleRow(PageTuning, "Enable Pass 4 (Full-Map .rbxlx XML Export)", Config.EnablePass4, 9, function(v) Config.EnablePass4 = v end)
 
-local orderCounter = 8
+local orderCounter = 10
 for svcName, enabled in pairs(Config.Services) do
     CreateToggleRow(PageTuning, "Service Scope: " .. svcName, enabled, orderCounter, function(v)
         Config.Services[svcName] = v
@@ -2935,9 +3021,11 @@ for svcName, enabled in pairs(Config.Services) do
 end
 
 -- ============================================================================
--- TAB 4: MULTI-LAYER ANTI-DETECT & PER-MAP ANTI-SECURITY GUARDS
+-- TAB 6: MULTI-LAYER ANTI-DETECT & PER-MAP ANTI-SECURITY GUARDS
 -- ============================================================================
-CreateToggleRow(PageSecurity, "Zero-Metamethod Mode (Bypass namecallInstance Detector)", Config.ZeroMetamethodMode, 1, function(v)
+CreateSectionBanner(PageSecurity, "ANTI-DETECT & STEALTH PROTECTION SHIELDS", "Perlindungan otomatis terhadap detektor __namecall, honeypot & scan GUI", 1)
+
+CreateToggleRow(PageSecurity, "Zero-Metamethod Mode (Bypass namecallInstance Detector)", Config.ZeroMetamethodMode, 2, function(v)
     Config.ZeroMetamethodMode = v
     if v then
         AddLog("INFO", "[Anti-Detect] Zero-Metamethod Mode ON (re-execute jika sebelumnya __namecall sempat terpasang).")
@@ -2945,24 +3033,25 @@ CreateToggleRow(PageSecurity, "Zero-Metamethod Mode (Bypass namecallInstance Det
         InstallSecurityAndRemoteHooks()
     end
 end)
-CreateToggleRow(PageSecurity, "Remote Honeypot & Anti-Cheat Trap Quarantine", Config.HoneypotFilter, 2, function(v)
+CreateToggleRow(PageSecurity, "Remote Honeypot & Anti-Cheat Trap Quarantine", Config.HoneypotFilter, 3, function(v)
     Config.HoneypotFilter = v
 end)
-CreateToggleRow(PageSecurity, "cloneref Weak-Table Reference Isolation", Config.UseCloneRef, 3, function(v)
+CreateToggleRow(PageSecurity, "cloneref Weak-Table Reference Isolation", Config.UseCloneRef, 4, function(v)
     Config.UseCloneRef = v
 end)
-CreateToggleRow(PageSecurity, "Stealth GUI Mounting (gethui + Opaque Random Name)", Config.StealthGui, 4, function(v)
+CreateToggleRow(PageSecurity, "Stealth GUI Mounting (gethui + Opaque Random Name)", Config.StealthGui, 5, function(v)
     Config.StealthGui = v
 end)
-CreateToggleRow(PageSecurity, "Legacy __namecall Kick Guard (Off by default - Risky)", Config.AntiKick, 5, function(v)
+CreateToggleRow(PageSecurity, "Legacy __namecall Kick Guard (Off by default - Risky)", Config.AntiKick, 6, function(v)
     Config.AntiKick = v
 end)
-CreateToggleRow(PageSecurity, "Legacy __namecall Teleport Guard (Off by default - Risky)", Config.BlockForcedTeleport, 6, function(v)
+CreateToggleRow(PageSecurity, "Legacy __namecall Teleport Guard (Off by default - Risky)", Config.BlockForcedTeleport, 7, function(v)
     Config.BlockForcedTeleport = v
 end)
 
 local DiagCard = CreateElement("TextLabel", {
-    Size = UDim2.new(1, 0, 0, 175),
+    Size = UDim2.new(1, 0, 0, 145),
+    AutomaticSize = Enum.AutomaticSize.Y,
     BackgroundColor3 = Colors.BgCard,
     Text = string.format(
         "%s (%s) — Security Status:\n• Zero-Metamethod Bypass (namecallInstance Safe): %s\n• __namecall Hook Status: DISABLED (Native Instance)\n• cloneref Isolation: %s | gethui: %s\n• Opaque GUI Name: %s\n• hookfunction: %s | decompile: %s | writefile: %s",
@@ -2979,20 +3068,23 @@ local DiagCard = CreateElement("TextLabel", {
     TextColor3 = Colors.TextPrimary,
     Font = Enum.Font.Code,
     TextSize = 11,
+    TextWrapped = true,
     TextXAlignment = Enum.TextXAlignment.Left,
     TextYAlignment = Enum.TextYAlignment.Top,
-    LayoutOrder = 7
+    LayoutOrder = 8
 }, PageSecurity)
 CreateElement("UICorner", { CornerRadius = UDim.new(0, 7) }, DiagCard)
-CreateElement("UIPadding", { PaddingTop = UDim.new(0, 10), PaddingLeft = UDim.new(0, 12) }, DiagCard)
+CreateElement("UIPadding", { PaddingTop = UDim.new(0, 10), PaddingBottom = UDim.new(0, 10), PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12) }, DiagCard)
 
 -- ============================================================================
--- TAB 5: ERROR CONSOLE & JSON CONFIG PERSISTENCE
+-- TAB 7: ERROR CONSOLE & JSON CONFIG PERSISTENCE
 -- ============================================================================
+CreateSectionBanner(PageLogs, "CONSOLE DIAGNOSTICS & JSON CONFIG", "Simpan pengaturan ke JSON, salin riwayat log & pantau status sistem", 1)
+
 local ConfigBtnRow = CreateElement("Frame", {
     Size = UDim2.new(1, 0, 0, 34),
     BackgroundTransparency = 1,
-    LayoutOrder = 1
+    LayoutOrder = 2
 }, PageLogs)
 CreateElement("UIListLayout", {
     FillDirection = Enum.FillDirection.Horizontal,
@@ -3030,19 +3122,31 @@ local ClearLogsBtn = CreateElement("TextButton", {
 CreateElement("UICorner", { CornerRadius = UDim.new(0, 6) }, ClearLogsBtn)
 
 local LogConsole = CreateElement("ScrollingFrame", {
-    Size = UDim2.new(1, 0, 0, 300),
+    Size = UDim2.new(1, 0, 0, 280),
     BackgroundColor3 = Colors.BgCard,
     BorderSizePixel = 0,
     ScrollBarThickness = 4,
     CanvasSize = UDim2.new(0, 0, 0, 0),
     AutomaticCanvasSize = Enum.AutomaticSize.Y,
-    LayoutOrder = 2
+    LayoutOrder = 3
 }, PageLogs)
 CreateElement("UICorner", { CornerRadius = UDim.new(0, 7) }, LogConsole)
 CreateElement("UIListLayout", { Padding = UDim.new(0, 3) }, LogConsole)
 CreateElement("UIPadding", { PaddingTop = UDim.new(0, 6), PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8) }, LogConsole)
 
 OnLogAdded = function(entry)
+    local existing = 0
+    local oldest = nil
+    for _, ch in ipairs(LogConsole:GetChildren()) do
+        if ch:IsA("TextLabel") then
+            existing = existing + 1
+            if not oldest then oldest = ch end
+        end
+    end
+    if existing >= MAX_LOGS and oldest then
+        oldest:Destroy()
+    end
+
     local color = Colors.TextPrimary
     if entry.Level == "WARN" then color = Colors.Warning end
     if entry.Level == "ERROR" then color = Colors.Danger end
@@ -3088,6 +3192,214 @@ TrackConnection(UserInputService.InputBegan:Connect(function(input, gp)
 end))
 
 -- ============================================================================
+-- TAB 8: PROFESSIONAL DEVELOPER INFORMATION & DONATION SUPPORT
+-- ============================================================================
+CreateSectionBanner(PageInfo, "INFORMASI DEVELOPER & DUKUNGAN DONASI", "Portal resmi komunitas, pembaruan script & dukungan kreator BimSakSin Hub", 1)
+
+local CreatorOverviewCard = CreateElement("Frame", {
+    Size = UDim2.new(1, 0, 0, 78),
+    BackgroundColor3 = Colors.BgCard,
+    LayoutOrder = 2
+}, PageInfo)
+CreateElement("UICorner", { CornerRadius = UDim.new(0, 8) }, CreatorOverviewCard)
+CreateElement("UIStroke", { Color = Colors.Border, Thickness = 1.2 }, CreatorOverviewCard)
+
+CreateElement("TextLabel", {
+    Size = UDim2.new(1, -24, 0, 20),
+    Position = UDim2.new(0, 12, 0, 8),
+    BackgroundTransparency = 1,
+    Text = string.format("☃️  %s %s — Official Developer Portal", SCRIPT_META.HubName, GetFormattedScriptVersion()),
+    TextColor3 = Colors.Accent,
+    Font = Enum.Font.GothamBold,
+    TextSize = 12,
+    TextXAlignment = Enum.TextXAlignment.Left
+}, CreatorOverviewCard)
+
+CreateElement("TextLabel", {
+    Size = UDim2.new(1, -24, 0, 42),
+    Position = UDim2.new(0, 12, 0, 28),
+    BackgroundTransparency = 1,
+    Text = "Terima kasih telah menggunakan BimSakSin Hub. Bergabunglah di komunitas resmi untuk mendapatkan update script terbaru, melaporkan bug, atau memberikan dukungan donasi agar developer semakin semangat berkarya.",
+    TextColor3 = Colors.TextPrimary,
+    Font = Enum.Font.Gotham,
+    TextSize = 10,
+    TextWrapped = true,
+    TextXAlignment = Enum.TextXAlignment.Left,
+    TextYAlignment = Enum.TextYAlignment.Top
+}, CreatorOverviewCard)
+
+local function CreateProfessionalLinkCard(parent, badgeTag, titleText, descText, urlText, btnLabel, accentColor, order)
+    local card = CreateElement("Frame", {
+        Size = UDim2.new(1, 0, 0, 74),
+        BackgroundColor3 = Colors.BgCard,
+        LayoutOrder = order
+    }, parent)
+    CreateElement("UICorner", { CornerRadius = UDim.new(0, 8) }, card)
+    CreateElement("UIStroke", { Color = Color3.fromRGB(95, 68, 42), Thickness = 1 }, card)
+
+    local leftStripe = CreateElement("Frame", {
+        Size = UDim2.new(0, 4, 1, -16),
+        Position = UDim2.new(0, 8, 0, 8),
+        BackgroundColor3 = accentColor,
+        BorderSizePixel = 0
+    }, card)
+    CreateElement("UICorner", { CornerRadius = UDim.new(0, 2) }, leftStripe)
+
+    local tagPill = CreateElement("TextLabel", {
+        Size = UDim2.new(0, 76, 0, 18),
+        Position = UDim2.new(0, 20, 0, 8),
+        BackgroundColor3 = Colors.BgSidebar,
+        Text = badgeTag,
+        TextColor3 = accentColor,
+        Font = Enum.Font.GothamBlack,
+        TextSize = 9
+    }, card)
+    CreateElement("UICorner", { CornerRadius = UDim.new(0, 4) }, tagPill)
+
+    CreateElement("TextLabel", {
+        Size = UDim2.new(1, -210, 0, 18),
+        Position = UDim2.new(0, 102, 0, 8),
+        BackgroundTransparency = 1,
+        Text = titleText,
+        TextColor3 = Colors.TextPrimary,
+        Font = Enum.Font.GothamBold,
+        TextSize = 12,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        TextTruncate = Enum.TextTruncate.AtEnd
+    }, card)
+
+    CreateElement("TextLabel", {
+        Size = UDim2.new(1, -135, 0, 16),
+        Position = UDim2.new(0, 20, 0, 29),
+        BackgroundTransparency = 1,
+        Text = descText,
+        TextColor3 = Colors.TextMuted,
+        Font = Enum.Font.Gotham,
+        TextSize = 10,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        TextTruncate = Enum.TextTruncate.AtEnd
+    }, card)
+
+    local urlBox = CreateElement("TextBox", {
+        Size = UDim2.new(1, -135, 0, 20),
+        Position = UDim2.new(0, 20, 0, 47),
+        BackgroundColor3 = Colors.BgSidebar,
+        Text = urlText,
+        TextColor3 = Colors.Accent,
+        Font = Enum.Font.Code,
+        TextSize = 10,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        TextEditable = false,
+        ClearTextOnFocus = false
+    }, card)
+    CreateElement("UICorner", { CornerRadius = UDim.new(0, 4) }, urlBox)
+    CreateElement("UIPadding", { PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 6) }, urlBox)
+
+    local copyBtn = CreateElement("TextButton", {
+        Size = UDim2.new(0, 102, 0, 32),
+        Position = UDim2.new(1, -112, 0.5, -16),
+        BackgroundColor3 = accentColor,
+        Text = btnLabel,
+        TextColor3 = Colors.TextPrimary,
+        Font = Enum.Font.GothamBold,
+        TextSize = 10
+    }, card)
+    CreateElement("UICorner", { CornerRadius = UDim.new(0, 6) }, copyBtn)
+
+    TrackConnection(copyBtn.MouseButton1Click:Connect(function()
+        if type(SafeEnv.setclipboard) == "function" then
+            SafeEnv.setclipboard(urlText)
+            AddLog("INFO", string.format("[Info Dev] Link %s disalin ke clipboard: %s", badgeTag, urlText))
+            copyBtn.Text = "✓ TERSALIN!"
+            copyBtn.BackgroundColor3 = Colors.Success
+            task.delay(1.8, function()
+                if copyBtn and copyBtn.Parent then
+                    copyBtn.Text = btnLabel
+                    copyBtn.BackgroundColor3 = accentColor
+                end
+            end)
+        else
+            pcall(function()
+                urlBox:CaptureFocus()
+                urlBox.SelectionStart = 1
+                urlBox.CursorPosition = #urlText + 1
+            end)
+            AddLog("INFO", string.format("[Info Dev] %s: %s", badgeTag, urlText))
+        end
+    end))
+
+    return card
+end
+
+CreateProfessionalLinkCard(
+    PageInfo,
+    "DISCORD",
+    "Official Discord Server",
+    "Komunitas diskusi, pengumuman update script & bantuan teknis",
+    DEV_INFO.Discord,
+    "SALIN DISCORD",
+    Color3.fromRGB(88, 101, 242),
+    3
+)
+
+CreateProfessionalLinkCard(
+    PageInfo,
+    "DONASI DEV",
+    "Linktr.ee — Dukungan Kreator",
+    "Dukung pengembangan script melalui donasi agar terus update",
+    DEV_INFO.Linktree,
+    "SALIN LINKTR.EE",
+    Color3.fromRGB(34, 158, 92),
+    4
+)
+
+CreateProfessionalLinkCard(
+    PageInfo,
+    "TELEGRAM",
+    "Telegram Official Contact & Info",
+    "Kanal informasi resmi, kontak developer & layanan wiisshop",
+    DEV_INFO.Telegram,
+    "SALIN TELEGRAM",
+    Color3.fromRGB(36, 152, 214),
+    5
+)
+
+local CopyAllLinksBtn = CreateElement("TextButton", {
+    Size = UDim2.new(1, 0, 0, 32),
+    BackgroundColor3 = Colors.AccentDark,
+    Text = "📋 SALIN SEMUA KONTAK & LINK DONASI DEVELOPER",
+    TextColor3 = Colors.TextPrimary,
+    Font = Enum.Font.GothamBold,
+    TextSize = 11,
+    LayoutOrder = 6
+}, PageInfo)
+CreateElement("UICorner", { CornerRadius = UDim.new(0, 7) }, CopyAllLinksBtn)
+CreateElement("UIStroke", { Color = Colors.Border, Thickness = 1 }, CopyAllLinksBtn)
+
+TrackConnection(CopyAllLinksBtn.MouseButton1Click:Connect(function()
+    local bundleText = table.concat({
+        string.format("=== %s (%s) — Official Links ===", SCRIPT_META.HubName, GetFormattedScriptVersion()),
+        "Discord  : " .. DEV_INFO.Discord,
+        "Linktr.ee: " .. DEV_INFO.Linktree,
+        "Telegram : " .. DEV_INFO.Telegram
+    }, "\n")
+    if type(SafeEnv.setclipboard) == "function" then
+        SafeEnv.setclipboard(bundleText)
+        AddLog("INFO", "[Info Dev] Semua link resmi & donasi developer disalin ke clipboard.")
+        CopyAllLinksBtn.Text = "✓ SEMUA LINK RESMI BERHASIL DISALIN!"
+        CopyAllLinksBtn.BackgroundColor3 = Colors.Success
+        task.delay(2.0, function()
+            if CopyAllLinksBtn and CopyAllLinksBtn.Parent then
+                CopyAllLinksBtn.Text = "📋 SALIN SEMUA KONTAK & LINK DONASI DEVELOPER"
+                CopyAllLinksBtn.BackgroundColor3 = Colors.AccentDark
+            end
+        end)
+    else
+        AddLog("INFO", bundleText)
+    end
+end))
+
+-- ============================================================================
 -- 13. ADMIN SMOOTH FLY, UNLIMITED SPEED, CROSS-REALM TP & CUSTOM ESP ENGINE
 -- ============================================================================
 local FeatureRuntime = {
@@ -3119,6 +3431,7 @@ local FeatureRuntime = {
     Esp = {
         Active = false,
         Entries = {}, -- [Player] = { Gui, Highlight, NameFrame, NameLabel, DistLabel, BorderGradient, Conns }
+        CharAddedConns = {}, -- [Player] = RBXScriptConnection (prevents duplicate listeners on toggle)
         RenderConn = nil,
         PlayerAddedConn = nil,
         PlayerRemovingConn = nil,
@@ -3133,47 +3446,6 @@ local function GetLocalCharacterAndParts()
     local hum = char:FindFirstChildOfClass("Humanoid")
     local root = char:FindFirstChild("HumanoidRootPart") or char.PrimaryPart or char:FindFirstChildWhichIsA("BasePart")
     return char, hum, root
-end
-
-local function CreateSectionBanner(parent, titleText, subtitleText, order)
-    local box = CreateElement("Frame", {
-        Size = UDim2.new(1, 0, 0, 38),
-        BackgroundColor3 = Colors.BgSidebar,
-        LayoutOrder = order
-    }, parent)
-    CreateElement("UICorner", { CornerRadius = UDim.new(0, 7) }, box)
-    CreateElement("UIStroke", { Color = Colors.AccentDark, Thickness = 1 }, box)
-
-    local bar = CreateElement("Frame", {
-        Size = UDim2.new(0, 3, 0, 22),
-        Position = UDim2.new(0, 8, 0.5, -11),
-        BackgroundColor3 = Colors.Accent,
-        BorderSizePixel = 0
-    }, box)
-    CreateElement("UICorner", { CornerRadius = UDim.new(0, 2) }, bar)
-
-    CreateElement("TextLabel", {
-        Size = UDim2.new(1, -22, 0, 18),
-        Position = UDim2.new(0, 16, 0, 3),
-        BackgroundTransparency = 1,
-        Text = titleText,
-        TextColor3 = Colors.TextPrimary,
-        Font = Enum.Font.GothamBold,
-        TextSize = 12,
-        TextXAlignment = Enum.TextXAlignment.Left
-    }, box)
-
-    CreateElement("TextLabel", {
-        Size = UDim2.new(1, -22, 0, 14),
-        Position = UDim2.new(0, 16, 0, 20),
-        BackgroundTransparency = 1,
-        Text = subtitleText,
-        TextColor3 = Colors.TextMuted,
-        Font = Enum.Font.Gotham,
-        TextSize = 10,
-        TextXAlignment = Enum.TextXAlignment.Left
-    }, box)
-    return box
 end
 
 local function CreateUnlimitedSpeedInputCard(parent, labelText, initialVal, presets, order, onValueApplied)
@@ -3607,6 +3879,10 @@ local function ClearAllEsp()
         pcall(function() FeatureRuntime.Esp.PlayerRemovingConn:Disconnect() end)
         FeatureRuntime.Esp.PlayerRemovingConn = nil
     end
+    for plr, conn in pairs(FeatureRuntime.Esp.CharAddedConns) do
+        pcall(function() conn:Disconnect() end)
+        FeatureRuntime.Esp.CharAddedConns[plr] = nil
+    end
     for plr, _ in pairs(FeatureRuntime.Esp.Entries) do
         DestroyPlayerEsp(plr)
     end
@@ -3755,15 +4031,19 @@ end
 
 local function SetupPlayerEspTracking(plr)
     if not plr or plr == LocalPlayer then return end
+    if FeatureRuntime.Esp.CharAddedConns[plr] then
+        pcall(function() FeatureRuntime.Esp.CharAddedConns[plr]:Disconnect() end)
+        FeatureRuntime.Esp.CharAddedConns[plr] = nil
+    end
     if plr.Character then
         task.spawn(AttachEspToCharacter, plr, plr.Character)
     end
-    plr.CharacterAdded:Connect(function(newChar)
+    FeatureRuntime.Esp.CharAddedConns[plr] = TrackConnection(plr.CharacterAdded:Connect(function(newChar)
         if FeatureRuntime.Esp.Active then
             task.wait(0.15)
             AttachEspToCharacter(plr, newChar)
         end
-    end)
+    end))
 end
 
 local function SetCustomEspEnabled(enableState)
@@ -3789,6 +4069,10 @@ local function SetCustomEspEnabled(enableState)
             end
         end))
         FeatureRuntime.Esp.PlayerRemovingConn = TrackConnection(Players.PlayerRemoving:Connect(function(plr)
+            if FeatureRuntime.Esp.CharAddedConns[plr] then
+                pcall(function() FeatureRuntime.Esp.CharAddedConns[plr]:Disconnect() end)
+                FeatureRuntime.Esp.CharAddedConns[plr] = nil
+            end
             DestroyPlayerEsp(plr)
         end))
     end
@@ -3830,25 +4114,24 @@ local function SetCustomEspEnabled(enableState)
 end
 
 -- ============================================================================
--- TAB 6 UI: INTERACTIVE FLY, UNLIMITED SPEED, CROSS-REALM TP & CUSTOM ESP
+-- TAB 3 UI: PLAYER MOVEMENT (ADMIN SMOOTH FLY & UNLIMITED WALKSPEED)
 -- ============================================================================
--- SECTION 1: ADMIN SMOOTH CAMERA-ANALOG FLY
-CreateSectionBanner(PagePlayer, "1. ADMIN SMOOTH FLY (ANALOG KAMERA HALUS)", "WASD / Analog + Space/E (Naik) + Ctrl/Q (Turun) | Tanpa Batas Speed", 1)
+CreateSectionBanner(PageMovement, "ADMIN SMOOTH FLY (ANALOG KAMERA HALUS)", "WASD / Analog + Space/E (Naik) + Ctrl/Q (Turun) | Tanpa Batas Speed", 1)
 
-CreateToggleRow(PagePlayer, "Aktifkan Admin Smooth Fly", Config.FlyEnabled, 2, function(v)
+CreateToggleRow(PageMovement, "Aktifkan Admin Smooth Fly", Config.FlyEnabled, 2, function(v)
     SetAdminFlyEnabled(v)
 end)
 
-CreateToggleRow(PagePlayer, "Fly No-Clip (Tembus Dinding & Objek Map)", Config.FlyNoClip, 3, function(v)
+CreateToggleRow(PageMovement, "Fly No-Clip (Tembus Dinding & Objek Map)", Config.FlyNoClip, 3, function(v)
     Config.FlyNoClip = v
 end)
 
-CreateUnlimitedSpeedInputCard(PagePlayer, "Fly Speed", Config.FlySpeed, {50, 150, 350, 800, 2000}, 4, function(newSpeed)
+CreateUnlimitedSpeedInputCard(PageMovement, "Fly Speed", Config.FlySpeed, {50, 150, 350, 800, 2000}, 4, function(newSpeed)
     Config.FlySpeed = newSpeed
     AddLog("INFO", "[Admin Fly] Kecepatan Fly diatur ke: " .. tostring(newSpeed))
 end)
 
-CreateStepperSlider(PagePlayer, "Kehalusan Analog Kamera (Smoothness)", 0.05, 1.0, 0.05, Config.FlySmoothness, "", 5, function(val)
+CreateStepperSlider(PageMovement, "Kehalusan Analog Kamera (Smoothness)", 0.05, 1.0, 0.05, Config.FlySmoothness, "", 5, function(val)
     Config.FlySmoothness = val
 end)
 
@@ -3857,7 +4140,7 @@ local FlyAltRow = CreateElement("Frame", {
     Size = UDim2.new(1, 0, 0, 30),
     BackgroundTransparency = 1,
     LayoutOrder = 6
-}, PagePlayer)
+}, PageMovement)
 CreateElement("UIListLayout", {
     FillDirection = Enum.FillDirection.Horizontal,
     Padding = UDim.new(0, 6)
@@ -3891,14 +4174,13 @@ TrackConnection(FlyDownBtn.MouseButton1Down:Connect(function() FeatureRuntime.Fl
 TrackConnection(FlyDownBtn.MouseButton1Up:Connect(function() FeatureRuntime.Fly.DescendHeld = false end))
 TrackConnection(FlyDownBtn.MouseLeave:Connect(function() FeatureRuntime.Fly.DescendHeld = false end))
 
--- SECTION 2: UNLIMITED WALKSPEED / SPEED HACK
-CreateSectionBanner(PagePlayer, "2. UNLIMITED WALKSPEED (SPEED HACK TANPA BATAS)", "Ketik angka kecepatan bebas atau pilih preset cepat", 7)
+CreateSectionBanner(PageMovement, "UNLIMITED WALKSPEED (SPEED HACK TANPA BATAS)", "Ketik angka kecepatan bebas atau pilih preset cepat", 7)
 
-CreateToggleRow(PagePlayer, "Aktifkan Unlimited WalkSpeed", Config.WalkSpeedEnabled, 8, function(v)
+CreateToggleRow(PageMovement, "Aktifkan Unlimited WalkSpeed", Config.WalkSpeedEnabled, 8, function(v)
     SetUnlimitedWalkSpeedEnabled(v)
 end)
 
-CreateUnlimitedSpeedInputCard(PagePlayer, "WalkSpeed", Config.WalkSpeedValue, {16, 50, 120, 300, 1000}, 9, function(newWalkSpeed)
+CreateUnlimitedSpeedInputCard(PageMovement, "WalkSpeed", Config.WalkSpeedValue, {16, 50, 120, 300, 1000}, 9, function(newWalkSpeed)
     Config.WalkSpeedValue = newWalkSpeed
     if Config.WalkSpeedEnabled then
         ApplyWalkSpeedNow()
@@ -3906,8 +4188,10 @@ CreateUnlimitedSpeedInputCard(PagePlayer, "WalkSpeed", Config.WalkSpeedValue, {1
     AddLog("INFO", "[WalkSpeed] Kecepatan lari diatur ke: " .. tostring(newWalkSpeed))
 end)
 
--- SECTION 3: UNLIMITED CROSS-REALM / MULTI-WORLD PLAYER TELEPORT
-CreateSectionBanner(PagePlayer, "3. TELEPORT PEMAIN TANPA BATAS JARAK & DUNIA", "Menjangkau pemain di koordinat/sub-dunia manapun dalam map", 10)
+-- ============================================================================
+-- TAB 4 UI: WORLD TELEPORT & CUSTOM UNLIMITED ESP
+-- ============================================================================
+CreateSectionBanner(PageVisuals, "TELEPORT PEMAIN TANPA BATAS JARAK & DUNIA", "Menjangkau pemain di koordinat/sub-dunia manapun dalam map", 1)
 
 local SelectedPlayerLbl = CreateElement("TextLabel", {
     Size = UDim2.new(1, 0, 0, 28),
@@ -3916,15 +4200,15 @@ local SelectedPlayerLbl = CreateElement("TextLabel", {
     TextColor3 = Colors.Accent,
     Font = Enum.Font.GothamSemibold,
     TextSize = 11,
-    LayoutOrder = 11
-}, PagePlayer)
+    LayoutOrder = 2
+}, PageVisuals)
 CreateElement("UICorner", { CornerRadius = UDim.new(0, 6) }, SelectedPlayerLbl)
 
 local TpActionRow = CreateElement("Frame", {
     Size = UDim2.new(1, 0, 0, 32),
     BackgroundTransparency = 1,
-    LayoutOrder = 12
-}, PagePlayer)
+    LayoutOrder = 3
+}, PageVisuals)
 CreateElement("UIListLayout", {
     FillDirection = Enum.FillDirection.Horizontal,
     Padding = UDim.new(0, 6)
@@ -3961,14 +4245,14 @@ local RefreshPlayersBtn = CreateElement("TextButton", {
 CreateElement("UICorner", { CornerRadius = UDim.new(0, 6) }, RefreshPlayersBtn)
 
 local PlayerListScroll = CreateElement("ScrollingFrame", {
-    Size = UDim2.new(1, 0, 0, 130),
+    Size = UDim2.new(1, 0, 0, 120),
     BackgroundColor3 = Colors.BgCard,
     BorderSizePixel = 0,
     ScrollBarThickness = 4,
     CanvasSize = UDim2.new(0, 0, 0, 0),
     AutomaticCanvasSize = Enum.AutomaticSize.Y,
-    LayoutOrder = 13
-}, PagePlayer)
+    LayoutOrder = 4
+}, PageVisuals)
 CreateElement("UICorner", { CornerRadius = UDim.new(0, 7) }, PlayerListScroll)
 CreateElement("UIListLayout", { Padding = UDim.new(0, 4) }, PlayerListScroll)
 CreateElement("UIPadding", { PaddingTop = UDim.new(0, 6), PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 6) }, PlayerListScroll)
@@ -4053,22 +4337,21 @@ if Players then
 end
 RebuildTeleportPlayerList()
 
--- SECTION 4: CUSTOM UNLIMITED-DISTANCE ESP
-CreateSectionBanner(PagePlayer, "4. ESP PEMAIN TANPA BATAS JARAK", "Nama Merah (Hitam Doff + Garis Putih Halus), Jarak Kuning, Tubuh Merah", 14)
+CreateSectionBanner(PageVisuals, "ESP PEMAIN TANPA BATAS JARAK", "Nama Merah (Hitam Doff + Garis Putih Halus), Jarak Kuning, Tubuh Merah", 5)
 
-CreateToggleRow(PagePlayer, "Aktifkan Master ESP (Tanpa Batas Jarak)", Config.EspEnabled, 15, function(v)
+CreateToggleRow(PageVisuals, "Aktifkan Master ESP (Tanpa Batas Jarak)", Config.EspEnabled, 6, function(v)
     SetCustomEspEnabled(v)
 end)
 
-CreateToggleRow(PagePlayer, "Tampilkan ESP Nama Merah (Latar Hitam Doff + Border Putih Bergerak)", Config.EspShowName, 16, function(v)
+CreateToggleRow(PageVisuals, "Tampilkan ESP Nama Merah (Latar Hitam Doff + Border Putih Bergerak)", Config.EspShowName, 7, function(v)
     Config.EspShowName = v
 end)
 
-CreateToggleRow(PagePlayer, "Tampilkan ESP Jarak Kuning (Meter)", Config.EspShowDistance, 17, function(v)
+CreateToggleRow(PageVisuals, "Tampilkan ESP Jarak Kuning (Meter)", Config.EspShowDistance, 8, function(v)
     Config.EspShowDistance = v
 end)
 
-CreateToggleRow(PagePlayer, "Tampilkan Highlight Tubuh Avatar Merah", Config.EspShowBody, 18, function(v)
+CreateToggleRow(PageVisuals, "Tampilkan Highlight Tubuh Avatar Merah", Config.EspShowBody, 9, function(v)
     Config.EspShowBody = v
 end)
 
@@ -4098,4 +4381,4 @@ TrackConnection(CloseBtn.MouseButton1Click:Connect(CleanupAll))
 SwitchTab("Export")
 RefreshRemoteCopyControls()
 InstallSecurityAndRemoteHooks()
-AddLog("INFO", string.format("%s %s (Christmas Luxury Edition) siap! Klik Floating Toggle ☃️ untuk membuka panel menu.", SCRIPT_META.HubName, GetFormattedScriptVersion()))
+AddLog("INFO", string.format("%s %s (Christmas Edition ☃️) siap! Klik Floating Toggle ☃️ untuk membuka panel menu.", SCRIPT_META.HubName, GetFormattedScriptVersion()))

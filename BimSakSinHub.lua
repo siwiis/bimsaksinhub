@@ -221,10 +221,14 @@ local DefaultConfig = {
     SmartBrainBehaviorClone = true, -- Tiru otomatis kegunaan script setiap Part/Object dalam map
     AutoRunFullCopyOnRemoteStart = true, -- Saat klik Mulai Remote Copy, langsung baca full map & export .rbxlx
     IncludeNilInstances = true,  -- Pulihkan script & remote tersembunyi di nil parent
-    ZeroMetamethodMode = true,   -- Default ON: never hooks game.__namecall/__index (bypasses namecallInstance detector)
-    AntiKick = false,            -- Client __namecall Kick hook disabled by default to avoid namecallInstance detector
-    BlockForcedTeleport = false, -- Client __namecall Teleport hook disabled by default to avoid namecallInstance detector
-    AntiScan = true,             -- Uses gethui() + protect_gui() + cloneref() without __index/__namecall metamethod hooks
+    ZeroMetamethodMode = true,      -- Default ON: never hooks game.__namecall/__index (bypasses namecallInstance detector)
+    SmartAdaptiveAntiDetect = true, -- Otak Pintar Anti-Detect: otomatis baca jenis Anti-Cheat di setiap map & sesuaikan proteksi
+    ActiveTrapFirewall = true,      -- Blokir otomatis remote jebakan / flag / ban / telemetry saat meremote copy atau memakai fitur
+    StealthMovementShield = true,   -- Mode Fly & WalkSpeed tanpa BodyVelocity/BodyGyro/PlatformStand & anti-property detector
+    NeutralizeClientACLogs = true,  -- Isolasi/bisukan sinyal error/console trap anti-cheat map (ScriptContext.Error / LogService)
+    AntiKick = false,               -- Client __namecall Kick hook disabled by default to avoid namecallInstance detector
+    BlockForcedTeleport = false,    -- Client __namecall Teleport hook disabled by default to avoid namecallInstance detector
+    AntiScan = true,                -- Uses gethui() + protect_gui() + cloneref() without __index/__namecall metamethod hooks
     HoneypotFilter = true,
     UseCloneRef = true,
     StealthGui = true,
@@ -302,8 +306,22 @@ local State = {
         Index = false,
         DirectMethod = false,
         ErrorGuard = false,
+    },
+    SmartAC = {
+        Scanned = false,
+        IsScanning = false,
+        LastScanTime = "Belum Scan",
+        PlaceId = 0,
+        ThreatLevel = "SCANNING...",
+        DetectedModels = {},
+        DetectedModelMap = {},
+        ActiveCountermeasures = {},
+        TrapRemotesBlocked = 0,
+        ACSignalsMuted = 0,
     }
 }
+
+local OnSecurityUpdated = nil
 
 local MAX_LOGS = 180
 local MAX_REMOTE_LOGS = 220
@@ -390,26 +408,67 @@ end
 LoadConfig()
 
 -- ============================================================================
--- 3. REMOTE HONEYPOT & PER-MAP ANTI-CHEAT DETECTOR
+-- 3. REMOTE HONEYPOT & PER-MAP ANTI-CHEAT DETECTOR (KEYWORD + HEURISTIC BRAIN)
 -- ============================================================================
 local HONEYPOT_KEYWORDS = {
-    "anticheat", "anti_cheat", "anti-cheat",
-    "honeypot", "honey_pot", "trap", "decoy",
-    "banremote", "ban_player", "banplayer", "autobans",
-    "kickplayer", "kick_player", "kickremote",
-    "exploit", "cheater", "hacker", "tamper", "inject",
-    "detect", "flagplayer", "flag_player", "punish",
-    "telemetry", "ac_log", "ac_report", "security_log",
-    "integrity", "handshake_fail", "adonis", "hdadmin", "kohl"
+    "anticheat", "anti_cheat", "anti-cheat", "antiexploit", "anti_exploit",
+    "honeypot", "honey_pot", "honeytrap", "trap", "decoy", "bait",
+    "banremote", "ban_player", "banplayer", "autobans", "permban", "shadowban",
+    "kickplayer", "kick_player", "kickremote", "autokick",
+    "exploit", "exploiter", "cheater", "cheat_detect", "hacker", "tamper", "inject", "executor",
+    "detect", "detection", "flagplayer", "flag_player", "flagremote", "punish", "violation",
+    "telemetry", "ac_log", "ac_report", "ac_flag", "ac_check", "ac_verify", "ac_ping",
+    "sec_log", "sec_check", "security_log", "security_check", "serverguard",
+    "integrity", "handshake_fail", "sanity_check", "sanitycheck", "watchdog", "detour",
+    "adonis", "hdadmin", "kohl", "kronos", "novus", "vanguard", "byfron", "hyperion"
 }
 
-local function ClassifyRemoteSecurity(remoteName, remotePath)
-    local combined = string.lower(tostring(remoteName or "") .. "." .. tostring(remotePath or ""))
+local SUSPICIOUS_AC_CONTAINERS = {
+    "anticheat", "anti_cheat", "anti-cheat", "antiexploit", "security", "serverguard",
+    "ac_system", "ac_remotes", "detection", "moderation", "admin_ac", "watchdog"
+}
+
+-- Populated dynamically by SmartAntiCheatEngine when scanning map scripts & remotes
+local HeuristicTrapRemotes = setmetatable({}, { __mode = "k" })
+local HeuristicTrapPaths = {}
+
+local function ClassifyRemoteSecurity(remoteName, remotePath, remoteInst)
+    if remoteInst then
+        local safeRef = SafeCloneRef(remoteInst)
+        local heuristicReason = HeuristicTrapRemotes[safeRef] or HeuristicTrapRemotes[remoteInst]
+        if heuristicReason then
+            return true, heuristicReason
+        end
+    end
+
+    local pathStr = tostring(remotePath or "")
+    if #pathStr > 0 and HeuristicTrapPaths[pathStr] then
+        return true, HeuristicTrapPaths[pathStr]
+    end
+
+    local lowerName = string.lower(tostring(remoteName or ""))
+    local lowerPath = string.lower(pathStr)
+    local combined = lowerName .. "." .. lowerPath
+
     for _, kw in ipairs(HONEYPOT_KEYWORDS) do
         if string.find(combined, kw, 1, true) then
             return true, kw
         end
     end
+
+    -- Check if parent folder/hierarchy belongs to an Anti-Cheat / Security container
+    for _, folderKw in ipairs(SUSPICIOUS_AC_CONTAINERS) do
+        if string.find(lowerPath, folderKw, 1, true) then
+            return true, "container:" .. folderKw
+        end
+    end
+
+    -- Prefix/Suffix pattern checks (e.g. AC_*, *_AC, Sec_*, Trap_*)
+    if string.match(lowerName, "^ac[_%-]") or string.match(lowerName, "[_%-]ac$")
+        or string.match(lowerName, "^sec[_%-]") or string.match(lowerName, "^anti[_%-]") then
+        return true, "pattern:" .. lowerName
+    end
+
     return false, nil
 end
 
@@ -664,7 +723,7 @@ local function SafeGetDescendantsYielded(rootInst, passNum, labelPrefix)
 end
 
 -- ============================================================================
--- 6. MULTI-LAYER ANTI-DETECT & ANTI-SECURITY SHIELD (REMOTE + PER-MAP)
+-- 6. MULTI-LAYER ANTI-DETECT & SMART ADAPTIVE PER-MAP ANTI-CHEAT ENGINE
 -- ============================================================================
 local function IsHiddenProtectedGui(obj)
     if not obj then return false end
@@ -676,6 +735,481 @@ local function IsHiddenProtectedGui(obj)
     return false
 end
 
+local SmartAntiCheatEngine = {
+    WatcherStarted = false,
+    LastScanClock = 0,
+    OriginalPartCollide = setmetatable({}, { __mode = "k" }),
+}
+
+function SmartAntiCheatEngine.HasModel(modelKey)
+    return State.SmartAC.DetectedModelMap[modelKey] == true
+end
+
+function SmartAntiCheatEngine.NotifyUi()
+    if type(OnSecurityUpdated) == "function" then
+        pcall(OnSecurityUpdated)
+    end
+end
+
+-- Safely mute/disable non-core game anti-cheat listeners on a signal using getconnections()
+function SmartAntiCheatEngine.MuteSignalConnections(signalObj, reasonLabel)
+    if not signalObj or type(SafeEnv.getconnections) ~= "function" then
+        return 0
+    end
+    local muted = 0
+    local okConns, conns = pcall(SafeEnv.getconnections, signalObj)
+    if okConns and type(conns) == "table" then
+        for _, conn in ipairs(conns) do
+            pcall(function()
+                -- Never touch C closures belonging to Roblox CorePackages / CoreGui
+                local isLua = true
+                if type(SafeEnv.islclosure) == "function" and type(conn.Function) == "function" then
+                    local okL, resL = pcall(SafeEnv.islclosure, conn.Function)
+                    isLua = (okL and resL == true)
+                end
+                if isLua and type(conn.Disable) == "function" then
+                    conn:Disable()
+                    muted = muted + 1
+                    State.SmartAC.ACSignalsMuted = State.SmartAC.ACSignalsMuted + 1
+                end
+            end)
+        end
+    end
+    return muted
+end
+
+-- Protect local Character, Humanoid & HumanoidRootPart against property/child anti-cheat traps
+function SmartAntiCheatEngine.ProtectLocalCharacter(char)
+    if not char or not Config.SmartAdaptiveAntiDetect then return end
+    pcall(function()
+        -- Mute game-owned ChildAdded / DescendantAdded traps on Character & RootPart
+        if SmartAntiCheatEngine.HasModel("BodyMoverWatcher") or Config.StealthMovementShield then
+            SmartAntiCheatEngine.MuteSignalConnections(char.ChildAdded, "Char.ChildAdded")
+            SmartAntiCheatEngine.MuteSignalConnections(char.DescendantAdded, "Char.DescendantAdded")
+        end
+
+        local root = char:FindFirstChild("HumanoidRootPart")
+        if root then
+            if SmartAntiCheatEngine.HasModel("BodyMoverWatcher") or Config.StealthMovementShield then
+                SmartAntiCheatEngine.MuteSignalConnections(root.ChildAdded, "HRP.ChildAdded")
+                SmartAntiCheatEngine.MuteSignalConnections(root.DescendantAdded, "HRP.DescendantAdded")
+            end
+        end
+
+        local hum = char:FindFirstChildOfClass("Humanoid")
+        if hum then
+            if SmartAntiCheatEngine.HasModel("WalkSpeedPropertyAC") or Config.StealthMovementShield then
+                SmartAntiCheatEngine.MuteSignalConnections(hum:GetPropertyChangedSignal("WalkSpeed"), "Hum.WalkSpeed")
+                SmartAntiCheatEngine.MuteSignalConnections(hum:GetPropertyChangedSignal("JumpPower"), "Hum.JumpPower")
+                SmartAntiCheatEngine.MuteSignalConnections(hum:GetPropertyChangedSignal("JumpHeight"), "Hum.JumpHeight")
+                SmartAntiCheatEngine.MuteSignalConnections(hum:GetPropertyChangedSignal("PlatformStand"), "Hum.PlatformStand")
+            end
+        end
+
+        if SmartAntiCheatEngine.HasModel("NoClipCollideAC") and Config.FlyNoClip then
+            for _, part in ipairs(char:GetDescendants()) do
+                if part:IsA("BasePart") then
+                    SmartAntiCheatEngine.MuteSignalConnections(part:GetPropertyChangedSignal("CanCollide"), "Part.CanCollide")
+                end
+            end
+        end
+    end)
+end
+
+-- Neutralize client-side Error/Console anti-cheat traps before scanning/decompiling or remote copying
+function SmartAntiCheatEngine.NeutralizeClientErrorTraps()
+    if not Config.NeutralizeClientACLogs then return end
+    pcall(function()
+        if ScriptContext and ScriptContext.Error then
+            SmartAntiCheatEngine.MuteSignalConnections(ScriptContext.Error, "ScriptContext.Error")
+        end
+    end)
+    pcall(function()
+        local LogService = GetService("LogService")
+        if LogService and LogService.MessageOut then
+            SmartAntiCheatEngine.MuteSignalConnections(LogService.MessageOut, "LogService.MessageOut")
+        end
+    end)
+    pcall(function()
+        if CoreGui and CoreGui.DescendantAdded then
+            SmartAntiCheatEngine.MuteSignalConnections(CoreGui.DescendantAdded, "CoreGui.DescendantAdded")
+        end
+    end)
+end
+
+-- Analyze text/constants of a client script to fingerprint what anti-cheat model the map uses
+function SmartAntiCheatEngine.InspectScriptForACSignatures(scrObj, foundMap, foundList)
+    local combinedText = ""
+    local scrName = ""
+    local scrPath = GetSafeFullName(scrObj)
+    pcall(function()
+        scrName = scrObj.Name
+        combinedText = string.lower(scrName .. " " .. scrPath)
+    end)
+
+    -- 1. Check direct source if readable
+    local okSrc, rawSrc = pcall(function() return scrObj.Source end)
+    if okSrc and type(rawSrc) == "string" and #rawSrc > 0 then
+        combinedText = combinedText .. "\n" .. string.lower(string.sub(rawSrc, 1, 16384))
+    elseif type(SafeEnv.getconstants) == "function" then
+        -- 2. Otherwise inspect bytecode constants safely without calling decompile()
+        local okC, consts = pcall(SafeEnv.getconstants, scrObj)
+        if okC and type(consts) == "table" then
+            local strBuf = {}
+            for i = 1, math.min(#consts, 120) do
+                if type(consts[i]) == "string" and #consts[i] <= 120 then
+                    table.insert(strBuf, string.lower(consts[i]))
+                end
+            end
+            if #strBuf > 0 then
+                combinedText = combinedText .. "\n" .. table.concat(strBuf, " ")
+            end
+        end
+    end
+
+    if #combinedText == 0 then return end
+
+    local function RegisterModel(key, displayName)
+        if not foundMap[key] then
+            foundMap[key] = true
+            table.insert(foundList, displayName)
+        end
+    end
+
+    -- Fingerprint 1: Admin / Commercial Framework Anti-Cheat
+    if string.find(combinedText, "adonis", 1, true) or string.find(combinedText, "__adonis", 1, true) then
+        RegisterModel("AdminFramework", "Adonis Anti-Cheat / Client Guard")
+    elseif string.find(combinedText, "hdadmin", 1, true) or string.find(combinedText, "hd admin", 1, true) then
+        RegisterModel("AdminFramework", "HD Admin Security Guard")
+    elseif string.find(combinedText, "kohl", 1, true) or string.find(combinedText, "kronos", 1, true) or string.find(combinedText, "vanguard", 1, true) then
+        RegisterModel("AdminFramework", "Framework Admin Anti-Cheat")
+    elseif string.find(combinedText, "anticheat", 1, true) or string.find(combinedText, "anti_cheat", 1, true) or string.find(combinedText, "antiexploit", 1, true) then
+        RegisterModel("AdminFramework", "Custom Map Anti-Cheat Script (" .. scrName .. ")")
+    end
+
+    -- Fingerprint 2: BodyMover / Fly Instance Injection Detector
+    if string.find(combinedText, "bodyvelocity", 1, true) or string.find(combinedText, "bodygyro", 1, true)
+        or string.find(combinedText, "bodyposition", 1, true) or string.find(combinedText, "linearvelocity", 1, true) then
+        RegisterModel("BodyMoverWatcher", "Fly / BodyMover Instance Detector")
+    end
+
+    -- Fingerprint 3: Humanoid Property Lock Detector (WalkSpeed / JumpPower / PlatformStand)
+    if (string.find(combinedText, "walkspeed", 1, true) or string.find(combinedText, "jumppower", 1, true) or string.find(combinedText, "platformstand", 1, true))
+        and (string.find(combinedText, "kick", 1, true) or string.find(combinedText, "getpropertychangedsignal", 1, true)
+        or string.find(combinedText, "anticheat", 1, true) or string.find(combinedText, "exploit", 1, true) or string.find(combinedText, "detect", 1, true)) then
+        RegisterModel("WalkSpeedPropertyAC", "Humanoid WalkSpeed / PlatformStand Property AC")
+    end
+
+    -- Fingerprint 4: Teleport / Speed Magnitude Rubberband AC
+    if (string.find(combinedText, "magnitude", 1, true) or string.find(combinedText, "assemblylinearvelocity", 1, true))
+        and (string.find(combinedText, "teleport", 1, true) or string.find(combinedText, "speed", 1, true)
+        or string.find(combinedText, "rubberband", 1, true) or string.find(combinedText, "kick", 1, true)) then
+        RegisterModel("TeleportMagnitudeAC", "Velocity & Teleport Magnitude Delta AC")
+    end
+
+    -- Fingerprint 5: NoClip / CanCollide Integrity AC
+    if string.find(combinedText, "cancollide", 1, true)
+        and (string.find(combinedText, "noclip", 1, true) or string.find(combinedText, "getpropertychangedsignal", 1, true)
+        or string.find(combinedText, "anticheat", 1, true) or string.find(combinedText, "detect", 1, true)) then
+        RegisterModel("NoClipCollideAC", "NoClip / CanCollide Integrity AC")
+    end
+
+    -- Fingerprint 6: Hook / Metamethod / GC / Memory Integrity AC
+    if string.find(combinedText, "__namecall", 1, true) or string.find(combinedText, "namecallinstance", 1, true)
+        or string.find(combinedText, "hookfunction", 1, true) or string.find(combinedText, "getgc", 1, true)
+        or string.find(combinedText, "gettotalmemoryusage", 1, true) or string.find(combinedText, "debug.info", 1, true) then
+        RegisterModel("HookIntegrityAC", "Metamethod / Hook / Memory Integrity AC")
+    end
+
+    -- Fingerprint 7: GUI / CoreGui / ESP Scanner AC
+    if string.find(combinedText, "coregui", 1, true) or string.find(combinedText, "preloadasync", 1, true)
+        or string.find(combinedText, "highlight", 1, true) or string.find(combinedText, "billboardgui", 1, true) then
+        if string.find(combinedText, "kick", 1, true) or string.find(combinedText, "detect", 1, true)
+            or string.find(combinedText, "anticheat", 1, true) or string.find(combinedText, "exploit", 1, true) then
+            RegisterModel("GuiScannerAC", "CoreGui / Visual ESP / PreloadAsync Scanner AC")
+        end
+    end
+
+    -- Fingerprint 8: Client Punisher / Kick / Crash AC & Associated Trap Remotes
+    if string.find(combinedText, ":kick(", 1, true) or string.find(combinedText, "ban", 1, true)
+        or string.find(combinedText, "flag", 1, true) or string.find(combinedText, "punish", 1, true) then
+        RegisterModel("ClientPunisherAC", "Client Kick / Flag / Punisher Routine")
+        -- Mark any RemoteEvent/RemoteFunction referenced inside this AC script as a Heuristic Trap Remote!
+        for remoteIdent in string.gmatch(combinedText, "([%w_]+)%s*:%s*fireserver") do
+            local matches = Cache.RemoteByName[remoteIdent]
+            if matches then
+                for _, rEntry in ipairs(matches) do
+                    HeuristicTrapRemotes[rEntry.Instance] = "ac_script_caller:" .. scrName
+                    HeuristicTrapPaths[rEntry.Path] = "ac_script_caller:" .. scrName
+                end
+            end
+        end
+    end
+end
+
+-- Automatically configure and activate the exact countermeasures needed for the scanned map
+function SmartAntiCheatEngine.AdaptCountermeasures()
+    local countermeasures = {}
+    local m = State.SmartAC.DetectedModelMap
+
+    -- 1. Always enforce Zero-Metamethod Native Instance Shield if HookIntegrityAC is found or default enabled
+    if Config.ZeroMetamethodMode or m["HookIntegrityAC"] then
+        Config.ZeroMetamethodMode = true
+        table.insert(countermeasures, "Zero-Metamethod Shield (Native __namecall/__index)")
+    end
+
+    -- 2. Always enforce gethui() + Opaque Random Identity + cloneref Isolation
+    if Config.StealthGui or m["GuiScannerAC"] then
+        table.insert(countermeasures, "Stealth GUI & ESP Isolation (gethui + Opaque ID)")
+    end
+    if Config.UseCloneRef then
+        table.insert(countermeasures, "cloneref Weak-Table Reference Isolation")
+    end
+
+    -- 3. Active Remote Trap Firewall
+    if Config.ActiveTrapFirewall or m["RemoteTrapAC"] or m["AdminFramework"] or m["ClientPunisherAC"] then
+        table.insert(countermeasures, "Active Remote Trap Firewall (Blokir Ban/Flag/Honeypot)")
+    end
+
+    -- 4. Adaptive Stealth Movement & Physics Protection
+    if Config.StealthMovementShield or m["BodyMoverWatcher"] or m["WalkSpeedPropertyAC"] or m["TeleportMagnitudeAC"] or m["NoClipCollideAC"] then
+        table.insert(countermeasures, "Zero-BodyMover Stealth CFrame Fly & Anti-Property Speed")
+    end
+
+    -- 5. Client Error/Console Signal Neutralizer
+    if Config.NeutralizeClientACLogs or m["ErrorLogTrapAC"] then
+        SmartAntiCheatEngine.NeutralizeClientErrorTraps()
+        table.insert(countermeasures, "Client Error/Console Trap Silencer")
+    end
+
+    -- 6. Protect currently spawned character immediately
+    if LocalPlayer and LocalPlayer.Character then
+        SmartAntiCheatEngine.ProtectLocalCharacter(LocalPlayer.Character)
+    end
+
+    State.SmartAC.ActiveCountermeasures = countermeasures
+    SmartAntiCheatEngine.NotifyUi()
+end
+
+-- Full-Map Smart Anti-Cheat Fingerprint Scanner (Yielded / Zero-Freeze)
+function SmartAntiCheatEngine.ScanMap(forceRescan)
+    if State.SmartAC.IsScanning then return end
+    if State.SmartAC.Scanned and not forceRescan and (os.clock() - SmartAntiCheatEngine.LastScanClock) < 8 then
+        return
+    end
+
+    State.SmartAC.IsScanning = true
+    State.SmartAC.ThreatLevel = "SCANNING MAP..."
+    SmartAntiCheatEngine.NotifyUi()
+
+    local foundMap = {}
+    local foundList = {}
+    local trapRemotesCount = 0
+
+    local function RegisterModel(key, displayName)
+        if not foundMap[key] then
+            foundMap[key] = true
+            table.insert(foundList, displayName)
+        end
+    end
+
+    pcall(function()
+        local scanRoots = {}
+        local rootNames = { "ReplicatedStorage", "ReplicatedFirst", "StarterPlayer", "StarterGui", "Workspace" }
+        for _, sName in ipairs(rootNames) do
+            local svc = GetService(sName)
+            if svc then table.insert(scanRoots, svc) end
+        end
+        if LocalPlayer then
+            local pScripts = LocalPlayer:FindFirstChildOfClass("PlayerScripts")
+            if pScripts then table.insert(scanRoots, pScripts) end
+            local pGui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
+            if pGui then table.insert(scanRoots, pGui) end
+        end
+
+        local itemsChecked = 0
+        local lastYield = os.clock()
+
+        local function ProcessObject(obj)
+            if not obj or IsHiddenProtectedGui(obj) then return end
+            itemsChecked = itemsChecked + 1
+            if (itemsChecked % 140) == 0 and (os.clock() - lastYield) >= 0.006 then
+                task.wait()
+                lastYield = os.clock()
+            end
+
+            local okInfo, className, objName = pcall(function()
+                return obj.ClassName, obj.Name
+            end)
+            if not okInfo or not className then return end
+
+            local lowerName = string.lower(tostring(objName or ""))
+
+            -- Check folder/script/remote names for framework signatures
+            if string.find(lowerName, "adonis", 1, true) then
+                RegisterModel("AdminFramework", "Adonis Anti-Cheat Framework")
+            elseif string.find(lowerName, "hdadmin", 1, true) then
+                RegisterModel("AdminFramework", "HD Admin Security")
+            elseif string.find(lowerName, "anticheat", 1, true) or string.find(lowerName, "anti_cheat", 1, true)
+                or string.find(lowerName, "antiexploit", 1, true) or string.find(lowerName, "serverguard", 1, true) then
+                RegisterModel("AdminFramework", "Map Anti-Cheat Module (" .. tostring(objName) .. ")")
+            end
+
+            if className == "LocalScript" or className == "ModuleScript" or className == "Script" then
+                SmartAntiCheatEngine.InspectScriptForACSignatures(obj, foundMap, foundList)
+            elseif className == "RemoteEvent" or className == "RemoteFunction" or className == "UnreliableRemoteEvent" then
+                local rPath = GetSafeFullName(obj)
+                local isTrap, trapReason = ClassifyRemoteSecurity(objName, rPath, obj)
+                if isTrap then
+                    trapRemotesCount = trapRemotesCount + 1
+                    HeuristicTrapRemotes[SafeCloneRef(obj)] = trapReason
+                    HeuristicTrapPaths[rPath] = trapReason
+                    RegisterModel("RemoteTrapAC", "Remote Honey-Trap / Telemetry AC (" .. tostring(trapRemotesCount) .. " traps)")
+                end
+            end
+        end
+
+        for _, root in ipairs(scanRoots) do
+            local okDesc, desc = pcall(function() return root:GetDescendants() end)
+            if okDesc and type(desc) == "table" then
+                for i = 1, #desc do
+                    ProcessObject(desc[i])
+                end
+            end
+        end
+
+        -- Scan nil-parented scripts & remotes hidden by map anti-cheats
+        if Config.IncludeNilInstances and type(SafeEnv.getnilinstances) == "function" then
+            local okNil, nilList = pcall(SafeEnv.getnilinstances)
+            if okNil and type(nilList) == "table" then
+                for i = 1, #nilList do
+                    ProcessObject(nilList[i])
+                end
+            end
+        end
+
+        -- Inspect live connections on Character / Humanoid / ScriptContext
+        if type(SafeEnv.getconnections) == "function" then
+            local okErr, errConns = pcall(SafeEnv.getconnections, ScriptContext.Error)
+            if okErr and type(errConns) == "table" and #errConns > 0 then
+                RegisterModel("ErrorLogTrapAC", "ScriptContext.Error Trap Listener (" .. tostring(#errConns) .. ")")
+            end
+            if LocalPlayer and LocalPlayer.Character then
+                local hum = LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+                if hum then
+                    local okWs, wsConns = pcall(SafeEnv.getconnections, hum:GetPropertyChangedSignal("WalkSpeed"))
+                    if okWs and type(wsConns) == "table" and #wsConns > 0 then
+                        RegisterModel("WalkSpeedPropertyAC", "Humanoid WalkSpeed Signal Monitor (" .. tostring(#wsConns) .. ")")
+                    end
+                end
+                local hrp = LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+                if hrp then
+                    local okChild, childConns = pcall(SafeEnv.getconnections, hrp.ChildAdded)
+                    if okChild and type(childConns) == "table" and #childConns > 0 then
+                        RegisterModel("BodyMoverWatcher", "HumanoidRootPart ChildAdded Watcher (" .. tostring(#childConns) .. ")")
+                    end
+                end
+            end
+        end
+    end)
+
+    -- Default baseline protection even on clean maps
+    if #foundList == 0 then
+        table.insert(foundList, "Standard Roblox Server/Client Validation (No Heavy Custom AC)")
+    end
+
+    State.SmartAC.Scanned = true
+    State.SmartAC.IsScanning = false
+    State.SmartAC.LastScanTime = os.date("%H:%M:%S")
+    State.SmartAC.PlaceId = tonumber(game.PlaceId) or 0
+    State.SmartAC.DetectedModelMap = foundMap
+    State.SmartAC.DetectedModels = foundList
+
+    local modelCount = 0
+    for _ in pairs(foundMap) do modelCount = modelCount + 1 end
+    if modelCount >= 3 then
+        State.SmartAC.ThreatLevel = "HIGH AC (" .. tostring(modelCount) .. " Layer Terdeteksi — Full Stealth Aktif)"
+    elseif modelCount >= 1 then
+        State.SmartAC.ThreatLevel = "ACTIVE AC (" .. tostring(modelCount) .. " Layer Terdeteksi — Adaptive Shield Aktif)"
+    else
+        State.SmartAC.ThreatLevel = "LOW / CLEAN MAP (Baseline Stealth Aktif)"
+    end
+
+    SmartAntiCheatEngine.LastScanClock = os.clock()
+    SmartAntiCheatEngine.AdaptCountermeasures()
+    AddLog("INFO", string.format("[Smart Anti-Cheat] Scan selesai (%s): %d layer AC dibaca & disesuaikan otomatis!", State.SmartAC.LastScanTime, modelCount))
+end
+
+function SmartAntiCheatEngine.EnsureScannedAndAdapted()
+    if not Config.SmartAdaptiveAntiDetect then return end
+    if not State.SmartAC.Scanned or State.SmartAC.PlaceId ~= (tonumber(game.PlaceId) or 0) then
+        SmartAntiCheatEngine.ScanMap(true)
+    else
+        SmartAntiCheatEngine.AdaptCountermeasures()
+    end
+end
+
+-- Active Firewall check before any outgoing FireServer / InvokeServer reaches the network
+function SmartAntiCheatEngine.ShouldBlockOutgoingRemote(safeRemote, method, args)
+    if not Config.ActiveTrapFirewall or not safeRemote then
+        return false, nil
+    end
+    local rName = ""
+    local rPath = GetSafeFullName(safeRemote)
+    pcall(function() rName = safeRemote.Name end)
+
+    local isTrap, reason = ClassifyRemoteSecurity(rName, rPath, safeRemote)
+    if isTrap then
+        State.Stats.BlockedThreats = State.Stats.BlockedThreats + 1
+        State.SmartAC.TrapRemotesBlocked = State.SmartAC.TrapRemotesBlocked + 1
+        SmartAntiCheatEngine.NotifyUi()
+        return true, reason
+    end
+    return false, nil
+end
+
+-- Passive background watcher for respawns & newly injected anti-cheat remotes/scripts
+function SmartAntiCheatEngine.StartDynamicWatcher()
+    if SmartAntiCheatEngine.WatcherStarted then return end
+    SmartAntiCheatEngine.WatcherStarted = true
+
+    if LocalPlayer then
+        if LocalPlayer.Character then
+            SmartAntiCheatEngine.ProtectLocalCharacter(LocalPlayer.Character)
+        end
+        TrackConnection(LocalPlayer.CharacterAdded:Connect(function(newChar)
+            task.wait(0.15)
+            SmartAntiCheatEngine.ProtectLocalCharacter(newChar)
+        end))
+    end
+
+    local repStorage = GetService("ReplicatedStorage")
+    if repStorage then
+        TrackConnection(repStorage.DescendantAdded:Connect(function(desc)
+            if not Config.SmartAdaptiveAntiDetect or IsHiddenProtectedGui(desc) then return end
+            pcall(function()
+                if desc:IsA("RemoteEvent") or desc:IsA("RemoteFunction") or desc:IsA("UnreliableRemoteEvent") then
+                    local rPath = GetSafeFullName(desc)
+                    local isTrap, reason = ClassifyRemoteSecurity(desc.Name, rPath, desc)
+                    if isTrap then
+                        HeuristicTrapRemotes[SafeCloneRef(desc)] = reason
+                        HeuristicTrapPaths[rPath] = reason
+                        State.SmartAC.DetectedModelMap["RemoteTrapAC"] = true
+                        SmartAntiCheatEngine.NotifyUi()
+                    end
+                end
+            end)
+        end))
+    end
+
+    TrackThread(task.spawn(function()
+        task.wait(0.35)
+        if Config.SmartAdaptiveAntiDetect then
+            SmartAntiCheatEngine.ScanMap(true)
+        end
+    end))
+end
+
 local function RecordCapturedRemoteCall(safeRemote, method, args)
     if not State.IsRemoteCopyActive then return end
     task.defer(function()
@@ -683,7 +1217,7 @@ local function RecordCapturedRemoteCall(safeRemote, method, args)
         pcall(function()
             local rPath = GetSafeFullName(safeRemote)
             local rName = safeRemote.Name
-            local isTrap, trapKw = ClassifyRemoteSecurity(rName, rPath)
+            local isTrap, trapKw = ClassifyRemoteSecurity(rName, rPath, safeRemote)
             local argTypes = {}
             local serializedArgs = {}
             for idx = 1, math.min(#args, 8) do
@@ -751,15 +1285,20 @@ local function InstallDirectRemoteMethodHooks()
 
     local hookedCount = 0
 
-    -- 1. Hook RemoteEvent.FireServer directly (not __namecall)
+    -- 1. Hook RemoteEvent.FireServer directly (not __namecall) with Active Trap Firewall
     pcall(function()
         local dummyRE = Instance.new("RemoteEvent")
         local rawFire = dummyRE.FireServer
         local oldFire
         oldFire = SafeEnv.hookfunction(rawFire, SafeEnv.newcclosure(function(self, ...)
-            if not SafeEnv.checkcaller() and State.IsRemoteCopyActive and Config.LiveRemoteSpy then
-                if typeof(self) == "Instance" then
-                    RecordCapturedRemoteCall(SafeCloneRef(self), "FireServer", {...})
+            if not SafeEnv.checkcaller() and typeof(self) == "Instance" then
+                local safeSelf = SafeCloneRef(self)
+                local blocked = SmartAntiCheatEngine.ShouldBlockOutgoingRemote(safeSelf, "FireServer", {...})
+                if blocked then
+                    return nil
+                end
+                if State.IsRemoteCopyActive and Config.LiveRemoteSpy then
+                    RecordCapturedRemoteCall(safeSelf, "FireServer", {...})
                 end
             end
             return oldFire(self, ...)
@@ -768,15 +1307,20 @@ local function InstallDirectRemoteMethodHooks()
         hookedCount = hookedCount + 1
     end)
 
-    -- 2. Hook RemoteFunction.InvokeServer directly (not __namecall)
+    -- 2. Hook RemoteFunction.InvokeServer directly (not __namecall) with Active Trap Firewall
     pcall(function()
         local dummyRF = Instance.new("RemoteFunction")
         local rawInvoke = dummyRF.InvokeServer
         local oldInvoke
         oldInvoke = SafeEnv.hookfunction(rawInvoke, SafeEnv.newcclosure(function(self, ...)
-            if not SafeEnv.checkcaller() and State.IsRemoteCopyActive and Config.LiveRemoteSpy then
-                if typeof(self) == "Instance" then
-                    RecordCapturedRemoteCall(SafeCloneRef(self), "InvokeServer", {...})
+            if not SafeEnv.checkcaller() and typeof(self) == "Instance" then
+                local safeSelf = SafeCloneRef(self)
+                local blocked = SmartAntiCheatEngine.ShouldBlockOutgoingRemote(safeSelf, "InvokeServer", {...})
+                if blocked then
+                    return nil
+                end
+                if State.IsRemoteCopyActive and Config.LiveRemoteSpy then
+                    RecordCapturedRemoteCall(safeSelf, "InvokeServer", {...})
                 end
             end
             return oldInvoke(self, ...)
@@ -785,15 +1329,20 @@ local function InstallDirectRemoteMethodHooks()
         hookedCount = hookedCount + 1
     end)
 
-    -- 3. Hook UnreliableRemoteEvent.FireServer if supported
+    -- 3. Hook UnreliableRemoteEvent.FireServer if supported with Active Trap Firewall
     pcall(function()
         local dummyURE = Instance.new("UnreliableRemoteEvent")
         local rawUFire = dummyURE.FireServer
         local oldUFire
         oldUFire = SafeEnv.hookfunction(rawUFire, SafeEnv.newcclosure(function(self, ...)
-            if not SafeEnv.checkcaller() and State.IsRemoteCopyActive and Config.LiveRemoteSpy then
-                if typeof(self) == "Instance" then
-                    RecordCapturedRemoteCall(SafeCloneRef(self), "FireServer", {...})
+            if not SafeEnv.checkcaller() and typeof(self) == "Instance" then
+                local safeSelf = SafeCloneRef(self)
+                local blocked = SmartAntiCheatEngine.ShouldBlockOutgoingRemote(safeSelf, "FireServer", {...})
+                if blocked then
+                    return nil
+                end
+                if State.IsRemoteCopyActive and Config.LiveRemoteSpy then
+                    RecordCapturedRemoteCall(safeSelf, "FireServer", {...})
                 end
             end
             return oldUFire(self, ...)
@@ -3211,6 +3760,7 @@ local function StartPipeline(mode)
         local ok, err = SafeCall(function()
             ResetCache()
             SmartBrain.Reset()
+            SmartAntiCheatEngine.EnsureScannedAndAdapted()
 
             if mode == "REMOTE_COPY_ONLY" then
                 -- Full Remote Copy + Smart Brain Map & Script Reconstruction + .rbxlx Export
@@ -4372,12 +4922,13 @@ local function SetRemoteCopyActive(enableState)
     Config.LiveRemoteSpy = nextState
     RefreshRemoteCopyControls()
     if nextState then
+        SmartAntiCheatEngine.EnsureScannedAndAdapted()
         if Config.ZeroMetamethodMode then
             InstallDirectRemoteMethodHooks()
         else
             InstallSecurityAndRemoteHooks()
         end
-        AddLog("INFO", "[Remote Copy] Live Remote Capture + Smart Brain Auto-Reader DIMULAI!")
+        AddLog("INFO", "[Remote Copy] Live Remote Capture + Smart Anti-Cheat Firewall AKTIF!")
         if Config.AutoRunFullCopyOnRemoteStart and not State.IsRunning then
             AddLog("INFO", "[Smart Brain] Membaca keseluruhan map, part, property & membuka/meniru script ke .rbxlx...")
             StartPipeline("REMOTE_COPY_ONLY")
@@ -4554,60 +5105,142 @@ for svcName, enabled in pairs(Config.Services) do
 end
 
 -- ============================================================================
--- TAB 6: MULTI-LAYER ANTI-DETECT & PER-MAP ANTI-SECURITY GUARDS
+-- TAB 6: SMART ADAPTIVE ANTI-DETECT & PER-MAP ANTI-CHEAT READER
 -- ============================================================================
-CreateSectionBanner(PageSecurity, "ANTI-DETECT & STEALTH PROTECTION SHIELDS", "Perlindungan otomatis terhadap detektor __namecall, honeypot & scan GUI", 1)
+CreateSectionBanner(PageSecurity, "SMART ADAPTIVE ANTI-CHEAT READER (AUTO PER-MAP)", "Otomatis membaca model Anti-Cheat setiap map & menyesuaikan proteksi fitur", 1)
 
-CreateToggleRow(PageSecurity, "Zero-Metamethod Mode (Bypass namecallInstance Detector)", Config.ZeroMetamethodMode, 2, function(v)
+local RescanACBtn = CreateElement("TextButton", {
+    Size = UDim2.new(1, 0, 0, 34),
+    BackgroundColor3 = Color3.fromRGB(26, 138, 82),
+    Text = "🔍 SCAN & SESUAIKAN ANTI-CHEAT MAP SEKARANG",
+    TextColor3 = Colors.TextPrimary,
+    Font = Enum.Font.GothamBold,
+    TextSize = 11,
+    LayoutOrder = 2
+}, PageSecurity)
+CreateElement("UICorner", { CornerRadius = UDim.new(0, 7) }, RescanACBtn)
+CreateElement("UIStroke", { Color = Colors.Border, Thickness = 1 }, RescanACBtn)
+
+CreateToggleRow(PageSecurity, "Smart Auto-Adaptive Anti-Cheat Reader (Auto-Baca Per-Map)", Config.SmartAdaptiveAntiDetect, 3, function(v)
+    Config.SmartAdaptiveAntiDetect = v
+    if v then
+        SmartAntiCheatEngine.ScanMap(true)
+    else
+        SmartAntiCheatEngine.NotifyUi()
+    end
+end)
+CreateToggleRow(PageSecurity, "Active Trap Firewall (Blokir Otomatis Remote Ban/Flag/Honeypot)", Config.ActiveTrapFirewall, 4, function(v)
+    Config.ActiveTrapFirewall = v
+    if v and Config.ZeroMetamethodMode then
+        InstallDirectRemoteMethodHooks()
+    end
+    SmartAntiCheatEngine.NotifyUi()
+end)
+CreateToggleRow(PageSecurity, "Stealth Movement Shield (Anti-BodyMover / Anti-WalkSpeed / Anti-TP)", Config.StealthMovementShield, 5, function(v)
+    Config.StealthMovementShield = v
+    if v and LocalPlayer and LocalPlayer.Character then
+        SmartAntiCheatEngine.ProtectLocalCharacter(LocalPlayer.Character)
+    end
+    SmartAntiCheatEngine.NotifyUi()
+end)
+CreateToggleRow(PageSecurity, "Mute Client Error & Console AC Traps (ScriptContext / LogService)", Config.NeutralizeClientACLogs, 6, function(v)
+    Config.NeutralizeClientACLogs = v
+    if v then
+        SmartAntiCheatEngine.NeutralizeClientErrorTraps()
+    end
+    SmartAntiCheatEngine.NotifyUi()
+end)
+CreateToggleRow(PageSecurity, "Zero-Metamethod Mode (Bypass namecallInstance Detector)", Config.ZeroMetamethodMode, 7, function(v)
     Config.ZeroMetamethodMode = v
     if v then
         AddLog("INFO", "[Anti-Detect] Zero-Metamethod Mode ON (re-execute jika sebelumnya __namecall sempat terpasang).")
     else
         InstallSecurityAndRemoteHooks()
     end
+    SmartAntiCheatEngine.NotifyUi()
 end)
-CreateToggleRow(PageSecurity, "Remote Honeypot & Anti-Cheat Trap Quarantine", Config.HoneypotFilter, 3, function(v)
+CreateToggleRow(PageSecurity, "Remote Honeypot & Anti-Cheat Trap Quarantine", Config.HoneypotFilter, 8, function(v)
     Config.HoneypotFilter = v
 end)
-CreateToggleRow(PageSecurity, "cloneref Weak-Table Reference Isolation", Config.UseCloneRef, 4, function(v)
+CreateToggleRow(PageSecurity, "cloneref Weak-Table Reference Isolation", Config.UseCloneRef, 9, function(v)
     Config.UseCloneRef = v
 end)
-CreateToggleRow(PageSecurity, "Stealth GUI Mounting (gethui + Opaque Random Name)", Config.StealthGui, 5, function(v)
+CreateToggleRow(PageSecurity, "Stealth GUI Mounting (gethui + Opaque Random Name)", Config.StealthGui, 10, function(v)
     Config.StealthGui = v
 end)
-CreateToggleRow(PageSecurity, "Legacy __namecall Kick Guard (Off by default - Risky)", Config.AntiKick, 6, function(v)
+CreateToggleRow(PageSecurity, "Legacy __namecall Kick Guard (Off by default - Risky)", Config.AntiKick, 11, function(v)
     Config.AntiKick = v
 end)
-CreateToggleRow(PageSecurity, "Legacy __namecall Teleport Guard (Off by default - Risky)", Config.BlockForcedTeleport, 7, function(v)
+CreateToggleRow(PageSecurity, "Legacy __namecall Teleport Guard (Off by default - Risky)", Config.BlockForcedTeleport, 12, function(v)
     Config.BlockForcedTeleport = v
 end)
 
 local DiagCard = CreateElement("TextLabel", {
-    Size = UDim2.new(1, 0, 0, 145),
+    Size = UDim2.new(1, 0, 0, 195),
     AutomaticSize = Enum.AutomaticSize.Y,
     BackgroundColor3 = Colors.BgCard,
-    Text = string.format(
-        "%s (%s) — Security Status:\n• Zero-Metamethod Bypass (namecallInstance Safe): %s\n• __namecall Hook Status: DISABLED (Native Instance)\n• cloneref Isolation: %s | gethui: %s\n• Opaque GUI Name: %s\n• hookfunction: %s | decompile: %s | writefile: %s",
-        SCRIPT_META.HubName,
-        GetFormattedScriptVersion(),
-        tostring(Config.ZeroMetamethodMode),
-        tostring(type(SafeEnv.cloneref) == "function"),
-        tostring(type(SafeEnv.gethui) == "function"),
-        StealthGuiName,
-        tostring(type(SafeEnv.hookfunction) == "function"),
-        tostring(type(SafeEnv.decompile) == "function"),
-        tostring(type(SafeEnv.writefile) == "function")
-    ),
+    Text = "Memuat Smart Anti-Cheat Reader...",
     TextColor3 = Colors.TextPrimary,
     Font = Enum.Font.Code,
     TextSize = 11,
     TextWrapped = true,
     TextXAlignment = Enum.TextXAlignment.Left,
     TextYAlignment = Enum.TextYAlignment.Top,
-    LayoutOrder = 8
+    LayoutOrder = 13
 }, PageSecurity)
 CreateElement("UICorner", { CornerRadius = UDim.new(0, 7) }, DiagCard)
 CreateElement("UIPadding", { PaddingTop = UDim.new(0, 10), PaddingBottom = UDim.new(0, 10), PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12) }, DiagCard)
+
+local function RefreshSecurityDiagnostics()
+    local detectedStr = (#State.SmartAC.DetectedModels > 0)
+        and ("  - " .. table.concat(State.SmartAC.DetectedModels, "\n  - "))
+        or "  - Belum ada scan (klik tombol Scan di atas)"
+
+    local shieldsStr = (#State.SmartAC.ActiveCountermeasures > 0)
+        and ("  ✓ " .. table.concat(State.SmartAC.ActiveCountermeasures, "\n  ✓ "))
+        or "  ✓ Baseline Zero-Metamethod & gethui Isolation"
+
+    DiagCard.Text = string.format(
+        "%s (%s) — SMART ANTI-CHEAT STATUS:\n" ..
+        "• Map PlaceId: %s | Last Scan: %s\n" ..
+        "• Status Ancaman Map: %s\n" ..
+        "• Ancaman/Trap Diblokir: %d | Sinyal AC Dibisukan: %d\n" ..
+        "• Anti-Cheat Terdeteksi di Map Ini:\n%s\n" ..
+        "• Model Proteksi Otomatis yang Diaktifkan:\n%s\n" ..
+        "• Environment: ZeroMetamethod=%s | cloneref=%s | gethui=%s | hookfn=%s",
+        SCRIPT_META.HubName,
+        GetFormattedScriptVersion(),
+        tostring(game.PlaceId or 0),
+        tostring(State.SmartAC.LastScanTime),
+        tostring(State.SmartAC.ThreatLevel),
+        State.Stats.BlockedThreats,
+        State.SmartAC.ACSignalsMuted,
+        detectedStr,
+        shieldsStr,
+        tostring(Config.ZeroMetamethodMode),
+        tostring(type(SafeEnv.cloneref) == "function"),
+        tostring(type(SafeEnv.gethui) == "function"),
+        tostring(type(SafeEnv.hookfunction) == "function")
+    )
+end
+
+OnSecurityUpdated = RefreshSecurityDiagnostics
+RefreshSecurityDiagnostics()
+
+TrackConnection(RescanACBtn.MouseButton1Click:Connect(function()
+    RescanACBtn.Text = "⏳ MEMINDAI ANTI-CHEAT MAP..."
+    task.spawn(function()
+        SmartAntiCheatEngine.ScanMap(true)
+        if RescanACBtn and RescanACBtn.Parent then
+            RescanACBtn.Text = "✓ ANTI-CHEAT MAP DISESUAIKAN!"
+            task.delay(1.8, function()
+                if RescanACBtn and RescanACBtn.Parent then
+                    RescanACBtn.Text = "🔍 SCAN & SESUAIKAN ANTI-CHEAT MAP SEKARANG"
+                end
+            end)
+        end
+    end)
+end))
 
 -- ============================================================================
 -- TAB 7: ERROR CONSOLE & JSON CONFIG PERSISTENCE
@@ -5077,8 +5710,22 @@ local function CreateUnlimitedSpeedInputCard(parent, labelText, initialVal, pres
 end
 
 -- ----------------------------------------------------------------------------
--- MODULE 1: ADMIN SMOOTH CAMERA-ANALOG FLY (UNLIMITED SPEED + NO-CLIP)
+-- MODULE 1: ADMIN SMOOTH CAMERA-ANALOG FLY (ADAPTIVE ANTI-DETECT + NO-CLIP)
 -- ----------------------------------------------------------------------------
+local function RestoreCharacterCollisionStates()
+    local c = Players and Players.LocalPlayer and Players.LocalPlayer.Character
+    if not c then return end
+    for _, part in ipairs(c:GetDescendants()) do
+        if part:IsA("BasePart") then
+            local orig = SmartAntiCheatEngine.OriginalPartCollide[part]
+            if orig ~= nil then
+                pcall(function() part.CanCollide = orig end)
+                SmartAntiCheatEngine.OriginalPartCollide[part] = nil
+            end
+        end
+    end
+end
+
 local function CleanupFlyInstances()
     if FeatureRuntime.Fly.RenderConn then
         pcall(function() FeatureRuntime.Fly.RenderConn:Disconnect() end)
@@ -5097,10 +5744,23 @@ local function CleanupFlyInstances()
         FeatureRuntime.Fly.BodyVelocity = nil
     end
     FeatureRuntime.Fly.CurrentVel = Vector3.zero
-    local _, hum, _ = GetLocalCharacterAndParts()
+    RestoreCharacterCollisionStates()
+    local _, hum, root = GetLocalCharacterAndParts()
     if hum then
         pcall(function() hum.PlatformStand = false end)
     end
+    if root then
+        pcall(function()
+            root.AssemblyLinearVelocity = Vector3.zero
+            root.AssemblyAngularVelocity = Vector3.zero
+        end)
+    end
+end
+
+local function ShouldUseStealthCFrameFly()
+    return (Config.SmartAdaptiveAntiDetect and Config.StealthMovementShield)
+        or SmartAntiCheatEngine.HasModel("BodyMoverWatcher")
+        or SmartAntiCheatEngine.HasModel("WalkSpeedPropertyAC")
 end
 
 local function SetAdminFlyEnabled(enableState)
@@ -5114,51 +5774,41 @@ local function SetAdminFlyEnabled(enableState)
         return
     end
 
+    SmartAntiCheatEngine.EnsureScannedAndAdapted()
+
     local char, hum, root = GetLocalCharacterAndParts()
     if not char or not root then
         AddLog("WARN", "[Admin Fly] Karakter belum siap, menunggu spawn...")
+    else
+        SmartAntiCheatEngine.ProtectLocalCharacter(char)
     end
 
-    -- Smooth NoClip loop if enabled
+    -- Smooth NoClip loop with original CanCollide state tracking & anti-detect signal muting
     FeatureRuntime.Fly.NoClipConn = TrackConnection(RunService.Stepped:Connect(function()
-        if not FeatureRuntime.Fly.Active or not Config.FlyNoClip then return end
+        if not FeatureRuntime.Fly.Active then return end
         local c = Players and Players.LocalPlayer and Players.LocalPlayer.Character
         if not c then return end
-        for _, part in ipairs(c:GetDescendants()) do
-            if part:IsA("BasePart") and part.CanCollide then
-                part.CanCollide = false
+        if Config.FlyNoClip then
+            for _, part in ipairs(c:GetDescendants()) do
+                if part:IsA("BasePart") then
+                    if SmartAntiCheatEngine.OriginalPartCollide[part] == nil then
+                        SmartAntiCheatEngine.OriginalPartCollide[part] = part.CanCollide
+                    end
+                    if part.CanCollide then
+                        part.CanCollide = false
+                    end
+                end
             end
+        else
+            RestoreCharacterCollisionStates()
         end
     end))
 
-    -- Camera-Analog Smooth RenderStepped Flight Controller
+    -- Camera-Analog Smooth RenderStepped Flight Controller (Auto-Adapts Stealth CFrame vs BodyMover)
     FeatureRuntime.Fly.RenderConn = TrackConnection(RunService.RenderStepped:Connect(function(dt)
         if not FeatureRuntime.Fly.Active then return end
         local c, h, r = GetLocalCharacterAndParts()
         if not c or not r then return end
-
-        if not FeatureRuntime.Fly.BodyGyro or FeatureRuntime.Fly.BodyGyro.Parent ~= r then
-            if FeatureRuntime.Fly.BodyGyro then pcall(function() FeatureRuntime.Fly.BodyGyro:Destroy() end) end
-            local bg = Instance.new("BodyGyro")
-            bg.P = 9e4
-            bg.MaxTorque = Vector3.new(9e9, 9e9, 9e9)
-            bg.CFrame = r.CFrame
-            bg.Parent = r
-            FeatureRuntime.Fly.BodyGyro = bg
-        end
-
-        if not FeatureRuntime.Fly.BodyVelocity or FeatureRuntime.Fly.BodyVelocity.Parent ~= r then
-            if FeatureRuntime.Fly.BodyVelocity then pcall(function() FeatureRuntime.Fly.BodyVelocity:Destroy() end) end
-            local bv = Instance.new("BodyVelocity")
-            bv.MaxForce = Vector3.new(9e9, 9e9, 9e9)
-            bv.Velocity = Vector3.zero
-            bv.Parent = r
-            FeatureRuntime.Fly.BodyVelocity = bv
-        end
-
-        if h then
-            h.PlatformStand = true
-        end
 
         local cam = workspace.CurrentCamera
         if not cam then return end
@@ -5211,22 +5861,75 @@ local function SetAdminFlyEnabled(enableState)
         local smoothFactor = math.clamp((tonumber(Config.FlySmoothness) or 0.18) * (dt * 60), 0.04, 1.0)
         FeatureRuntime.Fly.CurrentVel = FeatureRuntime.Fly.CurrentVel:Lerp(targetVel, smoothFactor)
 
-        FeatureRuntime.Fly.BodyVelocity.Velocity = FeatureRuntime.Fly.CurrentVel
-        FeatureRuntime.Fly.BodyGyro.CFrame = FeatureRuntime.Fly.BodyGyro.CFrame:Lerp(cam.CFrame, math.clamp(smoothFactor * 1.35, 0.08, 1.0))
+        if ShouldUseStealthCFrameFly() then
+            -- ZERO-INSTANCE STEALTH FLIGHT: No BodyVelocity, No BodyGyro, No PlatformStand = true!
+            -- Bypasses ChildAdded BodyMover watchers & PlatformStand property detectors across all maps.
+            if FeatureRuntime.Fly.BodyGyro then
+                pcall(function() FeatureRuntime.Fly.BodyGyro:Destroy() end)
+                FeatureRuntime.Fly.BodyGyro = nil
+            end
+            if FeatureRuntime.Fly.BodyVelocity then
+                pcall(function() FeatureRuntime.Fly.BodyVelocity:Destroy() end)
+                FeatureRuntime.Fly.BodyVelocity = nil
+            end
+            pcall(function()
+                r.AssemblyLinearVelocity = Vector3.zero
+                r.AssemblyAngularVelocity = Vector3.zero
+                local nextPos = r.Position + (FeatureRuntime.Fly.CurrentVel * dt)
+                local targetLook = CFrame.lookAt(nextPos, nextPos + cam.CFrame.LookVector)
+                r.CFrame = r.CFrame:Lerp(targetLook, math.clamp(smoothFactor * 1.35, 0.08, 1.0))
+            end)
+        else
+            -- Classic BodyGyro + BodyVelocity mode when StealthMovementShield is explicitly turned OFF
+            if not FeatureRuntime.Fly.BodyGyro or FeatureRuntime.Fly.BodyGyro.Parent ~= r then
+                if FeatureRuntime.Fly.BodyGyro then pcall(function() FeatureRuntime.Fly.BodyGyro:Destroy() end) end
+                local bg = Instance.new("BodyGyro")
+                bg.P = 9e4
+                bg.MaxTorque = Vector3.new(9e9, 9e9, 9e9)
+                bg.CFrame = r.CFrame
+                bg.Parent = r
+                FeatureRuntime.Fly.BodyGyro = bg
+            end
+
+            if not FeatureRuntime.Fly.BodyVelocity or FeatureRuntime.Fly.BodyVelocity.Parent ~= r then
+                if FeatureRuntime.Fly.BodyVelocity then pcall(function() FeatureRuntime.Fly.BodyVelocity:Destroy() end) end
+                local bv = Instance.new("BodyVelocity")
+                bv.MaxForce = Vector3.new(9e9, 9e9, 9e9)
+                bv.Velocity = Vector3.zero
+                bv.Parent = r
+                FeatureRuntime.Fly.BodyVelocity = bv
+            end
+
+            if h then
+                h.PlatformStand = true
+            end
+
+            FeatureRuntime.Fly.BodyVelocity.Velocity = FeatureRuntime.Fly.CurrentVel
+            FeatureRuntime.Fly.BodyGyro.CFrame = FeatureRuntime.Fly.BodyGyro.CFrame:Lerp(cam.CFrame, math.clamp(smoothFactor * 1.35, 0.08, 1.0))
+        end
     end))
 
-    AddLog("INFO", string.format("[Admin Fly] Aktif! Speed: %s (Analog Kamera Halus).", tostring(Config.FlySpeed)))
+    local flyModeLabel = ShouldUseStealthCFrameFly() and "Stealth Zero-BodyMover Mode" or "Classic BodyMover Mode"
+    AddLog("INFO", string.format("[Admin Fly] Aktif! Speed: %s (%s).", tostring(Config.FlySpeed), flyModeLabel))
 end
 
 -- ----------------------------------------------------------------------------
--- MODULE 2: UNLIMITED WALKSPEED / SPEED HACK
+-- MODULE 2: UNLIMITED WALKSPEED / SPEED HACK (ADAPTIVE ANTI-PROPERTY SHIELD)
 -- ----------------------------------------------------------------------------
+local function ShouldUseStealthCFrameStride()
+    return (Config.SmartAdaptiveAntiDetect and Config.StealthMovementShield)
+        and SmartAntiCheatEngine.HasModel("WalkSpeedPropertyAC")
+end
+
 local function ApplyWalkSpeedNow()
-    local _, hum, _ = GetLocalCharacterAndParts()
+    local char, hum, _ = GetLocalCharacterAndParts()
     if hum then
-        pcall(function()
-            hum.WalkSpeed = tonumber(Config.WalkSpeedValue) or 16
-        end)
+        SmartAntiCheatEngine.ProtectLocalCharacter(char)
+        if not ShouldUseStealthCFrameStride() then
+            pcall(function()
+                hum.WalkSpeed = tonumber(Config.WalkSpeedValue) or 16
+            end)
+        end
     end
 end
 
@@ -5245,14 +5948,28 @@ local function SetUnlimitedWalkSpeedEnabled(enableState)
     end
 
     if nextState then
+        SmartAntiCheatEngine.EnsureScannedAndAdapted()
         ApplyWalkSpeedNow()
-        FeatureRuntime.Speed.HeartbeatConn = TrackConnection(RunService.Heartbeat:Connect(function()
+        FeatureRuntime.Speed.HeartbeatConn = TrackConnection(RunService.Heartbeat:Connect(function(dt)
             if not FeatureRuntime.Speed.Active then return end
-            local _, hum, _ = GetLocalCharacterAndParts()
-            if hum and hum.WalkSpeed ~= Config.WalkSpeedValue then
-                pcall(function()
-                    hum.WalkSpeed = tonumber(Config.WalkSpeedValue) or 16
-                end)
+            local _, hum, root = GetLocalCharacterAndParts()
+            if not hum then return end
+
+            local desiredSpeed = tonumber(Config.WalkSpeedValue) or 16
+            if ShouldUseStealthCFrameStride() then
+                -- Map has strict Humanoid.WalkSpeed AC: keep hum.WalkSpeed at native 16 and apply smooth CFrame stride!
+                if root and hum.MoveDirection.Magnitude > 0.01 and desiredSpeed > 16 then
+                    local extraSpeed = desiredSpeed - 16
+                    pcall(function()
+                        root.CFrame = root.CFrame + (hum.MoveDirection * (extraSpeed * dt))
+                    end)
+                end
+            else
+                if hum.WalkSpeed ~= desiredSpeed then
+                    pcall(function()
+                        hum.WalkSpeed = desiredSpeed
+                    end)
+                end
             end
         end))
         if LocalPlayer then
@@ -5263,7 +5980,8 @@ local function SetUnlimitedWalkSpeedEnabled(enableState)
                 end
             end))
         end
-        AddLog("INFO", string.format("[WalkSpeed] Aktif pada kecepatan %s (Tanpa Batas).", tostring(Config.WalkSpeedValue)))
+        local spdMode = ShouldUseStealthCFrameStride() and "Stealth CFrame-Stride (WalkSpeed=16 Native)" or "Signal-Muted Direct WalkSpeed"
+        AddLog("INFO", string.format("[WalkSpeed] Aktif pada kecepatan %s (%s).", tostring(Config.WalkSpeedValue), spdMode))
     else
         local _, hum, _ = GetLocalCharacterAndParts()
         if hum then
@@ -5310,11 +6028,59 @@ local function ResolveTargetPlayerWorldCFrame(targetPlayer)
     return nil, "Karakter pemain belum dimuat di dunia ini"
 end
 
+local function PerformAdaptiveStealthPivot(myRoot, destCf)
+    if not myRoot or not destCf then return end
+    local startPos = myRoot.Position
+    local totalDist = (destCf.Position - startPos).Magnitude
+    local useSteppedTp = (Config.SmartAdaptiveAntiDetect and Config.StealthMovementShield)
+        and SmartAntiCheatEngine.HasModel("TeleportMagnitudeAC")
+        and totalDist > 180 and totalDist < 12000
+
+    if useSteppedTp then
+        -- Smooth rapid micro-step interpolation to bypass single-frame Teleport Magnitude AC
+        task.spawn(function()
+            local steps = math.clamp(math.ceil(totalDist / 160), 2, 16)
+            for s = 1, steps do
+                if not myRoot or not myRoot.Parent then break end
+                local alpha = s / steps
+                local stepPos = startPos:Lerp(destCf.Position, alpha)
+                local stepCf = CFrame.new(stepPos) * (destCf - destCf.Position)
+                pcall(function()
+                    myRoot.AssemblyLinearVelocity = Vector3.zero
+                    myRoot.AssemblyAngularVelocity = Vector3.zero
+                    local myChar = myRoot.Parent
+                    if myChar and myChar:IsA("Model") then
+                        myChar:PivotTo(stepCf)
+                    else
+                        myRoot.CFrame = stepCf
+                    end
+                end)
+                if s < steps then
+                    task.wait()
+                end
+            end
+        end)
+    else
+        pcall(function()
+            myRoot.AssemblyLinearVelocity = Vector3.zero
+            myRoot.AssemblyAngularVelocity = Vector3.zero
+            local myChar = myRoot.Parent
+            if myChar and myChar:IsA("Model") then
+                myChar:PivotTo(destCf)
+            else
+                myRoot.CFrame = destCf
+            end
+        end)
+    end
+end
+
 local function TeleportToPlayerUnlimited(targetPlayer)
     if not targetPlayer then
         AddLog("WARN", "[Teleport] Pilih pemain tujuan terlebih dahulu.")
         return false
     end
+
+    SmartAntiCheatEngine.EnsureScannedAndAdapted()
 
     local _, _, myRoot = GetLocalCharacterAndParts()
     if not myRoot then
@@ -5335,18 +6101,8 @@ local function TeleportToPlayerUnlimited(targetPlayer)
         end
     end)
 
-    -- Zero velocity & CFrame pivot across any distance / sub-world coordinate
-    pcall(function()
-        myRoot.AssemblyLinearVelocity = Vector3.zero
-        myRoot.AssemblyAngularVelocity = Vector3.zero
-        local myChar = myRoot.Parent
-        local destCf = targetCf * CFrame.new(0, 3, 2.5)
-        if myChar and myChar:IsA("Model") then
-            myChar:PivotTo(destCf)
-        else
-            myRoot.CFrame = destCf
-        end
-    end)
+    local destCf = targetCf * CFrame.new(0, 3, 2.5)
+    PerformAdaptiveStealthPivot(myRoot, destCf)
 
     AddLog("INFO", string.format("[Teleport] Berhasil teleport ke %s (%s) via %s!", targetPlayer.DisplayName, targetPlayer.Name, sourceInfo))
     return true
@@ -5360,6 +6116,7 @@ local function SetLoopTeleportFollow(enableState)
         FeatureRuntime.Teleport.LoopConn = nil
     end
     if nextState then
+        SmartAntiCheatEngine.EnsureScannedAndAdapted()
         FeatureRuntime.Teleport.LoopConn = TrackConnection(RunService.Heartbeat:Connect(function()
             if not FeatureRuntime.Teleport.LoopFollowActive then return end
             local target = FeatureRuntime.Teleport.SelectedPlayer
@@ -5432,7 +6189,7 @@ local function AttachEspToCharacter(plr, char)
     local espParent = (type(SafeEnv.gethui) == "function" and SafeEnv.gethui()) or CoreGui or (LocalPlayer and LocalPlayer:FindFirstChildOfClass("PlayerGui"))
     if not espParent then return end
 
-    -- 1. Red Body Highlight (Visible through walls & across unlimited distance)
+    -- 1. Red Body Highlight (Visible through walls & across unlimited distance, stealth-isolated)
     local highlight = Instance.new("Highlight")
     highlight.Name = GenerateOpaqueName(8)
     highlight.Adornee = char
@@ -5442,9 +6199,13 @@ local function AttachEspToCharacter(plr, char)
     highlight.OutlineTransparency = 0.05
     highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
     highlight.Enabled = (Config.EspShowBody == true)
+    ProtectedGuiSet[highlight] = true
+    if Config.StealthGui and type(SafeEnv.protect_gui) == "function" then
+        pcall(SafeEnv.protect_gui, highlight)
+    end
     highlight.Parent = espParent
 
-    -- 2. BillboardGui with MaxDistance = math.huge (Unlimited visibility at any range, natural world perspective)
+    -- 2. BillboardGui with MaxDistance = math.huge (Unlimited visibility at any range, stealth-isolated)
     local billboard = Instance.new("BillboardGui")
     billboard.Name = GenerateOpaqueName(8)
     billboard.Adornee = head
@@ -5454,6 +6215,10 @@ local function AttachEspToCharacter(plr, char)
     billboard.StudsOffset = Vector3.new(0, 2.6, 0)
     billboard.LightInfluence = 0
     billboard.ResetOnSpawn = false
+    ProtectedGuiSet[billboard] = true
+    if Config.StealthGui and type(SafeEnv.protect_gui) == "function" then
+        pcall(SafeEnv.protect_gui, billboard)
+    end
     billboard.Parent = espParent
 
     local container = Instance.new("Frame")
@@ -5910,8 +6675,9 @@ end
 GEN_ENV[CLEANUP_KEY] = CleanupAll
 TrackConnection(CloseBtn.MouseButton1Click:Connect(CleanupAll))
 
--- Initialize Hooks & Default View (Remote Copy starts in STANDBY / OFF until user clicks Start)
+-- Initialize Hooks, Smart Per-Map Anti-Cheat Reader & Default View (Remote Copy starts in STANDBY / OFF)
 SwitchTab("Export")
 RefreshRemoteCopyControls()
 InstallSecurityAndRemoteHooks()
-AddLog("INFO", string.format("%s %s (Christmas Edition ☃️) siap! Klik Floating Toggle ☃️ untuk membuka panel menu.", SCRIPT_META.HubName, GetFormattedScriptVersion()))
+SmartAntiCheatEngine.StartDynamicWatcher()
+AddLog("INFO", string.format("%s %s (Christmas Edition ☃️) siap! Smart Anti-Cheat Reader aktif otomatis membaca proteksi map.", SCRIPT_META.HubName, GetFormattedScriptVersion()))

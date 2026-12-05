@@ -228,11 +228,6 @@ local DefaultConfig = {
     HoneypotFilter = true,
     UseCloneRef = true,
     StealthGui = true,
-    SmartAdaptiveAntiDetect = true,   -- Otak Pintar Otomatis: baca & sesuaikan model anti-cheat di setiap map
-    AntiRubberbandFly = true,         -- Surgical Anti-Rubberband Fly (Zero-BodyMover + Anti-Membalik)
-    StealthCFrameWalkSpeed = true,    -- Hybrid CFrame-Stride WalkSpeed (kebal detector WalkSpeed property)
-    AutoNeutralizeACSignals = true,   -- Netralisir otomatis signal log/error & watcher AC map
-    BlockOutboundTrapRemotes = true,  -- Blokir otomatis remote trap/ban/kick keluar tanpa __namecall hook
     UiScale = 1.0,
     Theme = "ChristmasSnowman",
     -- Player Movement & Visual Features (v4.7.0)
@@ -292,9 +287,6 @@ local State = {
         RemoteCallsCaptured = 0,
         HoneypotsQuarantined = 0,
         BlockedThreats = 0,
-        RubberbandPrevented = 0,
-        ACSignalsNeutralized = 0,
-        MapACModelsDetected = 0,
         ServerScriptsSynthesized = 0,
         ScriptsUnlockedByBrain = 0,
         BehaviorsReplicated = 0,
@@ -759,43 +751,15 @@ local function InstallDirectRemoteMethodHooks()
 
     local hookedCount = 0
 
-    -- Forward helper to check if outbound remote call is an Anti-Cheat trap/ban remote
-    local function ShouldBlockOutboundTrap(remoteInst)
-        if not Config.BlockOutboundTrapRemotes or not Config.HoneypotFilter then
-            return false, nil
-        end
-        if typeof(remoteInst) ~= "Instance" then
-            return false, nil
-        end
-        local okInfo, rName, rPath = pcall(function()
-            return remoteInst.Name, GetSafeFullName(remoteInst)
-        end)
-        if not okInfo then
-            return false, nil
-        end
-        local isTrap, trapKw = ClassifyRemoteSecurity(rName, rPath)
-        if isTrap then
-            State.Stats.BlockedThreats = State.Stats.BlockedThreats + 1
-            return true, rPath .. " (" .. tostring(trapKw) .. ")"
-        end
-        return false, nil
-    end
-
     -- 1. Hook RemoteEvent.FireServer directly (not __namecall)
     pcall(function()
         local dummyRE = Instance.new("RemoteEvent")
         local rawFire = dummyRE.FireServer
         local oldFire
         oldFire = SafeEnv.hookfunction(rawFire, SafeEnv.newcclosure(function(self, ...)
-            if not SafeEnv.checkcaller() and typeof(self) == "Instance" then
-                local safeSelf = SafeCloneRef(self)
-                if State.IsRemoteCopyActive and Config.LiveRemoteSpy then
-                    RecordCapturedRemoteCall(safeSelf, "FireServer", {...})
-                end
-                local blocked, reason = ShouldBlockOutboundTrap(safeSelf)
-                if blocked then
-                    task.defer(AddLog, "WARN", "[Anti-Detect Shield] Trap RemoteEvent diblokir: " .. tostring(reason))
-                    return nil
+            if not SafeEnv.checkcaller() and State.IsRemoteCopyActive and Config.LiveRemoteSpy then
+                if typeof(self) == "Instance" then
+                    RecordCapturedRemoteCall(SafeCloneRef(self), "FireServer", {...})
                 end
             end
             return oldFire(self, ...)
@@ -810,15 +774,9 @@ local function InstallDirectRemoteMethodHooks()
         local rawInvoke = dummyRF.InvokeServer
         local oldInvoke
         oldInvoke = SafeEnv.hookfunction(rawInvoke, SafeEnv.newcclosure(function(self, ...)
-            if not SafeEnv.checkcaller() and typeof(self) == "Instance" then
-                local safeSelf = SafeCloneRef(self)
-                if State.IsRemoteCopyActive and Config.LiveRemoteSpy then
-                    RecordCapturedRemoteCall(safeSelf, "InvokeServer", {...})
-                end
-                local blocked, reason = ShouldBlockOutboundTrap(safeSelf)
-                if blocked then
-                    task.defer(AddLog, "WARN", "[Anti-Detect Shield] Trap RemoteFunction diblokir: " .. tostring(reason))
-                    return nil
+            if not SafeEnv.checkcaller() and State.IsRemoteCopyActive and Config.LiveRemoteSpy then
+                if typeof(self) == "Instance" then
+                    RecordCapturedRemoteCall(SafeCloneRef(self), "InvokeServer", {...})
                 end
             end
             return oldInvoke(self, ...)
@@ -833,15 +791,9 @@ local function InstallDirectRemoteMethodHooks()
         local rawUFire = dummyURE.FireServer
         local oldUFire
         oldUFire = SafeEnv.hookfunction(rawUFire, SafeEnv.newcclosure(function(self, ...)
-            if not SafeEnv.checkcaller() and typeof(self) == "Instance" then
-                local safeSelf = SafeCloneRef(self)
-                if State.IsRemoteCopyActive and Config.LiveRemoteSpy then
-                    RecordCapturedRemoteCall(safeSelf, "FireServer", {...})
-                end
-                local blocked, reason = ShouldBlockOutboundTrap(safeSelf)
-                if blocked then
-                    task.defer(AddLog, "WARN", "[Anti-Detect Shield] Trap UnreliableRemote diblokir: " .. tostring(reason))
-                    return nil
+            if not SafeEnv.checkcaller() and State.IsRemoteCopyActive and Config.LiveRemoteSpy then
+                if typeof(self) == "Instance" then
+                    RecordCapturedRemoteCall(SafeCloneRef(self), "FireServer", {...})
                 end
             end
             return oldUFire(self, ...)
@@ -850,37 +802,23 @@ local function InstallDirectRemoteMethodHooks()
         hookedCount = hookedCount + 1
     end)
 
-    -- 4. Hook Player.Kick directly (Zero-Metamethod Anti-Kick Shield)
-    pcall(function()
-        if LocalPlayer and type(LocalPlayer.Kick) == "function" then
-            local rawKick = LocalPlayer.Kick
-            local oldKick
-            oldKick = SafeEnv.hookfunction(rawKick, SafeEnv.newcclosure(function(self, ...)
-                if not SafeEnv.checkcaller() and Config.SmartAdaptiveAntiDetect then
-                    if self == LocalPlayer or (typeof(self) == "Instance" and Players and self == Players.LocalPlayer) then
-                        State.Stats.BlockedThreats = State.Stats.BlockedThreats + 1
-                        task.defer(AddLog, "WARN", "[Anti-Detect Shield] Percobaan Client Kick() dari map diblokir otomatis!")
-                        return nil
-                    end
-                end
-                return oldKick(self, ...)
-            end))
-            hookedCount = hookedCount + 1
-        end
-    end)
-
     if hookedCount > 0 then
         State.HooksInstalled.DirectMethod = true
-        AddLog("INFO", string.format("[Stealth Shield] %d direct C-method hooks aktif (0 __namecall hook).", hookedCount))
+        AddLog("INFO", string.format("[Stealth Remote] %d direct method hooks aktif (0 __namecall hook).", hookedCount))
         return true
     end
     return false
 end
 
 local function InstallSecurityAndRemoteHooks()
-    -- Install Zero-Metamethod Direct C-Method Trap & Kick Shield immediately
+    -- Passive monitoring only; never modifies game.__namecall or game.__index when ZeroMetamethodMode is ON
+    if not State.HooksInstalled.ErrorGuard and ScriptContext then
+        pcall(function()
+            State.HooksInstalled.ErrorGuard = true
+        end)
+    end
+
     if Config.ZeroMetamethodMode then
-        InstallDirectRemoteMethodHooks()
         AddLog("INFO", "[Anti-Detect] Zero-Metamethod Mode AKTIF: __namecall & __index dibiarkan 100% asli (kebal namecallInstance detector).")
         return
     end
@@ -935,338 +873,6 @@ local function InstallSecurityAndRemoteHooks()
             AddLog("WARN", "[Anti-Detect] __namecall hook dilewati: " .. tostring(errNamecall))
         end
     end
-end
-
--- ============================================================================
--- 6A. SMART ADAPTIVE PER-MAP ANTI-CHEAT READER & SURGICAL AUTO-RESPONDER
--- ============================================================================
-local AdaptiveAntiCheatBrain = {
-    LastScanTime = 0,
-    IsScanning = false,
-    DetectedModels = {
-        BodyMoverGuard = false,      -- Map memeriksa BodyVelocity / BodyGyro / LinearVelocity / VectorForce
-        HumanoidGuard = false,       -- Map memeriksa WalkSpeed / JumpPower / PlatformStand / StateChanged
-        ServerRubberbandGuard = false, -- Map memiliki server-side fly/speed snapback (rubberband)
-        AdminFrameworkAC = false,    -- Adonis / HD Admin / Kohl's / Knit / Custom AC terdeteksi
-        TrapRemoteGuard = false,     -- Map memiliki remote honeypot / ban / kick / flag
-        TelemetryGuard = false,      -- Map memantau LogService.MessageOut / ScriptContext.Error
-    },
-    DetectedSignatures = {},
-    ActiveCountermeasures = {},
-    IntentionalMoveUntil = 0,
-    WatcherConns = {},
-    OnProfileUpdated = nil,
-}
-
-function AdaptiveAntiCheatBrain.NotifyIntentionalTeleport(durationSec)
-    AdaptiveAntiCheatBrain.IntentionalMoveUntil = os.clock() + (durationSec or 0.45)
-end
-
-function AdaptiveAntiCheatBrain.IsIntentionalMoveWindow()
-    return os.clock() <= (AdaptiveAntiCheatBrain.IntentionalMoveUntil or 0)
-end
-
-function AdaptiveAntiCheatBrain.RegisterRubberbandSaved()
-    State.Stats.RubberbandPrevented = State.Stats.RubberbandPrevented + 1
-    if not AdaptiveAntiCheatBrain.DetectedModels.ServerRubberbandGuard then
-        AdaptiveAntiCheatBrain.DetectedModels.ServerRubberbandGuard = true
-        AdaptiveAntiCheatBrain.DetectedSignatures["LiveServerRubberband"] = "Server Position Snapback (Auto-Adapted)"
-        AdaptiveAntiCheatBrain.RebuildCountermeasureList()
-        if type(AdaptiveAntiCheatBrain.OnProfileUpdated) == "function" then
-            pcall(AdaptiveAntiCheatBrain.OnProfileUpdated)
-        end
-    end
-end
-
-function AdaptiveAntiCheatBrain.RebuildCountermeasureList()
-    local list = {}
-    local m = AdaptiveAntiCheatBrain.DetectedModels
-    if Config.AntiRubberbandFly or m.BodyMoverGuard or m.ServerRubberbandGuard then
-        table.insert(list, "Surgical Zero-BodyMover CFrame Fly + Anti-Rubberband Lock")
-    end
-    if Config.StealthCFrameWalkSpeed or m.HumanoidGuard then
-        table.insert(list, "Hybrid CFrame-Stride WalkSpeed (Native WalkSpeed=16)")
-    end
-    if Config.BlockOutboundTrapRemotes or m.TrapRemoteGuard or m.AdminFrameworkAC then
-        table.insert(list, "Zero-Metamethod Outbound Trap & Kick Blocker")
-    end
-    if Config.AutoNeutralizeACSignals or m.TelemetryGuard then
-        table.insert(list, "AC Telemetry & ChildAdded Watcher Neutralizer")
-    end
-    if #list == 0 then
-        table.insert(list, "Standard Stealth Isolation (cloneref + gethui)")
-    end
-    AdaptiveAntiCheatBrain.ActiveCountermeasures = list
-
-    local count = 0
-    for _, active in pairs(m) do
-        if active then count = count + 1 end
-    end
-    State.Stats.MapACModelsDetected = count
-end
-
-function AdaptiveAntiCheatBrain.NeutralizeSignalList(signalObj, labelName)
-    if not Config.AutoNeutralizeACSignals or not signalObj then return 0 end
-    if type(SafeEnv.getconnections) ~= "function" then return 0 end
-
-    local neutralized = 0
-    local okConn, conns = pcall(SafeEnv.getconnections, signalObj)
-    if not okConn or type(conns) ~= "table" then return 0 end
-
-    for _, conn in ipairs(conns) do
-        pcall(function()
-            local fn = conn.Function
-            if type(fn) == "function" then
-                local isOurClosure = false
-                if type(SafeEnv.islclosure) == "function" then
-                    local okL, isL = pcall(SafeEnv.islclosure, fn)
-                    if okL and not isL then
-                        isOurClosure = true
-                    end
-                end
-                if not isOurClosure and type(SafeEnv.getinfo) == "function" then
-                    local info = SafeEnv.getinfo(fn)
-                    local src = info and tostring(info.source or "") or ""
-                    local lowerSrc = string.lower(src)
-                    if string.find(lowerSrc, "anticheat")
-                        or string.find(lowerSrc, "anti_cheat")
-                        or string.find(lowerSrc, "adonis")
-                        or string.find(lowerSrc, "hdadmin")
-                        or string.find(lowerSrc, "exploit")
-                        or string.find(lowerSrc, "security")
-                        or string.find(lowerSrc, "clientcheck")
-                        or string.find(lowerSrc, "integrity")
-                        or labelName == "TelemetrySignal" then
-                        if type(conn.Disable) == "function" then
-                            conn:Disable()
-                            neutralized = neutralized + 1
-                        end
-                    end
-                end
-            end
-        end)
-    end
-
-    if neutralized > 0 then
-        State.Stats.ACSignalsNeutralized = State.Stats.ACSignalsNeutralized + neutralized
-    end
-    return neutralized
-end
-
-function AdaptiveAntiCheatBrain.ApplyAutoCountermeasures(silent)
-    AdaptiveAntiCheatBrain.RebuildCountermeasureList()
-
-    -- 1. Ensure Zero-Metamethod Outbound Trap & Kick Shield is active
-    if Config.ZeroMetamethodMode then
-        InstallDirectRemoteMethodHooks()
-    end
-
-    -- 2. Neutralize telemetry & character anti-cheat signal watchers safely
-    if Config.AutoNeutralizeACSignals then
-        pcall(function()
-            local logSvc = GetService("LogService")
-            if logSvc and logSvc.MessageOut then
-                local n = AdaptiveAntiCheatBrain.NeutralizeSignalList(logSvc.MessageOut, "TelemetrySignal")
-                if n > 0 then
-                    AdaptiveAntiCheatBrain.DetectedModels.TelemetryGuard = true
-                    AdaptiveAntiCheatBrain.DetectedSignatures["LogServiceTelemetry"] = "LogService.MessageOut Watcher"
-                end
-            end
-        end)
-        pcall(function()
-            if ScriptContext and ScriptContext.Error then
-                local n = AdaptiveAntiCheatBrain.NeutralizeSignalList(ScriptContext.Error, "TelemetrySignal")
-                if n > 0 then
-                    AdaptiveAntiCheatBrain.DetectedModels.TelemetryGuard = true
-                    AdaptiveAntiCheatBrain.DetectedSignatures["ScriptContextError"] = "ScriptContext.Error Watcher"
-                end
-            end
-        end)
-        pcall(function()
-            local char = LocalPlayer and LocalPlayer.Character
-            if char then
-                AdaptiveAntiCheatBrain.NeutralizeSignalList(char.ChildAdded, "CharacterWatcher")
-                AdaptiveAntiCheatBrain.NeutralizeSignalList(char.DescendantAdded, "CharacterWatcher")
-                local hrp = char:FindFirstChild("HumanoidRootPart")
-                if hrp then
-                    AdaptiveAntiCheatBrain.NeutralizeSignalList(hrp.ChildAdded, "HRPWatcher")
-                end
-                local hum = char:FindFirstChildOfClass("Humanoid")
-                if hum then
-                    AdaptiveAntiCheatBrain.NeutralizeSignalList(hum.StateChanged, "HumanoidStateWatcher")
-                end
-            end
-        end)
-    end
-
-    AdaptiveAntiCheatBrain.RebuildCountermeasureList()
-    if type(AdaptiveAntiCheatBrain.OnProfileUpdated) == "function" then
-        pcall(AdaptiveAntiCheatBrain.OnProfileUpdated)
-    end
-    if not silent then
-        AddLog("INFO", string.format(
-            "[Smart Anti-Detect] Analisis Map Selesai: %d Model AC terdeteksi | %d Proteksi Otomatis Aktif.",
-            State.Stats.MapACModelsDetected,
-            #AdaptiveAntiCheatBrain.ActiveCountermeasures
-        ))
-    end
-end
-
-function AdaptiveAntiCheatBrain.InspectScriptConstantsForAC(scrInst)
-    if type(SafeEnv.getconstants) ~= "function" then return end
-    local okC, consts = pcall(SafeEnv.getconstants, scrInst)
-    if not okC or type(consts) ~= "table" then return end
-
-    local limit = math.min(#consts, 120)
-    for i = 1, limit do
-        local c = consts[i]
-        if type(c) == "string" and #c >= 3 and #c <= 64 then
-            local lc = string.lower(c)
-            if lc == "bodyvelocity" or lc == "bodygyro" or lc == "linearvelocity" or lc == "vectorforce" or lc == "alignposition" then
-                AdaptiveAntiCheatBrain.DetectedModels.BodyMoverGuard = true
-                AdaptiveAntiCheatBrain.DetectedSignatures["BodyMoverDetector"] = "Detects " .. c .. " on Character"
-            elseif lc == "walkspeed" or lc == "jumppower" or lc == "platformstand" or lc == "hipheight" then
-                AdaptiveAntiCheatBrain.DetectedModels.HumanoidGuard = true
-                AdaptiveAntiCheatBrain.DetectedSignatures["HumanoidPropDetector"] = "Monitors Humanoid." .. c
-            elseif string.find(lc, "rubberband") or string.find(lc, "noclip") or string.find(lc, "fly") or string.find(lc, "speedhack") or string.find(lc, "teleport") then
-                AdaptiveAntiCheatBrain.DetectedModels.ServerRubberbandGuard = true
-                AdaptiveAntiCheatBrain.DetectedSignatures["MovementGuard"] = "Movement/Fly Guard (" .. c .. ")"
-            elseif string.find(lc, "adonis") or string.find(lc, "hdadmin") or string.find(lc, "kohl") or string.find(lc, "anticheat") then
-                AdaptiveAntiCheatBrain.DetectedModels.AdminFrameworkAC = true
-                AdaptiveAntiCheatBrain.DetectedSignatures["FrameworkAC"] = "Framework Signature (" .. c .. ")"
-            end
-        end
-    end
-end
-
-function AdaptiveAntiCheatBrain.ScanCurrentMap(silent)
-    if AdaptiveAntiCheatBrain.IsScanning or not Config.SmartAdaptiveAntiDetect then
-        return
-    end
-    AdaptiveAntiCheatBrain.IsScanning = true
-
-    task.spawn(function()
-        pcall(function()
-            local rootsToCheck = {}
-            local svcNames = { "ReplicatedStorage", "ReplicatedFirst", "StarterPlayer", "Workspace", "Lighting" }
-            for _, sName in ipairs(svcNames) do
-                local svc = GetService(sName)
-                if svc then
-                    table.insert(rootsToCheck, svc)
-                end
-            end
-            if LocalPlayer then
-                local ps = LocalPlayer:FindFirstChild("PlayerScripts")
-                if ps then table.insert(rootsToCheck, ps) end
-                local pg = LocalPlayer:FindFirstChildOfClass("PlayerGui")
-                if pg then table.insert(rootsToCheck, pg) end
-            end
-
-            pcall(function()
-                if workspace.StreamingEnabled then
-                    AdaptiveAntiCheatBrain.DetectedModels.ServerRubberbandGuard = true
-                    AdaptiveAntiCheatBrain.DetectedSignatures["StreamingEnabled"] = "Workspace.StreamingEnabled Active"
-                end
-            end)
-
-            local stepCount = 0
-            for _, root in ipairs(rootsToCheck) do
-                local okDesc, desc = pcall(function() return root:GetDescendants() end)
-                if okDesc and type(desc) == "table" then
-                    for i = 1, #desc do
-                        stepCount = stepCount + 1
-                        if (stepCount % 250) == 0 then
-                            task.wait()
-                        end
-                        local obj = desc[i]
-                        pcall(function()
-                            local oName = obj.Name
-                            local lName = string.lower(oName)
-                            if obj:IsA("RemoteEvent") or obj:IsA("RemoteFunction") or obj:IsA("UnreliableRemoteEvent") then
-                                local isTrap, kw = ClassifyRemoteSecurity(oName, GetSafeFullName(obj))
-                                if isTrap then
-                                    AdaptiveAntiCheatBrain.DetectedModels.TrapRemoteGuard = true
-                                    AdaptiveAntiCheatBrain.DetectedSignatures["TrapRemote:" .. oName] = "Trap Keyword: " .. tostring(kw)
-                                end
-                            elseif obj:IsA("LuaSourceContainer") then
-                                if string.find(lName, "adonis") or string.find(lName, "hdadmin") or string.find(lName, "kohl")
-                                    or string.find(lName, "anticheat") or string.find(lName, "anti_cheat")
-                                    or string.find(lName, "security") or string.find(lName, "clientcheck")
-                                    or string.find(lName, "exploit") or string.find(lName, "guard") then
-                                    AdaptiveAntiCheatBrain.DetectedModels.AdminFrameworkAC = true
-                                    AdaptiveAntiCheatBrain.DetectedSignatures["ACScript:" .. oName] = obj.ClassName
-                                end
-                                AdaptiveAntiCheatBrain.InspectScriptConstantsForAC(obj)
-                            end
-                        end)
-                    end
-                end
-            end
-
-            -- Also inspect nil-parented hidden anti-cheat scripts if available
-            if type(SafeEnv.getnilinstances) == "function" then
-                local okNil, nilObjs = pcall(SafeEnv.getnilinstances)
-                if okNil and type(nilObjs) == "table" then
-                    for i = 1, math.min(#nilObjs, 500) do
-                        if (i % 150) == 0 then task.wait() end
-                        local obj = nilObjs[i]
-                        pcall(function()
-                            if obj:IsA("LuaSourceContainer") then
-                                local lName = string.lower(obj.Name)
-                                if string.find(lName, "anticheat") or string.find(lName, "adonis") or string.find(lName, "security") or string.find(lName, "check") then
-                                    AdaptiveAntiCheatBrain.DetectedModels.AdminFrameworkAC = true
-                                    AdaptiveAntiCheatBrain.DetectedSignatures["HiddenNilAC:" .. obj.Name] = "Nil-Parented Script"
-                                end
-                                AdaptiveAntiCheatBrain.InspectScriptConstantsForAC(obj)
-                            end
-                        end)
-                    end
-                end
-            end
-
-            AdaptiveAntiCheatBrain.LastScanTime = os.clock()
-            AdaptiveAntiCheatBrain.ApplyAutoCountermeasures(silent)
-        end)
-        AdaptiveAntiCheatBrain.IsScanning = false
-    end)
-end
-
-function AdaptiveAntiCheatBrain.StartDynamicWatcher()
-    for _, c in ipairs(AdaptiveAntiCheatBrain.WatcherConns) do
-        pcall(function() c:Disconnect() end)
-    end
-    AdaptiveAntiCheatBrain.WatcherConns = {}
-
-    if LocalPlayer then
-        table.insert(AdaptiveAntiCheatBrain.WatcherConns, TrackConnection(LocalPlayer.CharacterAdded:Connect(function()
-            task.wait(0.35)
-            if Config.SmartAdaptiveAntiDetect then
-                AdaptiveAntiCheatBrain.ApplyAutoCountermeasures(true)
-            end
-        end)))
-    end
-
-    local repStorage = GetService("ReplicatedStorage")
-    if repStorage then
-        table.insert(AdaptiveAntiCheatBrain.WatcherConns, TrackConnection(repStorage.DescendantAdded:Connect(function(inst)
-            if not Config.SmartAdaptiveAntiDetect then return end
-            pcall(function()
-                if inst:IsA("RemoteEvent") or inst:IsA("RemoteFunction") then
-                    local isTrap, kw = ClassifyRemoteSecurity(inst.Name, GetSafeFullName(inst))
-                    if isTrap then
-                        AdaptiveAntiCheatBrain.DetectedModels.TrapRemoteGuard = true
-                        AdaptiveAntiCheatBrain.DetectedSignatures["TrapRemote:" .. inst.Name] = "Dynamic Trap: " .. tostring(kw)
-                        AdaptiveAntiCheatBrain.RebuildCountermeasureList()
-                        if type(AdaptiveAntiCheatBrain.OnProfileUpdated) == "function" then
-                            pcall(AdaptiveAntiCheatBrain.OnProfileUpdated)
-                        end
-                    end
-                end
-            end)
-        end)))
-    end
-
-    AdaptiveAntiCheatBrain.ScanCurrentMap(false)
 end
 
 -- ============================================================================
@@ -4950,125 +4556,58 @@ end
 -- ============================================================================
 -- TAB 6: MULTI-LAYER ANTI-DETECT & PER-MAP ANTI-SECURITY GUARDS
 -- ============================================================================
-CreateSectionBanner(PageSecurity, "SMART ADAPTIVE ANTI-DETECT & ANTI-RUBBERBAND", "Membaca otomatis anti-cheat di setiap map & mencegah rubberband saat Fly/Remote Copy", 1)
+CreateSectionBanner(PageSecurity, "ANTI-DETECT & STEALTH PROTECTION SHIELDS", "Perlindungan otomatis terhadap detektor __namecall, honeypot & scan GUI", 1)
 
-local RescanMapACBtn = CreateElement("TextButton", {
-    Size = UDim2.new(1, 0, 0, 34),
-    BackgroundColor3 = Colors.AccentDark,
-    Text = "🔍 SCAN & SESUAIKAN ANTI-CHEAT MAP INI SEKARANG",
-    TextColor3 = Colors.TextPrimary,
-    Font = Enum.Font.GothamBold,
-    TextSize = 11,
-    LayoutOrder = 2
-}, PageSecurity)
-CreateElement("UICorner", { CornerRadius = UDim.new(0, 7) }, RescanMapACBtn)
-CreateElement("UIStroke", { Color = Colors.Border, Thickness = 1 }, RescanMapACBtn)
-
-TrackConnection(RescanMapACBtn.MouseButton1Click:Connect(function()
-    AddLog("INFO", "[Smart Anti-Detect] Memindai ulang sistem anti-cheat pada map aktif...")
-    AdaptiveAntiCheatBrain.ScanCurrentMap(false)
-end))
-
-CreateToggleRow(PageSecurity, "Smart Adaptive Anti-Detect (Auto-Baca & Sesuaikan AC Map)", Config.SmartAdaptiveAntiDetect, 3, function(v)
-    Config.SmartAdaptiveAntiDetect = v
-    if v then
-        AdaptiveAntiCheatBrain.ScanCurrentMap(false)
-    end
-end)
-CreateToggleRow(PageSecurity, "Surgical Anti-Rubberband Fly (Zero-BodyMover + Anti-Membalik)", Config.AntiRubberbandFly, 4, function(v)
-    Config.AntiRubberbandFly = v
-    AdaptiveAntiCheatBrain.RebuildCountermeasureList()
-    if type(AdaptiveAntiCheatBrain.OnProfileUpdated) == "function" then
-        pcall(AdaptiveAntiCheatBrain.OnProfileUpdated)
-    end
-end)
-CreateToggleRow(PageSecurity, "Stealth Hybrid WalkSpeed (Bypass Detector WalkSpeed Property)", Config.StealthCFrameWalkSpeed, 5, function(v)
-    Config.StealthCFrameWalkSpeed = v
-    AdaptiveAntiCheatBrain.RebuildCountermeasureList()
-    if type(AdaptiveAntiCheatBrain.OnProfileUpdated) == "function" then
-        pcall(AdaptiveAntiCheatBrain.OnProfileUpdated)
-    end
-end)
-CreateToggleRow(PageSecurity, "Zero-Metamethod Trap & Kick Blocker (Kebal namecallInstance)", Config.ZeroMetamethodMode, 6, function(v)
+CreateToggleRow(PageSecurity, "Zero-Metamethod Mode (Bypass namecallInstance Detector)", Config.ZeroMetamethodMode, 2, function(v)
     Config.ZeroMetamethodMode = v
-    Config.BlockOutboundTrapRemotes = v
     if v then
-        InstallSecurityAndRemoteHooks()
+        AddLog("INFO", "[Anti-Detect] Zero-Metamethod Mode ON (re-execute jika sebelumnya __namecall sempat terpasang).")
     else
         InstallSecurityAndRemoteHooks()
     end
 end)
-CreateToggleRow(PageSecurity, "Auto-Neutralize AC Signals & Log/Error Telemetry", Config.AutoNeutralizeACSignals, 7, function(v)
-    Config.AutoNeutralizeACSignals = v
-    if v then
-        AdaptiveAntiCheatBrain.ApplyAutoCountermeasures(false)
-    end
-end)
-CreateToggleRow(PageSecurity, "Remote Honeypot & Anti-Cheat Trap Quarantine", Config.HoneypotFilter, 8, function(v)
+CreateToggleRow(PageSecurity, "Remote Honeypot & Anti-Cheat Trap Quarantine", Config.HoneypotFilter, 3, function(v)
     Config.HoneypotFilter = v
 end)
-CreateToggleRow(PageSecurity, "cloneref Weak-Table Reference Isolation", Config.UseCloneRef, 9, function(v)
+CreateToggleRow(PageSecurity, "cloneref Weak-Table Reference Isolation", Config.UseCloneRef, 4, function(v)
     Config.UseCloneRef = v
 end)
-CreateToggleRow(PageSecurity, "Stealth GUI Mounting (gethui + Opaque Random Name)", Config.StealthGui, 10, function(v)
+CreateToggleRow(PageSecurity, "Stealth GUI Mounting (gethui + Opaque Random Name)", Config.StealthGui, 5, function(v)
     Config.StealthGui = v
 end)
-CreateToggleRow(PageSecurity, "Legacy __namecall Kick Guard (Off by default - Risky)", Config.AntiKick, 11, function(v)
+CreateToggleRow(PageSecurity, "Legacy __namecall Kick Guard (Off by default - Risky)", Config.AntiKick, 6, function(v)
     Config.AntiKick = v
 end)
-CreateToggleRow(PageSecurity, "Legacy __namecall Teleport Guard (Off by default - Risky)", Config.BlockForcedTeleport, 12, function(v)
+CreateToggleRow(PageSecurity, "Legacy __namecall Teleport Guard (Off by default - Risky)", Config.BlockForcedTeleport, 7, function(v)
     Config.BlockForcedTeleport = v
 end)
 
 local DiagCard = CreateElement("TextLabel", {
-    Size = UDim2.new(1, 0, 0, 185),
+    Size = UDim2.new(1, 0, 0, 145),
     AutomaticSize = Enum.AutomaticSize.Y,
     BackgroundColor3 = Colors.BgCard,
-    Text = "Memuat Intelijen Anti-Cheat Map...",
+    Text = string.format(
+        "%s (%s) — Security Status:\n• Zero-Metamethod Bypass (namecallInstance Safe): %s\n• __namecall Hook Status: DISABLED (Native Instance)\n• cloneref Isolation: %s | gethui: %s\n• Opaque GUI Name: %s\n• hookfunction: %s | decompile: %s | writefile: %s",
+        SCRIPT_META.HubName,
+        GetFormattedScriptVersion(),
+        tostring(Config.ZeroMetamethodMode),
+        tostring(type(SafeEnv.cloneref) == "function"),
+        tostring(type(SafeEnv.gethui) == "function"),
+        StealthGuiName,
+        tostring(type(SafeEnv.hookfunction) == "function"),
+        tostring(type(SafeEnv.decompile) == "function"),
+        tostring(type(SafeEnv.writefile) == "function")
+    ),
     TextColor3 = Colors.TextPrimary,
     Font = Enum.Font.Code,
     TextSize = 11,
     TextWrapped = true,
     TextXAlignment = Enum.TextXAlignment.Left,
     TextYAlignment = Enum.TextYAlignment.Top,
-    LayoutOrder = 13
+    LayoutOrder = 8
 }, PageSecurity)
 CreateElement("UICorner", { CornerRadius = UDim.new(0, 7) }, DiagCard)
 CreateElement("UIPadding", { PaddingTop = UDim.new(0, 10), PaddingBottom = UDim.new(0, 10), PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12) }, DiagCard)
-
-local function RefreshSecurityDiagCard()
-    local detectedList = {}
-    for sigName, sigDesc in pairs(AdaptiveAntiCheatBrain.DetectedSignatures) do
-        table.insert(detectedList, string.format("  + %s (%s)", sigName, sigDesc))
-    end
-    if #detectedList == 0 then
-        table.insert(detectedList, "  + Belum ada signature AC khusus (Standby / Clean Map)")
-    end
-
-    local counterList = {}
-    for _, cm in ipairs(AdaptiveAntiCheatBrain.ActiveCountermeasures) do
-        table.insert(counterList, "  ✓ " .. cm)
-    end
-
-    DiagCard.Text = string.format(
-        "%s (%s) — Smart Anti-Detect Status:\n• Zero-Metamethod Bypass (namecallInstance Safe): %s\n• Surgical Anti-Rubberband Fly: %s | Saved: %d\n• Traps Blocked: %d | AC Signals Neutralized: %d\n• cloneref: %s | gethui: %s | hookfunction: %s\n\n[Deteksi Anti-Cheat Map Aktif]:\n%s\n\n[Proteksi Otomatis Diterapkan]:\n%s",
-        SCRIPT_META.HubName,
-        GetFormattedScriptVersion(),
-        tostring(Config.ZeroMetamethodMode),
-        tostring(Config.AntiRubberbandFly),
-        State.Stats.RubberbandPrevented,
-        State.Stats.BlockedThreats,
-        State.Stats.ACSignalsNeutralized,
-        tostring(type(SafeEnv.cloneref) == "function"),
-        tostring(type(SafeEnv.gethui) == "function"),
-        tostring(type(SafeEnv.hookfunction) == "function"),
-        table.concat(detectedList, "\n"),
-        table.concat(counterList, "\n")
-    )
-end
-
-AdaptiveAntiCheatBrain.OnProfileUpdated = RefreshSecurityDiagCard
-RefreshSecurityDiagCard()
 
 -- ============================================================================
 -- TAB 7: ERROR CONSOLE & JSON CONFIG PERSISTENCE
@@ -5397,18 +4936,14 @@ end))
 -- 13. ADMIN SMOOTH FLY, UNLIMITED SPEED, CROSS-REALM TP & CUSTOM ESP ENGINE
 -- ============================================================================
 local FeatureRuntime = {
-    -- 1. Admin Smooth Camera-Analog Fly + Surgical Anti-Rubberband State
+    -- 1. Admin Smooth Camera-Analog Fly
     Fly = {
         Active = false,
         CurrentVel = Vector3.zero,
-        ExpectedCFrame = nil,
-        LastSafePos = nil,
-        GroundPulseTimer = 0,
         BodyGyro = nil,
         BodyVelocity = nil,
         RenderConn = nil,
         NoClipConn = nil,
-        CharAddedConn = nil,
         AscendHeld = false,
         DescendHeld = false,
     },
@@ -5553,10 +5088,6 @@ local function CleanupFlyInstances()
         pcall(function() FeatureRuntime.Fly.NoClipConn:Disconnect() end)
         FeatureRuntime.Fly.NoClipConn = nil
     end
-    if FeatureRuntime.Fly.CharAddedConn then
-        pcall(function() FeatureRuntime.Fly.CharAddedConn:Disconnect() end)
-        FeatureRuntime.Fly.CharAddedConn = nil
-    end
     if FeatureRuntime.Fly.BodyGyro then
         pcall(function() FeatureRuntime.Fly.BodyGyro:Destroy() end)
         FeatureRuntime.Fly.BodyGyro = nil
@@ -5566,16 +5097,7 @@ local function CleanupFlyInstances()
         FeatureRuntime.Fly.BodyVelocity = nil
     end
     FeatureRuntime.Fly.CurrentVel = Vector3.zero
-    FeatureRuntime.Fly.ExpectedCFrame = nil
-    FeatureRuntime.Fly.LastSafePos = nil
-    FeatureRuntime.Fly.GroundPulseTimer = 0
-    local _, hum, root = GetLocalCharacterAndParts()
-    if root then
-        pcall(function()
-            root.AssemblyLinearVelocity = Vector3.zero
-            root.AssemblyAngularVelocity = Vector3.zero
-        end)
-    end
+    local _, hum, _ = GetLocalCharacterAndParts()
     if hum then
         pcall(function() hum.PlatformStand = false end)
     end
@@ -5588,31 +5110,13 @@ local function SetAdminFlyEnabled(enableState)
 
     CleanupFlyInstances()
     if not nextState then
-        AddLog("INFO", "[Admin Fly] Dimatikan (Kecepatan mendarat dinetralisir).")
+        AddLog("INFO", "[Admin Fly] Dimatikan.")
         return
     end
 
     local char, hum, root = GetLocalCharacterAndParts()
-    if root then
-        FeatureRuntime.Fly.ExpectedCFrame = root.CFrame
-        FeatureRuntime.Fly.LastSafePos = root.Position
-    else
+    if not char or not root then
         AddLog("WARN", "[Admin Fly] Karakter belum siap, menunggu spawn...")
-    end
-
-    if LocalPlayer then
-        FeatureRuntime.Fly.CharAddedConn = TrackConnection(LocalPlayer.CharacterAdded:Connect(function(newChar)
-            FeatureRuntime.Fly.ExpectedCFrame = nil
-            FeatureRuntime.Fly.LastSafePos = nil
-            FeatureRuntime.Fly.CurrentVel = Vector3.zero
-            AdaptiveAntiCheatBrain.NotifyIntentionalTeleport(0.6)
-            task.wait(0.2)
-            local hrp = newChar and newChar:FindFirstChild("HumanoidRootPart")
-            if hrp then
-                FeatureRuntime.Fly.ExpectedCFrame = hrp.CFrame
-                FeatureRuntime.Fly.LastSafePos = hrp.Position
-            end
-        end))
     end
 
     -- Smooth NoClip loop if enabled
@@ -5627,54 +5131,33 @@ local function SetAdminFlyEnabled(enableState)
         end
     end))
 
-    -- Camera-Analog Smooth RenderStepped Flight Controller with Surgical Anti-Rubberband Protection
+    -- Camera-Analog Smooth RenderStepped Flight Controller
     FeatureRuntime.Fly.RenderConn = TrackConnection(RunService.RenderStepped:Connect(function(dt)
         if not FeatureRuntime.Fly.Active then return end
         local c, h, r = GetLocalCharacterAndParts()
         if not c or not r then return end
 
-        local safeDt = math.clamp(dt, 0.001, 0.05)
-        local useStealthCFrameFly = (Config.AntiRubberbandFly == true)
-            or (AdaptiveAntiCheatBrain.DetectedModels.BodyMoverGuard == true)
-            or (AdaptiveAntiCheatBrain.DetectedModels.ServerRubberbandGuard == true)
+        if not FeatureRuntime.Fly.BodyGyro or FeatureRuntime.Fly.BodyGyro.Parent ~= r then
+            if FeatureRuntime.Fly.BodyGyro then pcall(function() FeatureRuntime.Fly.BodyGyro:Destroy() end) end
+            local bg = Instance.new("BodyGyro")
+            bg.P = 9e4
+            bg.MaxTorque = Vector3.new(9e9, 9e9, 9e9)
+            bg.CFrame = r.CFrame
+            bg.Parent = r
+            FeatureRuntime.Fly.BodyGyro = bg
+        end
 
-        if useStealthCFrameFly then
-            -- Zero-BodyMover Mode: ensure no BodyGyro/BodyVelocity exists inside HRP so ChildAdded AC never triggers
-            if FeatureRuntime.Fly.BodyGyro then
-                pcall(function() FeatureRuntime.Fly.BodyGyro:Destroy() end)
-                FeatureRuntime.Fly.BodyGyro = nil
-            end
-            if FeatureRuntime.Fly.BodyVelocity then
-                pcall(function() FeatureRuntime.Fly.BodyVelocity:Destroy() end)
-                FeatureRuntime.Fly.BodyVelocity = nil
-            end
-            if h and h.PlatformStand then
-                pcall(function() h.PlatformStand = false end)
-            end
-        else
-            -- Classic BodyMover fallback only if user explicitly disabled AntiRubberbandFly
-            if not FeatureRuntime.Fly.BodyGyro or FeatureRuntime.Fly.BodyGyro.Parent ~= r then
-                if FeatureRuntime.Fly.BodyGyro then pcall(function() FeatureRuntime.Fly.BodyGyro:Destroy() end) end
-                local bg = Instance.new("BodyGyro")
-                bg.P = 9e4
-                bg.MaxTorque = Vector3.new(9e9, 9e9, 9e9)
-                bg.CFrame = r.CFrame
-                bg.Parent = r
-                FeatureRuntime.Fly.BodyGyro = bg
-            end
+        if not FeatureRuntime.Fly.BodyVelocity or FeatureRuntime.Fly.BodyVelocity.Parent ~= r then
+            if FeatureRuntime.Fly.BodyVelocity then pcall(function() FeatureRuntime.Fly.BodyVelocity:Destroy() end) end
+            local bv = Instance.new("BodyVelocity")
+            bv.MaxForce = Vector3.new(9e9, 9e9, 9e9)
+            bv.Velocity = Vector3.zero
+            bv.Parent = r
+            FeatureRuntime.Fly.BodyVelocity = bv
+        end
 
-            if not FeatureRuntime.Fly.BodyVelocity or FeatureRuntime.Fly.BodyVelocity.Parent ~= r then
-                if FeatureRuntime.Fly.BodyVelocity then pcall(function() FeatureRuntime.Fly.BodyVelocity:Destroy() end) end
-                local bv = Instance.new("BodyVelocity")
-                bv.MaxForce = Vector3.new(9e9, 9e9, 9e9)
-                bv.Velocity = Vector3.zero
-                bv.Parent = r
-                FeatureRuntime.Fly.BodyVelocity = bv
-            end
-
-            if h then
-                h.PlatformStand = true
-            end
+        if h then
+            h.PlatformStand = true
         end
 
         local cam = workspace.CurrentCamera
@@ -5725,92 +5208,24 @@ local function SetAdminFlyEnabled(enableState)
 
         local speed = tonumber(Config.FlySpeed) or 65
         local targetVel = moveDir * speed
-        local smoothFactor = math.clamp((tonumber(Config.FlySmoothness) or 0.18) * (safeDt * 60), 0.04, 1.0)
+        local smoothFactor = math.clamp((tonumber(Config.FlySmoothness) or 0.18) * (dt * 60), 0.04, 1.0)
         FeatureRuntime.Fly.CurrentVel = FeatureRuntime.Fly.CurrentVel:Lerp(targetVel, smoothFactor)
 
-        if useStealthCFrameFly then
-            -- Surgical Anti-Rubberband Trajectory & Snapback Guard
-            if AdaptiveAntiCheatBrain.IsIntentionalMoveWindow() or not FeatureRuntime.Fly.ExpectedCFrame then
-                FeatureRuntime.Fly.ExpectedCFrame = r.CFrame
-                FeatureRuntime.Fly.LastSafePos = r.Position
-            else
-                local driftDist = (r.Position - FeatureRuntime.Fly.ExpectedCFrame.Position).Magnitude
-                local snapThreshold = math.max(5.5, (speed * safeDt) * 2.5)
-                if driftDist > snapThreshold then
-                    -- Server/Map AC attempted to rubberband player backward -> cancel snapback & re-anchor smoothly!
-                    AdaptiveAntiCheatBrain.RegisterRubberbandSaved()
-                    r.AssemblyLinearVelocity = Vector3.zero
-                    r.AssemblyAngularVelocity = Vector3.zero
-                    r.CFrame = FeatureRuntime.Fly.ExpectedCFrame
-                end
-            end
-
-            local baseCf = FeatureRuntime.Fly.ExpectedCFrame or r.CFrame
-            local totalDisp = FeatureRuntime.Fly.CurrentVel * safeDt
-
-            -- Micro-Step Sub-Stepping when ServerRubberbandGuard is detected so server physics accepts movement cleanly
-            if AdaptiveAntiCheatBrain.DetectedModels.ServerRubberbandGuard and totalDisp.Magnitude > 2.4 then
-                local subSteps = math.min(math.ceil(totalDisp.Magnitude / 2.2), 6)
-                local stepDelta = totalDisp / subSteps
-                local stepPos = baseCf.Position
-                for _ = 1, subSteps do
-                    stepPos = stepPos + stepDelta
-                end
-                baseCf = CFrame.new(stepPos) * (baseCf - baseCf.Position)
-            else
-                baseCf = baseCf + totalDisp
-            end
-
-            local targetRotCf = CFrame.new(baseCf.Position) * (cam.CFrame - cam.CFrame.Position)
-            local nextCf = baseCf:Lerp(targetRotCf, math.clamp(smoothFactor * 1.35, 0.08, 1.0))
-
-            -- Counter-gravity AssemblyLinearVelocity stabilization (prevents falling & avoids vertical velocity flags)
-            FeatureRuntime.Fly.GroundPulseTimer = (FeatureRuntime.Fly.GroundPulseTimer or 0) + safeDt
-            local hoverVel = Vector3.new(
-                FeatureRuntime.Fly.CurrentVel.X * 0.12,
-                (FeatureRuntime.Fly.GroundPulseTimer >= 0.35) and -0.05 or 0.08,
-                FeatureRuntime.Fly.CurrentVel.Z * 0.12
-            )
-            if FeatureRuntime.Fly.GroundPulseTimer >= 0.35 then
-                FeatureRuntime.Fly.GroundPulseTimer = 0
-            end
-
-            r.AssemblyLinearVelocity = hoverVel
-            r.AssemblyAngularVelocity = Vector3.zero
-            r.CFrame = nextCf
-            FeatureRuntime.Fly.ExpectedCFrame = nextCf
-            FeatureRuntime.Fly.LastSafePos = nextCf.Position
-        else
-            FeatureRuntime.Fly.BodyVelocity.Velocity = FeatureRuntime.Fly.CurrentVel
-            FeatureRuntime.Fly.BodyGyro.CFrame = FeatureRuntime.Fly.BodyGyro.CFrame:Lerp(cam.CFrame, math.clamp(smoothFactor * 1.35, 0.08, 1.0))
-        end
+        FeatureRuntime.Fly.BodyVelocity.Velocity = FeatureRuntime.Fly.CurrentVel
+        FeatureRuntime.Fly.BodyGyro.CFrame = FeatureRuntime.Fly.BodyGyro.CFrame:Lerp(cam.CFrame, math.clamp(smoothFactor * 1.35, 0.08, 1.0))
     end))
 
-    AddLog("INFO", string.format("[Admin Fly] Aktif! Speed: %s (Surgical Anti-Rubberband & Zero-BodyMover).", tostring(Config.FlySpeed)))
+    AddLog("INFO", string.format("[Admin Fly] Aktif! Speed: %s (Analog Kamera Halus).", tostring(Config.FlySpeed)))
 end
 
 -- ----------------------------------------------------------------------------
--- MODULE 2: UNLIMITED WALKSPEED / SPEED HACK (WITH STEALTH CFRAME-STRIDE BYPASS)
+-- MODULE 2: UNLIMITED WALKSPEED / SPEED HACK
 -- ----------------------------------------------------------------------------
-local function ShouldUseStealthCFrameWalkSpeed()
-    if not Config.StealthCFrameWalkSpeed then
-        return false
-    end
-    if Config.SmartAdaptiveAntiDetect and (AdaptiveAntiCheatBrain.DetectedModels.HumanoidGuard or AdaptiveAntiCheatBrain.DetectedModels.AdminFrameworkAC) then
-        return true
-    end
-    return (tonumber(Config.WalkSpeedValue) or 16) > 22
-end
-
 local function ApplyWalkSpeedNow()
     local _, hum, _ = GetLocalCharacterAndParts()
     if hum then
         pcall(function()
-            if ShouldUseStealthCFrameWalkSpeed() then
-                hum.WalkSpeed = 16
-            else
-                hum.WalkSpeed = tonumber(Config.WalkSpeedValue) or 16
-            end
+            hum.WalkSpeed = tonumber(Config.WalkSpeedValue) or 16
         end)
     end
 end
@@ -5831,32 +5246,13 @@ local function SetUnlimitedWalkSpeedEnabled(enableState)
 
     if nextState then
         ApplyWalkSpeedNow()
-        FeatureRuntime.Speed.HeartbeatConn = TrackConnection(RunService.Heartbeat:Connect(function(dt)
+        FeatureRuntime.Speed.HeartbeatConn = TrackConnection(RunService.Heartbeat:Connect(function()
             if not FeatureRuntime.Speed.Active then return end
-            local _, hum, root = GetLocalCharacterAndParts()
-            if not hum then return end
-
-            local desiredSpeed = tonumber(Config.WalkSpeedValue) or 16
-            if ShouldUseStealthCFrameWalkSpeed() then
-                -- Keep native WalkSpeed = 16 so property scanners never flag speed hacks, apply smooth CFrame stride
-                if hum.WalkSpeed ~= 16 then
-                    pcall(function() hum.WalkSpeed = 16 end)
-                end
-                if root and hum.MoveDirection.Magnitude > 0.01 and desiredSpeed > 16 then
-                    local extraSpeed = desiredSpeed - 16
-                    local safeDt = math.clamp(dt, 0.001, 0.05)
-                    local stride = hum.MoveDirection * (extraSpeed * safeDt)
-                    AdaptiveAntiCheatBrain.NotifyIntentionalTeleport(0.12)
-                    pcall(function()
-                        root.CFrame = root.CFrame + stride
-                    end)
-                end
-            else
-                if hum.WalkSpeed ~= desiredSpeed then
-                    pcall(function()
-                        hum.WalkSpeed = desiredSpeed
-                    end)
-                end
+            local _, hum, _ = GetLocalCharacterAndParts()
+            if hum and hum.WalkSpeed ~= Config.WalkSpeedValue then
+                pcall(function()
+                    hum.WalkSpeed = tonumber(Config.WalkSpeedValue) or 16
+                end)
             end
         end))
         if LocalPlayer then
@@ -5867,7 +5263,7 @@ local function SetUnlimitedWalkSpeedEnabled(enableState)
                 end
             end))
         end
-        AddLog("INFO", string.format("[WalkSpeed] Aktif pada kecepatan %s (Stealth Anti-Detect).", tostring(Config.WalkSpeedValue)))
+        AddLog("INFO", string.format("[WalkSpeed] Aktif pada kecepatan %s (Tanpa Batas).", tostring(Config.WalkSpeedValue)))
     else
         local _, hum, _ = GetLocalCharacterAndParts()
         if hum then
@@ -5939,9 +5335,8 @@ local function TeleportToPlayerUnlimited(targetPlayer)
         end
     end)
 
-    -- Zero velocity & CFrame pivot across any distance / sub-world coordinate (synced with Anti-Rubberband Guard)
+    -- Zero velocity & CFrame pivot across any distance / sub-world coordinate
     pcall(function()
-        AdaptiveAntiCheatBrain.NotifyIntentionalTeleport(0.5)
         myRoot.AssemblyLinearVelocity = Vector3.zero
         myRoot.AssemblyAngularVelocity = Vector3.zero
         local myChar = myRoot.Parent
@@ -5950,10 +5345,6 @@ local function TeleportToPlayerUnlimited(targetPlayer)
             myChar:PivotTo(destCf)
         else
             myRoot.CFrame = destCf
-        end
-        if FeatureRuntime.Fly.Active then
-            FeatureRuntime.Fly.ExpectedCFrame = destCf
-            FeatureRuntime.Fly.LastSafePos = destCf.Position
         end
     end)
 
@@ -5977,14 +5368,8 @@ local function SetLoopTeleportFollow(enableState)
             local targetCf = ResolveTargetPlayerWorldCFrame(target)
             if myRoot and targetCf then
                 pcall(function()
-                    AdaptiveAntiCheatBrain.NotifyIntentionalTeleport(0.25)
-                    local destCf = targetCf * CFrame.new(0, 2.5, 3)
                     myRoot.AssemblyLinearVelocity = Vector3.zero
-                    myRoot.CFrame = destCf
-                    if FeatureRuntime.Fly.Active then
-                        FeatureRuntime.Fly.ExpectedCFrame = destCf
-                        FeatureRuntime.Fly.LastSafePos = destCf.Position
-                    end
+                    myRoot.CFrame = targetCf * CFrame.new(0, 2.5, 3)
                 end)
             end
         end))
@@ -6529,5 +5914,4 @@ TrackConnection(CloseBtn.MouseButton1Click:Connect(CleanupAll))
 SwitchTab("Export")
 RefreshRemoteCopyControls()
 InstallSecurityAndRemoteHooks()
-AdaptiveAntiCheatBrain.StartDynamicWatcher()
-AddLog("INFO", string.format("%s %s (Christmas Edition ☃️) siap! Smart Adaptive Anti-Detect aktif otomatis membaca anti-cheat setiap map.", SCRIPT_META.HubName, GetFormattedScriptVersion()))
+AddLog("INFO", string.format("%s %s (Christmas Edition ☃️) siap! Klik Floating Toggle ☃️ untuk membuka panel menu.", SCRIPT_META.HubName, GetFormattedScriptVersion()))

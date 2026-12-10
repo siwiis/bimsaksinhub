@@ -1,5917 +1,2747 @@
---!nocheck
+--!strict
 --[[
-    ============================================================================
-    BimSakSin Hub — APEX MAP ARCHITECT & 4-PASS REMOTE COPY HUB (file.lua)
-    Version: 4.8.0 (Christmas 3D Snowman Edition + Interactive Resize + Floating Toggle)
-    ============================================================================
-    Upgrades in v4.8.0:
-    1. Christmas Royal Theme (Crimson Velvet, Champagne Gold & Frost White)
-    2. 3D Animated Snowman (☃️) Logos with smooth gentle rocking, breathing scale & golden aura:
-       - Placed on all 4 panel corners (Top-Left, Top-Right, Bottom-Left, Bottom-Right) & Header
-       - Placed inside the Christmas Draggable Floating Toggle button
-    3. Floating Toggle Button (Opens/Closes the main menu panel on click; starts closed until clicked)
-    4. Interactive Bottom-Left & Bottom-Right Drag Resize Handles (smoothly resize width & height)
-    5. Smart Compact Title Minimize (-): Shrinks panel neatly to fit just the hub title pill
-    6. Structured Purpose-Grouped Navigation & Professional Developer Info / Donation Portal
-    Upgrades in v4.7.0:
-    1. Admin Smooth Camera-Analog Fly (Unlimited Speed Input + Presets + Mobile/PC Analog)
-    2. Unlimited WalkSpeed / Speed Hack (Custom Speed Input + Presets + Re-apply on Respawn)
-    3. Unlimited Cross-Realm / Multi-World Player Teleport (Live Player List + Streamer Preload + Instant TP + Follow/Loop TP)
-    4. Unlimited-Distance Custom ESP:
-       - Red ESP Name with matte black background & animated white border trace strictly hugging name text (no wide banner)
-       - Yellow Distance indicator below name (scales/persists cleanly at any distance)
-       - Red Body Highlight (AlwaysOnTop, DepthMode = AlwaysOnTop, zero distance limit)
-    Upgrades in v4.6.0:
-    1. Professional Two-Tier Panel Header ("BimSakSin Hub" + Auto-Read Version):
-       - Primary title displays "BimSakSin Hub" followed dynamically by the
-         current SCRIPT_META.Version badge whenever the script is updated.
-       - Subtitle "CHRISTMAS EDITION ☃️  |  4-PASS ARCHITECT" positioned
-         cleanly directly beneath the main hub title.
-    Upgrades in v4.5.0:
-    1. Zero-Metamethod Stealth Mode (Fixes 'namecallInstance detector detected'):
-       - Eliminates eager hookmetamethod(game, "__namecall" / "__index") on execute.
-       - Leaves Instance metamethods 100% native so namecallInstance detectors pass.
-       - Lazy direct FireServer/InvokeServer hookfunction ONLY when user starts Spy.
-    2. Manual-Start Remote Copy Control (Zero Auto-Remote on Map Execute):
-       - Upon executing on any map, Remote Copy / Live Remote Spy starts in
-         STANDBY (OFF) mode so it NEVER automatically captures or remotes on join.
-       - Added dedicated "MULAI REMOTE COPY / STOP REMOTE COPY" control button
-         in Tab 2 (Remote Copy & Spy) + synced toggle & status badge.
-       - Anti-Detect Shields (Anti-Kick, Anti-Scan, Forced-Teleport Guard,
-         cloneref isolation) still initialize silently on execute for safety.
-    3. Anti-Freeze Adaptive Frame-Budget Engine (os.clock(), 7ms default) +
-       Per-Item Watchdog Timeout + Chunked 4KB Static Analysis + .rbxlx Export.
-    ============================================================================
+    ================================================================================
+    BimSakSin Hub (Remote-Copy) — ALL-IN-ONE EDITION v6.1 (Zero-Error / Self-Boot)
+    - 100% Single-File Architecture (Built-in Auto-Loader + Teleport Re-Queue + Core)
+    - 3D Glowing Crowned Skull Emblem (ViewportFrame 3D Metallic Skull + Royal Crown)
+    - Hyper-Realistic Studio-Ready .rbxlx Place Serializer (120+ Classes, Binary
+      AttributesSerialize, CollectionService Tags, Referent Linking, Terrain, Lighting)
+    - 5-Pass Whole-Map Script Detector (Services + getscripts + getloadedmodules +
+      getnilinstances + islclosure-guarded getgc Live Closure Script Harvester)
+    - 6-Stage AI Pintar Cerdas Profesional (Decompiler, .Source, GC Closure/Upvalue/
+      Proto Reconstructor, Module Inspector, Bytecode String Miner & Deobfuscator)
+    - Zero-Footprint Ghost Stealth & 6ms Adaptive Frame-Budget Anti-Freeze Engine
+    ================================================================================
 ]]
 
--- ============================================================================
--- 0. SAFE EXECUTOR ENVIRONMENT & NIL-GUARD LAYER
--- ============================================================================
-local SCRIPT_META = {
-    HubName = "BimSakSin Hub",
-    Version = "4.9.0", -- Ubah versi di sini, judul panel menu otomatis mengikuti di belakang "BimSakSin Hub"
-    Subtitle = "CHRISTMAS EDITION ☃️  |  SMART BRAIN 4-PASS ARCHITECT"
-}
-
-local DEV_INFO = {
-    Creator = "BimSakSin",
-    Discord = "https://discord.gg/YwMCBq22f2",
-    Linktree = "https://linktr.ee/bimsaksin",
-    Telegram = "https://t.me/wiisshop"
-}
-
-local function GetFormattedScriptVersion()
-    local rawVer = tostring(SCRIPT_META.Version or "1.0.0")
-    rawVer = string.gsub(rawVer, "^%s*[vV]?", "")
-    return "v" .. rawVer
+-- ================================================================================
+-- 0. BUILT-IN ALL-IN-ONE BOOTSTRAPPER & TELEPORT PERSISTENCE GUARD
+-- ================================================================================
+if not game:IsLoaded() then
+    pcall(function()
+        game.Loaded:Wait()
+    end)
 end
 
-local SafeEnv = {}
-
-local function SafeCall(fn, ...)
-    if type(fn) ~= "function" then
-        return false, "Function is nil or invalid"
-    end
-    return xpcall(fn, function(err)
-        return tostring(err) .. "\n" .. tostring(debug and debug.traceback and debug.traceback("", 2) or "")
-    end, ...)
+local Players = game:GetService("Players")
+local LocalPlayer = Players.LocalPlayer
+while not LocalPlayer do
+    task.wait(0.1)
+    LocalPlayer = Players.LocalPlayer
 end
 
-local function ResolveGlobal(names)
-    local env = (type(getgenv) == "function" and getgenv()) or _G or {}
-    for _, name in ipairs(names) do
-        local val = env[name]
-        if val == nil and _G then
-            val = _G[name]
-        end
-        if val ~= nil then
-            return val
-        end
+local HttpService = game:GetService("HttpService")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local MarketplaceService = game:GetService("MarketplaceService")
+local CollectionService = game:GetService("CollectionService")
+local RunService = game:GetService("RunService")
+local CoreGui = game:GetService("CoreGui")
+
+local function safeGetService(serviceName: string): Instance?
+    local ok, svc = pcall(function()
+        return game:GetService(serviceName)
+    end)
+    if ok and typeof(svc) == "Instance" then
+        return svc
     end
     return nil
 end
 
-SafeEnv.getgenv = (type(getgenv) == "function" and getgenv) or function() return _G end
-SafeEnv.gethui = ResolveGlobal({"gethui", "get_hidden_gui"})
-SafeEnv.protect_gui = (syn and syn.protect_gui) or ResolveGlobal({"protect_gui"})
-SafeEnv.cloneref = ResolveGlobal({"cloneref", "clone_ref"})
-SafeEnv.decompile = ResolveGlobal({"decompile", "decompile_script"})
-SafeEnv.getgc = ResolveGlobal({"getgc", "get_gc_objects"})
-SafeEnv.getconstants = (debug and debug.getconstants) or ResolveGlobal({"getconstants"})
-SafeEnv.getprotos = (debug and debug.getprotos) or ResolveGlobal({"getprotos"})
-SafeEnv.hookmetamethod = ResolveGlobal({"hookmetamethod", "hook_meta_method"})
-SafeEnv.hookfunction = ResolveGlobal({"hookfunction", "replaceclosure"})
-SafeEnv.newcclosure = ResolveGlobal({"newcclosure", "new_c_closure"}) or function(f) return f end
-SafeEnv.checkcaller = ResolveGlobal({"checkcaller", "is_protosmasher_caller"}) or function() return false end
-SafeEnv.getnamecallmethod = ResolveGlobal({"getnamecallmethod", "get_namecall_method"})
-SafeEnv.setclipboard = ResolveGlobal({"setclipboard", "toclipboard", "set_clipboard"})
-SafeEnv.writefile = ResolveGlobal({"writefile", "write_file"})
-SafeEnv.readfile = ResolveGlobal({"readfile", "read_file"})
-SafeEnv.isfile = ResolveGlobal({"isfile", "is_file"})
-SafeEnv.makefolder = ResolveGlobal({"makefolder", "make_folder"})
-SafeEnv.isfolder = ResolveGlobal({"isfolder", "is_folder"})
-SafeEnv.gethiddenproperty = ResolveGlobal({"gethiddenproperty", "get_hidden_property"})
-SafeEnv.getproperties = ResolveGlobal({"getproperties", "get_properties"})
-SafeEnv.getscriptbytecode = ResolveGlobal({"getscriptbytecode", "get_script_bytecode"})
-SafeEnv.disassemble = ResolveGlobal({"disassemble"})
-SafeEnv.getupvalues = (debug and debug.getupvalues) or ResolveGlobal({"getupvalues", "get_upvalues"})
-SafeEnv.getinfo = (debug and debug.getinfo) or ResolveGlobal({"getinfo"})
-SafeEnv.islclosure = ResolveGlobal({"islclosure", "is_l_closure"})
-SafeEnv.getconnections = ResolveGlobal({"getconnections", "get_signal_cons"})
-SafeEnv.getnilinstances = ResolveGlobal({"getnilinstances", "get_nil_instances"})
+-- ================================================================================
+-- 1. STEALTH EXECUTOR CAPABILITY DETECTION (100% NIL-SAFE & ISOLATED FROM _G)
+-- ================================================================================
+local debugLib = (type(debug) == "table") and debug or nil
 
-local function GenerateOpaqueName(length)
-    local chars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
-    local out = {}
-    for i = 1, (length or 14) do
-        local idx = math.random(1, #chars)
-        out[i] = string.sub(chars, idx, idx)
-    end
-    return table.concat(out)
-end
-
--- Forward-declared Config table so SafeCloneRef can check Config.UseCloneRef
-local Config = nil
-
-local function SafeCloneRef(inst)
-    if not inst then return nil end
-    if Config and not Config.UseCloneRef then
-        return inst
-    end
-    if type(SafeEnv.cloneref) == "function" then
-        local ok, cloned = pcall(SafeEnv.cloneref, inst)
-        if ok and cloned then
-            return cloned
-        end
-    end
-    return inst
-end
-
-local function GetService(serviceName)
-    local ok, svc = pcall(function()
-        local raw = game:GetService(serviceName)
-        return SafeCloneRef(raw)
-    end)
-    return ok and svc or nil
-end
-
-local Players = GetService("Players")
-local HttpService = GetService("HttpService")
-local RunService = GetService("RunService")
-local UserInputService = GetService("UserInputService")
-local TweenService = GetService("TweenService")
-local CoreGui = GetService("CoreGui")
-local TeleportService = GetService("TeleportService")
-local ScriptContext = GetService("ScriptContext")
-
-local LocalPlayer = Players and SafeCloneRef(Players.LocalPlayer)
-if not LocalPlayer and Players then
-    local waitStart = os.clock()
-    while not LocalPlayer and (os.clock() - waitStart) < 5 do
-        task.wait(0.1)
-        LocalPlayer = SafeCloneRef(Players.LocalPlayer)
-    end
-end
-
--- ============================================================================
--- 1. SINGLETON LIFECYCLE & CLEANUP MANAGER
--- ============================================================================
-local GEN_ENV = SafeEnv.getgenv()
-local CLEANUP_KEY = "__MAP_TOOL_LIFECYCLE_CLEANUP"
-if GEN_ENV[CLEANUP_KEY] then
-    pcall(GEN_ENV[CLEANUP_KEY])
-end
-
-local Connections = {}
-local ActiveThreads = {}
-local GuiInstances = {}
-local ProtectedGuiSet = setmetatable({}, { __mode = "k" })
-local StealthGuiName = "Core_" .. GenerateOpaqueName(12)
-
-local function TrackConnection(conn)
-    if conn then
-        table.insert(Connections, conn)
-    end
-    return conn
-end
-
-local function TrackThread(threadObj)
-    if threadObj then
-        table.insert(ActiveThreads, threadObj)
-    end
-    return threadObj
-end
-
--- ============================================================================
--- 2. CONFIGURATION, STATE & LOGGING SYSTEM
--- ============================================================================
-local CONFIG_DIR = "ApexMapArchitect"
-local CONFIG_FILE = CONFIG_DIR .. "/config_v4.json"
-
-local DefaultConfig = {
-    FrameBudgetMs = 7,           -- 7ms max CPU work per frame -> prevents all UI/screen freeze
-    WatchdogTimeout = 1.2,       -- 1.2s max per single item -> prevents getting stuck on 1 script/part
-    EnablePass1 = true,
-    EnablePass2 = true,
-    EnablePass3 = true,
-    EnablePass4 = true,
-    LiveRemoteSpy = false,       -- Default OFF (Standby) on execute; starts ONLY when user clicks Start button
-    SmartAISynth = true,
-    SmartBrainAutoUnlock = true, -- Skills Otak Pintar Otomatis: buka & rekonstruksi script/property terkunci
-    SmartBrainBehaviorClone = true, -- Tiru otomatis kegunaan script setiap Part/Object dalam map
-    AutoRunFullCopyOnRemoteStart = true, -- Saat klik Mulai Remote Copy, langsung baca full map & export .rbxlx
-    IncludeNilInstances = true,  -- Pulihkan script & remote tersembunyi di nil parent
-    ZeroMetamethodMode = true,   -- Default ON: never hooks game.__namecall/__index (bypasses namecallInstance detector)
-    AntiKick = false,            -- Client __namecall Kick hook disabled by default to avoid namecallInstance detector
-    BlockForcedTeleport = false, -- Client __namecall Teleport hook disabled by default to avoid namecallInstance detector
-    AntiScan = true,             -- Uses gethui() + protect_gui() + cloneref() without __index/__namecall metamethod hooks
-    HoneypotFilter = true,
-    UseCloneRef = true,
-    StealthGui = true,
-    UiScale = 1.0,
-    Theme = "ChristmasSnowman",
-    -- Player Movement & Visual Features (v4.7.0)
-    FlyEnabled = false,
-    FlySpeed = 65,
-    FlySmoothness = 0.18,
-    FlyNoClip = false,
-    WalkSpeedEnabled = false,
-    WalkSpeedValue = 50,
-    EspEnabled = false,
-    EspShowName = true,
-    EspShowDistance = true,
-    EspShowBody = true,
-    Services = {
-        Workspace = true,
-        ReplicatedStorage = true,
-        ReplicatedFirst = true,
-        StarterGui = true,
-        StarterPack = true,
-        StarterPlayer = true,
-        Lighting = true,
-        SoundService = true,
-        Teams = true,
-    }
+local Env = {
+    gethui = (typeof(gethui) == "function") and gethui or nil,
+    getgenv = (typeof(getgenv) == "function") and getgenv or nil,
+    protect_gui = (type(syn) == "table" and typeof(syn.protect_gui) == "function") and syn.protect_gui or nil,
+    writefile = (typeof(writefile) == "function") and writefile or nil,
+    readfile = (typeof(readfile) == "function") and readfile or nil,
+    isfile = (typeof(isfile) == "function") and isfile or nil,
+    isfolder = (typeof(isfolder) == "function") and isfolder or nil,
+    makefolder = (typeof(makefolder) == "function") and makefolder or nil,
+    loadstring = (typeof(loadstring) == "function") and loadstring or nil,
+    decompile = (typeof(decompile) == "function") and decompile or nil,
+    disassemble = (typeof(disassemble) == "function") and disassemble or nil,
+    getscriptbytecode = (typeof(getscriptbytecode) == "function") and getscriptbytecode or nil,
+    getscripts = (typeof(getscripts) == "function") and getscripts or nil,
+    getrunningscripts = (typeof(getrunningscripts) == "function") and getrunningscripts or nil,
+    getnilinstances = (typeof(getnilinstances) == "function") and getnilinstances or nil,
+    getloadedmodules = (typeof(getloadedmodules) == "function") and getloadedmodules or nil,
+    getgc = (typeof(getgc) == "function") and getgc or nil,
+    islclosure = (typeof(islclosure) == "function") and islclosure or nil,
+    getsenv = (typeof(getsenv) == "function") and getsenv or nil,
+    getfenv = (typeof(getfenv) == "function") and getfenv or nil,
+    saveinstance = (typeof(saveinstance) == "function") and saveinstance or nil,
+    setclipboard = (typeof(setclipboard) == "function") and setclipboard or nil,
+    debug_info = (debugLib and typeof(debugLib.info) == "function") and debugLib.info or nil,
+    getconstants = (debugLib and typeof(debugLib.getconstants) == "function") and debugLib.getconstants
+        or ((typeof(getconstants) == "function") and getconstants or nil),
+    getupvalues = (debugLib and typeof(debugLib.getupvalues) == "function") and debugLib.getupvalues
+        or ((typeof(getupvalues) == "function") and getupvalues or nil),
+    getprotos = (debugLib and typeof(debugLib.getprotos) == "function") and debugLib.getprotos
+        or ((typeof(getprotos) == "function") and getprotos or nil),
+    queue_on_teleport = (typeof(queue_on_teleport) == "function") and queue_on_teleport
+        or (type(syn) == "table" and typeof(syn.queue_on_teleport) == "function" and syn.queue_on_teleport)
+        or (type(fluxus) == "table" and typeof(fluxus.queue_on_teleport) == "function" and fluxus.queue_on_teleport)
+        or nil,
 }
 
-local function DeepCopy(tbl)
-    if type(tbl) ~= "table" then return tbl end
-    local copy = {}
-    for k, v in pairs(tbl) do
-        copy[k] = DeepCopy(v)
-    end
-    return copy
+-- ================================================================================
+-- 2. STATE & PERSISTENT JSON CONFIG MANAGER
+-- ================================================================================
+local ROOT_FOLDER = "BimSakSinHub"
+local DUMP_FOLDER = ROOT_FOLDER .. "/Dumps"
+local AI_EXPORT_FOLDER = ROOT_FOLDER .. "/AI_UnlockedScripts"
+local CONFIG_PATH = ROOT_FOLDER .. "/remote_copy_config.json"
+local AIO_CACHE_PATHS = {
+    ROOT_FOLDER .. "/BimSakSin_Hub_RemoteCopy_AIO.lua",
+    "BimSakSin_Hub_RemoteCopy_AIO.lua",
+    ROOT_FOLDER .. "/BimSakSin_Hub_RemoteCopy.lua",
+    "BimSakSin_Hub_RemoteCopy.lua",
+}
+
+local DefaultConfig = {
+    AutoCopyOnJoin = false,
+    AutoRequeueTeleport = true,
+    IncludeWorkspace = true,
+    IncludeTerrain = true,
+    IncludeLighting = true,
+    IncludeReplicatedStorage = true,
+    IncludeReplicatedFirst = true,
+    IncludeStarterGui = true,
+    IncludeStarterPack = true,
+    IncludeStarterPlayer = true,
+    IncludeSoundAndTeams = true,
+    IncludePlayerAndNilScripts = true,
+    SerializeAttributesAndTags = true,
+    ExtractScripts = true,
+    ExportStandaloneScripts = true,
+    AIAutoDeobfuscate = true,
+    AIDeepGCScan = true,
+    AIBytecodeReconstruction = true,
+    PreferNativeSaveInstance = false,
+    FrameBudgetMs = 6,
+    StealthMode = true,
+}
+
+local Config: {[string]: any} = {}
+for k, v in pairs(DefaultConfig) do
+    Config[k] = v
 end
 
-Config = DeepCopy(DefaultConfig)
+type ScriptEntry = {
+    Id: number,
+    Instance: LuaSourceContainer,
+    Name: string,
+    ClassName: string,
+    FullPath: string,
+    OriginCategory: string,
+    IsNilParented: boolean,
+    CachedSource: string?,
+    AIReport: string?,
+    UnlockMethod: string?,
+}
 
 local State = {
     IsRunning = false,
-    IsPaused = false,
-    IsCancelled = false,
-    IsRemoteCopyActive = false,  -- Explicit manual gate: false on map execute until user presses Start
-    ActivePass = 0,
-    PassStatus = {
-        [1] = { Name = "Pass 1: Script & Module Decompile", Progress = 0, Current = 0, Total = 0, Status = "Idle", Detail = "Waiting..." },
-        [2] = { Name = "Pass 2: Remote Copy & API Mapping",  Progress = 0, Current = 0, Total = 0, Status = "Idle", Detail = "Waiting..." },
-        [3] = { Name = "Pass 3: AI Server Script Synth",     Progress = 0, Current = 0, Total = 0, Status = "Idle", Detail = "Waiting..." },
-        [4] = { Name = "Pass 4: .rbxlx XML Full-Map Build",  Progress = 0, Current = 0, Total = 0, Status = "Idle", Detail = "Waiting..." },
-    },
-    Logs = {},
-    RemoteLogs = {},
-    MappedRemotes = {},
-    Stats = {
-        ScriptsDecompiled = 0,
-        ScriptsCached = 0,
-        RemotesMapped = 0,
-        RemoteCallsCaptured = 0,
-        HoneypotsQuarantined = 0,
-        BlockedThreats = 0,
-        ServerScriptsSynthesized = 0,
-        ScriptsUnlockedByBrain = 0,
-        BehaviorsReplicated = 0,
-        HiddenPropsRead = 0,
-        InstancesExported = 0,
-        SkippedTimeouts = 0,
-        ErrorsCaught = 0,
-        LastExportFile = "None",
-        LastElapsed = 0,
-    },
-    HooksInstalled = {
-        Namecall = false,
-        Index = false,
-        DirectMethod = false,
-        ErrorGuard = false,
-    }
+    IsScanningScripts = false,
+    CancelRequested = false,
+    IsMinimized = false,
+    ActiveTab = "RemoteCopy",
+    TotalScanned = 0,
+    TotalParts = 0,
+    TotalModels = 0,
+    TotalScripts = 0,
+    TotalBytes = 0,
+    LastSavedFile = "Belum ada file",
+    ScriptCatalog = {} :: {ScriptEntry},
+    GCClosuresByScript = {} :: {[Instance]: {(...any) -> ...any}},
+    SelectedScriptEntry = nil :: ScriptEntry?,
+    Connections = {} :: {RBXScriptConnection},
 }
 
-local MAX_LOGS = 180
-local MAX_REMOTE_LOGS = 220
-local OnLogAdded = nil
-local OnRemoteAdded = nil
-local OnProgressUpdated = nil
-
-local function AddLog(level, msg)
-    local timestamp = os.date("%H:%M:%S")
-    local entry = {
-        Time = timestamp,
-        Level = level or "INFO",
-        Message = tostring(msg)
-    }
-    table.insert(State.Logs, entry)
-    if #State.Logs > MAX_LOGS then
-        table.remove(State.Logs, 1)
-    end
-    if level == "ERROR" then
-        State.Stats.ErrorsCaught = State.Stats.ErrorsCaught + 1
-    end
-    if type(OnLogAdded) == "function" then
-        pcall(OnLogAdded, entry)
+local function ensureFolders()
+    if Env.makefolder and Env.isfolder then
+        pcall(function()
+            if not Env.isfolder(ROOT_FOLDER) then Env.makefolder(ROOT_FOLDER) end
+            if not Env.isfolder(DUMP_FOLDER) then Env.makefolder(DUMP_FOLDER) end
+            if not Env.isfolder(AI_EXPORT_FOLDER) then Env.makefolder(AI_EXPORT_FOLDER) end
+        end)
     end
 end
 
-local function SaveConfig()
-    if type(SafeEnv.writefile) ~= "function" or not HttpService then
-        AddLog("WARN", "writefile/HttpService unavailable; config kept in memory.")
-        return false
-    end
-    local ok, err = pcall(function()
-        if type(SafeEnv.isfolder) == "function" and type(SafeEnv.makefolder) == "function" then
-            if not SafeEnv.isfolder(CONFIG_DIR) then
-                SafeEnv.makefolder(CONFIG_DIR)
-            end
-        end
-        local encoded = HttpService:JSONEncode(Config)
-        SafeEnv.writefile(CONFIG_FILE, encoded)
-    end)
-    if ok then
-        AddLog("INFO", "Configuration saved to " .. CONFIG_FILE)
-        return true
-    else
-        AddLog("ERROR", "Failed to save config: " .. tostring(err))
-        return false
-    end
-end
-
-local function LoadConfig()
-    if type(SafeEnv.readfile) ~= "function" or type(SafeEnv.isfile) ~= "function" or not HttpService then
-        return false
-    end
-    local ok, data = pcall(function()
-        if SafeEnv.isfile(CONFIG_FILE) then
-            local raw = SafeEnv.readfile(CONFIG_FILE)
-            return HttpService:JSONDecode(raw)
-        end
-        return nil
-    end)
-    if ok and type(data) == "table" then
-        for k, v in pairs(data) do
-            if k == "Services" and type(v) == "table" then
-                for svcName, enabled in pairs(v) do
-                    if Config.Services[svcName] ~= nil then
-                        Config.Services[svcName] = (enabled == true)
+local function loadConfig()
+    ensureFolders()
+    if Env.isfile and Env.readfile then
+        local ok, raw = pcall(function()
+            return Env.isfile(CONFIG_PATH) and Env.readfile(CONFIG_PATH) or nil
+        end)
+        if ok and type(raw) == "string" and #raw > 0 then
+            local decOk, decoded = pcall(function()
+                return HttpService:JSONDecode(raw)
+            end)
+            if decOk and type(decoded) == "table" then
+                for k, defaultVal in pairs(DefaultConfig) do
+                    if decoded[k] ~= nil and typeof(decoded[k]) == typeof(defaultVal) then
+                        Config[k] = decoded[k]
                     end
                 end
-            elseif k == "LiveRemoteSpy" then
-                -- Never auto-enable LiveRemoteSpy on execute even if saved in config
-                Config.LiveRemoteSpy = false
-            elseif Config[k] ~= nil and type(v) == type(Config[k]) then
-                Config[k] = v
-            end
-        end
-        Config.LiveRemoteSpy = false
-        State.IsRemoteCopyActive = false
-        AddLog("INFO", "Loaded saved configuration from " .. CONFIG_FILE .. " (Remote Copy in Standby).")
-        return true
-    end
-    return false
-end
-
-LoadConfig()
-
--- ============================================================================
--- 3. REMOTE HONEYPOT & PER-MAP ANTI-CHEAT DETECTOR
--- ============================================================================
-local HONEYPOT_KEYWORDS = {
-    "anticheat", "anti_cheat", "anti-cheat",
-    "honeypot", "honey_pot", "trap", "decoy",
-    "banremote", "ban_player", "banplayer", "autobans",
-    "kickplayer", "kick_player", "kickremote",
-    "exploit", "cheater", "hacker", "tamper", "inject",
-    "detect", "flagplayer", "flag_player", "punish",
-    "telemetry", "ac_log", "ac_report", "security_log",
-    "integrity", "handshake_fail", "adonis", "hdadmin", "kohl"
-}
-
-local function ClassifyRemoteSecurity(remoteName, remotePath)
-    local combined = string.lower(tostring(remoteName or "") .. "." .. tostring(remotePath or ""))
-    for _, kw in ipairs(HONEYPOT_KEYWORDS) do
-        if string.find(combined, kw, 1, true) then
-            return true, kw
-        end
-    end
-    return false, nil
-end
-
--- ============================================================================
--- 4. ANTI-FREEZE FRAME-BUDGET ENGINE & WATCHDOG SCHEDULER
--- ============================================================================
-local FrameScheduler = {
-    LastYield = os.clock(),
-    LastUiUpdate = 0,
-    SpinnerIndex = 1,
-    SpinnerFrames = {"|", "/", "-", "\\"}
-}
-
-function FrameScheduler.Reset()
-    FrameScheduler.LastYield = os.clock()
-    FrameScheduler.LastUiUpdate = 0
-end
-
--- Core Anti-Freeze Checkpoint:
--- Call this inside EVERY loop in Pass 1, Pass 2, Pass 3, and Pass 4.
--- Guarantees the Roblox main thread never blocks longer than FrameBudgetMs.
-function FrameScheduler.Checkpoint(forceYield)
-    if State.IsCancelled then
-        error("EXPORT_ABORTED_BY_USER", 0)
-    end
-
-    while State.IsPaused and not State.IsCancelled do
-        task.wait(0.08)
-        FrameScheduler.LastYield = os.clock()
-    end
-
-    if State.IsCancelled then
-        error("EXPORT_ABORTED_BY_USER", 0)
-    end
-
-    local budgetSeconds = math.clamp((tonumber(Config.FrameBudgetMs) or 7) / 1000, 0.002, 0.025)
-    local now = os.clock()
-    if forceYield or (now - FrameScheduler.LastYield) >= budgetSeconds then
-        task.wait()
-        FrameScheduler.LastYield = os.clock()
-    end
-end
-
--- Throttled 20Hz UI Progress Updater so UI updates never cause lag spikes
-function FrameScheduler.ReportProgress(passNum, current, total, detail, forceUi)
-    local pState = State.PassStatus[passNum]
-    if not pState then return end
-
-    pState.Current = current
-    pState.Total = total
-    pState.Detail = detail or pState.Detail
-    if total and total > 0 then
-        pState.Progress = math.clamp(current / total, 0, 1)
-    else
-        pState.Progress = 0
-    end
-
-    local now = os.clock()
-    if forceUi or (now - FrameScheduler.LastUiUpdate) >= 0.05 then
-        FrameScheduler.LastUiUpdate = now
-        FrameScheduler.SpinnerIndex = (FrameScheduler.SpinnerIndex % #FrameScheduler.SpinnerFrames) + 1
-        if type(OnProgressUpdated) == "function" then
-            pcall(OnProgressUpdated, passNum, pState, FrameScheduler.SpinnerFrames[FrameScheduler.SpinnerIndex])
-        end
-    end
-end
-
--- Per-Item Watchdog Wrapper:
--- Prevents any single decompile() or inspection call from hanging/getting stuck forever.
-local function RunWithWatchdog(timeoutSec, fn, ...)
-    local done = false
-    local okResult = false
-    local retVal = nil
-    local args = {...}
-
-    task.spawn(function()
-        local ok, res = pcall(fn, table.unpack(args))
-        okResult = ok
-        retVal = res
-        done = true
-    end)
-
-    local deadline = os.clock() + (timeoutSec or Config.WatchdogTimeout or 1.2)
-    while not done do
-        if State.IsCancelled then
-            return false, "Cancelled"
-        end
-        if os.clock() >= deadline then
-            State.Stats.SkippedTimeouts = State.Stats.SkippedTimeouts + 1
-            return false, "WatchdogTimeout"
-        end
-        task.wait()
-        FrameScheduler.LastYield = os.clock()
-    end
-
-    return okResult, retVal
-end
-
--- ============================================================================
--- 5. SHARED DATA CACHE & PATH UTILITIES (O(1) INDEXING + CLONEREF ISOLATION)
--- ============================================================================
-local Cache = {
-    Scripts = {},            -- [Instance] = { Instance, Path, ClassName, Source, Decompiled, RemotesUsed, Requires }
-    ScriptList = {},         -- Ordered array of script entries
-    RemoteMap = {},          -- [Instance] = { Instance, Name, Path, ClassName, IsHoneypot, TrapReason, Callers, Listeners, SynthesizedCode }
-    RemoteByName = {},       -- [string Name] = { entry1, entry2, ... } (O(1) lookup)
-    SynthesizedScripts = {}, -- [InstanceTarget] = { TargetPath, ScriptName, ClassName, Source }
-    CapturedPayloads = {},   -- [string RemotePath] = { LastMethod, LastArgTypes, SampleSnippet, Count }
-}
-
-local function ResetCache()
-    Cache.Scripts = {}
-    Cache.ScriptList = {}
-    Cache.RemoteMap = {}
-    Cache.RemoteByName = {}
-    Cache.SynthesizedScripts = {}
-    State.MappedRemotes = {}
-    State.Stats.ScriptsDecompiled = 0
-    State.Stats.ScriptsCached = 0
-    State.Stats.RemotesMapped = 0
-    State.Stats.HoneypotsQuarantined = 0
-    State.Stats.ServerScriptsSynthesized = 0
-    State.Stats.ScriptsUnlockedByBrain = 0
-    State.Stats.BehaviorsReplicated = 0
-    State.Stats.HiddenPropsRead = 0
-    State.Stats.InstancesExported = 0
-    State.Stats.SkippedTimeouts = 0
-end
-
-local function GetSafeFullName(inst)
-    if not inst then return "nil" end
-    local parts = {}
-    local curr = inst
-    local guard = 0
-    while curr and curr ~= game and guard < 64 do
-        guard = guard + 1
-        local okName, name = pcall(function() return curr.Name end)
-        table.insert(parts, 1, (okName and tostring(name)) or "Unknown")
-        local okParent, parent = pcall(function() return curr.Parent end)
-        if not okParent then break end
-        curr = parent
-    end
-    return table.concat(parts, ".")
-end
-
--- Cycle-Safe, Depth-Limited Value Serializer (Prevents Remote Spy Freeze on Deep Tables)
-local function SafeSerializeValue(val, depth, visited)
-    depth = depth or 0
-    visited = visited or {}
-
-    local vType = typeof(val)
-    if vType == "nil" then
-        return "nil"
-    elseif vType == "boolean" or vType == "number" then
-        return tostring(val)
-    elseif vType == "string" then
-        local trimmed = (#val > 80) and (string.sub(val, 1, 77) .. "...") or val
-        return string.format("%q", trimmed)
-    elseif vType == "Instance" then
-        return "game." .. GetSafeFullName(val)
-    elseif vType == "Vector3" then
-        return string.format("Vector3.new(%.2f, %.2f, %.2f)", val.X, val.Y, val.Z)
-    elseif vType == "Vector2" then
-        return string.format("Vector2.new(%.2f, %.2f)", val.X, val.Y)
-    elseif vType == "CFrame" then
-        return string.format("CFrame.new(%.2f, %.2f, %.2f)", val.X, val.Y, val.Z)
-    elseif vType == "Color3" then
-        return string.format("Color3.fromRGB(%d, %d, %d)", math.floor(val.R * 255), math.floor(val.G * 255), math.floor(val.B * 255))
-    elseif vType == "EnumItem" then
-        return tostring(val)
-    elseif vType == "table" then
-        if visited[val] then
-            return "{--[[CyclicRef]]}"
-        end
-        if depth >= 2 then
-            return "{...}"
-        end
-        visited[val] = true
-        local items = {}
-        local count = 0
-        for k, v in pairs(val) do
-            count = count + 1
-            if count > 12 then
-                table.insert(items, "...+" .. tostring(count))
-                break
-            end
-            local kStr = (type(k) == "string" and string.match(k, "^[%a_][%w_]*$")) and k or ("[" .. SafeSerializeValue(k, depth + 1, visited) .. "]")
-            table.insert(items, kStr .. " = " .. SafeSerializeValue(v, depth + 1, visited))
-        end
-        visited[val] = nil
-        return "{" .. table.concat(items, ", ") .. "}"
-    end
-    return "<" .. vType .. ">"
-end
-
--- Yield-Safe Snapshot Collector: Collects descendants from selected services without freezing
-local function CollectTargetServices()
-    local serviceList = {}
-    for svcName, enabled in pairs(Config.Services) do
-        if enabled then
-            local svc = GetService(svcName)
-            if svc then
-                table.insert(serviceList, { Name = svcName, Instance = svc })
             end
         end
     end
-    return serviceList
 end
 
-local function SafeGetDescendantsYielded(rootInst, passNum, labelPrefix)
-    local results = {}
-    if not rootInst then return results end
-
-    local ok, rawDesc = pcall(function()
-        return rootInst:GetDescendants()
-    end)
-
-    if ok and type(rawDesc) == "table" then
-        local total = #rawDesc
-        for i = 1, total do
-            results[i] = rawDesc[i]
-            if (i % 120) == 0 then
-                FrameScheduler.Checkpoint()
-                if passNum then
-                    FrameScheduler.ReportProgress(passNum, i, total, (labelPrefix or "Scanning ") .. tostring(i) .. "/" .. tostring(total), false)
-                end
-            end
-        end
-        return results
-    end
-
-    -- Fallback iterative BFS if GetDescendants is restricted on a service
-    local queue = { rootInst }
-    local head = 1
-    while head <= #queue do
-        local curr = queue[head]
-        head = head + 1
-        if curr ~= rootInst then
-            table.insert(results, curr)
-        end
-        local okCh, children = pcall(function() return curr:GetChildren() end)
-        if okCh and type(children) == "table" then
-            for _, ch in ipairs(children) do
-                table.insert(queue, ch)
-            end
-        end
-        if (head % 80) == 0 then
-            FrameScheduler.Checkpoint()
-        end
-    end
-    return results
-end
-
--- ============================================================================
--- 6. MULTI-LAYER ANTI-DETECT & ANTI-SECURITY SHIELD (REMOTE + PER-MAP)
--- ============================================================================
-local function IsHiddenProtectedGui(obj)
-    if not obj then return false end
-    if ProtectedGuiSet[obj] then return true end
-    local okName, n = pcall(function() return obj.Name end)
-    if okName and n == StealthGuiName then
-        return true
-    end
-    return false
-end
-
-local function RecordCapturedRemoteCall(safeRemote, method, args)
-    if not State.IsRemoteCopyActive then return end
-    task.defer(function()
-        if not State.IsRemoteCopyActive then return end
+local function saveConfig()
+    ensureFolders()
+    if Env.writefile then
         pcall(function()
-            local rPath = GetSafeFullName(safeRemote)
-            local rName = safeRemote.Name
-            local isTrap, trapKw = ClassifyRemoteSecurity(rName, rPath)
-            local argTypes = {}
-            local serializedArgs = {}
-            for idx = 1, math.min(#args, 8) do
-                argTypes[idx] = typeof(args[idx])
-                serializedArgs[idx] = SafeSerializeValue(args[idx], 0, {})
-            end
-            local callCode = string.format(
-                "%sgame.%s:%s(%s)",
-                isTrap and ("-- [HONEYPOT/TRAP DETECTED: " .. tostring(trapKw) .. "] ") or "",
-                rPath,
-                method,
-                table.concat(serializedArgs, ", ")
-            )
+            Env.writefile(CONFIG_PATH, HttpService:JSONEncode(Config))
+        end)
+    end
+end
 
-            State.Stats.RemoteCallsCaptured = State.Stats.RemoteCallsCaptured + 1
+loadConfig()
 
-            local payloadMeta = Cache.CapturedPayloads[rPath]
-            if not payloadMeta then
-                payloadMeta = {
-                    LastMethod = method,
-                    LastArgTypes = argTypes,
-                    SampleSnippet = callCode,
-                    IsHoneypot = isTrap,
-                    TrapReason = trapKw,
-                    Count = 0
-                }
-                Cache.CapturedPayloads[rPath] = payloadMeta
-            end
-            payloadMeta.Count = payloadMeta.Count + 1
-            payloadMeta.LastMethod = method
-            payloadMeta.LastArgTypes = argTypes
-            payloadMeta.SampleSnippet = callCode
+-- ================================================================================
+-- 3. LIFECYCLE, ANTI-DUPLICATE & TELEPORT PERSISTENCE (ISOLATED FROM _G)
+-- ================================================================================
+local StealthStore = Env.getgenv and Env.getgenv() or {}
+local REGISTRY_TOKEN = "__BIMSAKSIN_STEALTH_SESSION_V6_AIO__"
+if type(StealthStore[REGISTRY_TOKEN]) == "table" and typeof(StealthStore[REGISTRY_TOKEN].Destroy) == "function" then
+    pcall(StealthStore[REGISTRY_TOKEN].Destroy)
+end
 
-            local logEntry = {
-                Time = os.date("%H:%M:%S"),
-                Name = rName,
-                Path = rPath,
-                Method = method,
-                IsHoneypot = isTrap,
-                TrapReason = trapKw,
-                ArgsPreview = table.concat(serializedArgs, ", "),
-                CallCode = callCode
+local function registerTeleportPersistence()
+    if not (Config.AutoRequeueTeleport and Env.queue_on_teleport) then
+        return
+    end
+    local snippet = [[
+        task.wait(1.0)
+        if typeof(isfile) == "function" and typeof(readfile) == "function" and typeof(loadstring) == "function" then
+            local candidates = {
+                "BimSakSinHub/BimSakSin_Hub_RemoteCopy_AIO.lua",
+                "BimSakSin_Hub_RemoteCopy_AIO.lua",
+                "BimSakSinHub/BimSakSin_Hub_RemoteCopy.lua",
+                "BimSakSin_Hub_RemoteCopy.lua"
             }
-            table.insert(State.RemoteLogs, logEntry)
-            if #State.RemoteLogs > MAX_REMOTE_LOGS then
-                table.remove(State.RemoteLogs, 1)
-            end
-            if type(OnRemoteAdded) == "function" then
-                pcall(OnRemoteAdded, logEntry)
-            end
-        end)
-    end)
-end
-
--- Installs direct C-method hooks ONLY on RemoteEvent.FireServer / RemoteFunction.InvokeServer
--- without touching game.__namecall or game.__index (bypasses namecallInstance detectors).
-local function InstallDirectRemoteMethodHooks()
-    if State.HooksInstalled.DirectMethod then
-        return true
-    end
-    if type(SafeEnv.hookfunction) ~= "function" then
-        AddLog("WARN", "[Remote Copy] hookfunction tidak tersedia; gunakan Pass 2 Static Scan (0 hook).")
-        return false
-    end
-
-    local hookedCount = 0
-
-    -- 1. Hook RemoteEvent.FireServer directly (not __namecall)
-    pcall(function()
-        local dummyRE = Instance.new("RemoteEvent")
-        local rawFire = dummyRE.FireServer
-        local oldFire
-        oldFire = SafeEnv.hookfunction(rawFire, SafeEnv.newcclosure(function(self, ...)
-            if not SafeEnv.checkcaller() and State.IsRemoteCopyActive and Config.LiveRemoteSpy then
-                if typeof(self) == "Instance" then
-                    RecordCapturedRemoteCall(SafeCloneRef(self), "FireServer", {...})
-                end
-            end
-            return oldFire(self, ...)
-        end))
-        dummyRE:Destroy()
-        hookedCount = hookedCount + 1
-    end)
-
-    -- 2. Hook RemoteFunction.InvokeServer directly (not __namecall)
-    pcall(function()
-        local dummyRF = Instance.new("RemoteFunction")
-        local rawInvoke = dummyRF.InvokeServer
-        local oldInvoke
-        oldInvoke = SafeEnv.hookfunction(rawInvoke, SafeEnv.newcclosure(function(self, ...)
-            if not SafeEnv.checkcaller() and State.IsRemoteCopyActive and Config.LiveRemoteSpy then
-                if typeof(self) == "Instance" then
-                    RecordCapturedRemoteCall(SafeCloneRef(self), "InvokeServer", {...})
-                end
-            end
-            return oldInvoke(self, ...)
-        end))
-        dummyRF:Destroy()
-        hookedCount = hookedCount + 1
-    end)
-
-    -- 3. Hook UnreliableRemoteEvent.FireServer if supported
-    pcall(function()
-        local dummyURE = Instance.new("UnreliableRemoteEvent")
-        local rawUFire = dummyURE.FireServer
-        local oldUFire
-        oldUFire = SafeEnv.hookfunction(rawUFire, SafeEnv.newcclosure(function(self, ...)
-            if not SafeEnv.checkcaller() and State.IsRemoteCopyActive and Config.LiveRemoteSpy then
-                if typeof(self) == "Instance" then
-                    RecordCapturedRemoteCall(SafeCloneRef(self), "FireServer", {...})
-                end
-            end
-            return oldUFire(self, ...)
-        end))
-        dummyURE:Destroy()
-        hookedCount = hookedCount + 1
-    end)
-
-    if hookedCount > 0 then
-        State.HooksInstalled.DirectMethod = true
-        AddLog("INFO", string.format("[Stealth Remote] %d direct method hooks aktif (0 __namecall hook).", hookedCount))
-        return true
-    end
-    return false
-end
-
-local function InstallSecurityAndRemoteHooks()
-    -- Passive monitoring only; never modifies game.__namecall or game.__index when ZeroMetamethodMode is ON
-    if not State.HooksInstalled.ErrorGuard and ScriptContext then
-        pcall(function()
-            State.HooksInstalled.ErrorGuard = true
-        end)
-    end
-
-    if Config.ZeroMetamethodMode then
-        AddLog("INFO", "[Anti-Detect] Zero-Metamethod Mode AKTIF: __namecall & __index dibiarkan 100% asli (kebal namecallInstance detector).")
-        return
-    end
-
-    -- Legacy optional __namecall/__index hooks ONLY if user explicitly disables ZeroMetamethodMode
-    if type(SafeEnv.hookmetamethod) ~= "function" or type(SafeEnv.getnamecallmethod) ~= "function" then
-        AddLog("WARN", "hookmetamethod tidak tersedia; berjalan dalam Zero-Metamethod passive mode.")
-        return
-    end
-
-    if not State.HooksInstalled.Namecall then
-        local okNamecall, errNamecall = pcall(function()
-            local oldNamecall
-            oldNamecall = SafeEnv.hookmetamethod(game, "__namecall", SafeEnv.newcclosure(function(self, ...)
-                if SafeEnv.checkcaller() then
-                    return oldNamecall(self, ...)
-                end
-
-                local method = SafeEnv.getnamecallmethod()
-
-                if Config.AntiKick and method == "Kick" and (self == LocalPlayer or (typeof(self) == "Instance" and self:IsA("Player") and self == Players.LocalPlayer)) then
-                    State.Stats.BlockedThreats = State.Stats.BlockedThreats + 1
-                    return nil
-                end
-
-                if Config.BlockForcedTeleport and TeleportService and (method == "Teleport" or method == "TeleportToPlaceInstance" or method == "TeleportAsync") then
-                    if self == TeleportService or (typeof(self) == "Instance" and self:IsA("TeleportService")) then
-                        State.Stats.BlockedThreats = State.Stats.BlockedThreats + 1
-                        return nil
-                    end
-                end
-
-                if Config.LiveRemoteSpy and State.IsRemoteCopyActive and (method == "FireServer" or method == "InvokeServer") then
-                    if typeof(self) == "Instance" then
-                        local okClass, isRemote = pcall(function()
-                            return self:IsA("RemoteEvent") or self:IsA("RemoteFunction") or self:IsA("UnreliableRemoteEvent")
-                        end)
-                        if okClass and isRemote then
-                            RecordCapturedRemoteCall(SafeCloneRef(self), method, {...})
+            for _, p in ipairs(candidates) do
+                local ok, exists = pcall(isfile, p)
+                if ok and exists then
+                    local rOk, src = pcall(readfile, p)
+                    if rOk and type(src) == "string" and #src > 100 then
+                        local fn = loadstring(src)
+                        if typeof(fn) == "function" then
+                            task.spawn(fn)
+                            break
                         end
                     end
                 end
-
-                return oldNamecall(self, ...)
-            end))
-        end)
-
-        if okNamecall then
-            State.HooksInstalled.Namecall = true
-            AddLog("WARN", "[Legacy Mode] __namecall hook dipasang (berisiko pada map dengan namecallInstance detector).")
-        else
-            AddLog("WARN", "[Anti-Detect] __namecall hook dilewati: " .. tostring(errNamecall))
+            end
         end
+    ]]
+    pcall(Env.queue_on_teleport, snippet)
+end
+
+registerTeleportPersistence()
+
+local function trackConn(conn: RBXScriptConnection): RBXScriptConnection
+    table.insert(State.Connections, conn)
+    return conn
+end
+
+local function sanitizeFileName(name: string): string
+    local clean = tostring(name):gsub("[^%w%-%_%. ]", "_")
+    clean = clean:gsub("%s+", "_")
+    if #clean == 0 then
+        clean = "RobloxAsset"
     end
+    return clean:sub(1, 52)
 end
 
--- ============================================================================
--- 6B. SMART AUTO-BRAIN ENGINE (OTAK PINTAR OTOMATIS: UNLOCK & CLONE MAP LOGIC)
--- ============================================================================
-local SmartBrain = {
-    GcIndexed = false,
-    ClosuresByScript = setmetatable({}, { __mode = "k" }),
-    ClosuresBySourceName = {},
-    ReferentMap = setmetatable({}, { __mode = "k" }),
-    DetectedSystems = {
-        HasLeaderstats = false,
-        HasStages = false,
-        HasCoins = false,
-        Teleporters = 0,
-        KillBricks = 0,
-        Doors = 0,
-        Collectibles = 0,
-        Checkpoints = 0,
-        ToolGivers = 0,
-        Conveyors = 0,
-    },
-    B64Alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
-}
-
-function SmartBrain.Reset()
-    SmartBrain.GcIndexed = false
-    SmartBrain.ClosuresByScript = setmetatable({}, { __mode = "k" })
-    SmartBrain.ClosuresBySourceName = {}
-    SmartBrain.ReferentMap = setmetatable({}, { __mode = "k" })
-    SmartBrain.DetectedSystems = {
-        HasLeaderstats = false,
-        HasStages = false,
-        HasCoins = false,
-        Teleporters = 0,
-        KillBricks = 0,
-        Doors = 0,
-        Collectibles = 0,
-        Checkpoints = 0,
-        ToolGivers = 0,
-        Conveyors = 0,
-    }
-end
-
--- Adaptive Frame Budget for HP (Mobile) vs PC/Laptop so UI never freezes
-function SmartBrain.GetAdaptiveBudgetMs()
-    local base = tonumber(Config.FrameBudgetMs) or 7
-    local isMobile = false
-    pcall(function()
-        isMobile = UserInputService and UserInputService.TouchEnabled and (not UserInputService.KeyboardEnabled)
+local function getPlaceInfo(): (number, string)
+    local placeId = game.PlaceId or 0
+    local placeName = "Place_" .. tostring(placeId)
+    local ok, info = pcall(function()
+        return MarketplaceService:GetProductInfo(placeId)
     end)
-    if isMobile then
-        return math.min(base, 5)
+    if ok and type(info) == "table" and type(info.Name) == "string" and #info.Name > 0 then
+        placeName = sanitizeFileName(info.Name)
     end
-    return base
+    return placeId, placeName
 end
 
--- Safe Hidden Property Reader (unlocks properties blocked on normal indexing)
-function SmartBrain.ReadHiddenProp(inst, propName)
-    if not inst or type(propName) ~= "string" then return false, nil end
-    local okNormal, valNormal = pcall(function()
-        return inst[propName]
-    end)
-    if okNormal and valNormal ~= nil then
-        return true, valNormal
-    end
-    if type(SafeEnv.gethiddenproperty) == "function" then
-        local okHidden, valHidden = pcall(SafeEnv.gethiddenproperty, inst, propName)
-        if okHidden and valHidden ~= nil then
-            State.Stats.HiddenPropsRead = State.Stats.HiddenPropsRead + 1
-            return true, valHidden
-        end
-    end
-    return false, nil
-end
+-- ================================================================================
+-- 4. BINARY ENCODERS FOR ROBLOX STUDIO (.RBXLX ATTRIBUTES & TAGS)
+-- ================================================================================
+local B64_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
 
--- Yield-Safe Pure-Luau Base64 Encoder for Roblox XML <BinaryString>
-function SmartBrain.EncodeBase64Yielded(rawBytes)
-    if type(rawBytes) ~= "string" or #rawBytes == 0 then
+local function base64Encode(data: string): string
+    if #data == 0 then
         return ""
     end
-    local alpha = SmartBrain.B64Alphabet
     local out = {}
-    local len = #rawBytes
-    local outIdx = 1
+    local len = #data
     for i = 1, len, 3 do
-        if (i % 3072) == 1 and i > 1 then
-            FrameScheduler.Checkpoint()
-        end
-        local b1 = string.byte(rawBytes, i) or 0
-        local b2 = string.byte(rawBytes, i + 1)
-        local b3 = string.byte(rawBytes, i + 2)
+        local b1 = string.byte(data, i)
+        local b2 = (i + 1 <= len) and string.byte(data, i + 1) or 0
+        local b3 = (i + 2 <= len) and string.byte(data, i + 2) or 0
 
-        local n = (b1 * 65536) + ((b2 or 0) * 256) + (b3 or 0)
-        local c1 = math.floor(n / 262144) % 64 + 1
-        local c2 = math.floor(n / 4096) % 64 + 1
-        local c3 = math.floor(n / 64) % 64 + 1
-        local c4 = n % 64 + 1
+        local n = bit32.bor(bit32.lshift(b1, 16), bit32.lshift(b2, 8), b3)
+        local c1 = bit32.extract(n, 18, 6) + 1
+        local c2 = bit32.extract(n, 12, 6) + 1
+        local c3 = bit32.extract(n, 6, 6) + 1
+        local c4 = bit32.extract(n, 0, 6) + 1
 
-        out[outIdx] = string.sub(alpha, c1, c1)
-            .. string.sub(alpha, c2, c2)
-            .. (b2 and string.sub(alpha, c3, c3) or "=")
-            .. (b3 and string.sub(alpha, c4, c4) or "=")
-        outIdx = outIdx + 1
+        table.insert(out, string.sub(B64_CHARS, c1, c1))
+        table.insert(out, string.sub(B64_CHARS, c2, c2))
+        table.insert(out, (i + 1 <= len) and string.sub(B64_CHARS, c3, c3) or "=")
+        table.insert(out, (i + 2 <= len) and string.sub(B64_CHARS, c4, c4) or "=")
     end
     return table.concat(out)
 end
 
--- Build Roblox Binary AttributesSerialize payload from inst:GetAttributes()
-function SmartBrain.SerializeAttributesBase64(inst)
-    local okHidden, rawBin = SmartBrain.ReadHiddenProp(inst, "AttributesSerialize")
-    if okHidden and type(rawBin) == "string" and #rawBin > 0 then
-        return SmartBrain.EncodeBase64Yielded(rawBin)
-    end
+local hasStringPack = (typeof(string.pack) == "function")
 
-    local okAttr, attrs = pcall(function() return inst:GetAttributes() end)
-    if not okAttr or type(attrs) ~= "table" then
+local function packUInt32LE(n: number): string
+    local v = math.floor(n) % 4294967296
+    if hasStringPack then
+        return string.pack("<I4", v)
+    end
+    local b1 = v % 256
+    local b2 = math.floor(v / 256) % 256
+    local b3 = math.floor(v / 65536) % 256
+    local b4 = math.floor(v / 16777216) % 256
+    return string.char(b1, b2, b3, b4)
+end
+
+local function packInt32LE(n: number): string
+    local v = math.floor(n)
+    if hasStringPack then
+        return string.pack("<i4", v)
+    end
+    if v < 0 then
+        v = 4294967296 + v
+    end
+    return packUInt32LE(v)
+end
+
+local function packFloat32LE(n: number): string
+    if hasStringPack then
+        return string.pack("<f", n)
+    end
+    return "\0\0\0\0"
+end
+
+local function packFloat64LE(n: number): string
+    if hasStringPack then
+        return string.pack("<d", n)
+    end
+    return "\0\0\0\0\0\0\0\0"
+end
+
+-- Serializes Instance:GetAttributes() into exact Roblox Studio binary AttributesSerialize
+local function serializeAttributesBinary(inst: Instance): string?
+    local ok, attrs = pcall(function()
+        return inst:GetAttributes()
+    end)
+    if not ok or type(attrs) ~= "table" then
         return nil
     end
 
     local keys = {}
     for k in pairs(attrs) do
-        if type(k) == "string" then
-            table.insert(keys, k)
-        end
+        table.insert(keys, tostring(k))
     end
-    if #keys == 0 then return nil end
+    if #keys == 0 then
+        return nil
+    end
     table.sort(keys)
 
-    local okPack, packed = pcall(function()
-        local buf = { string.pack("<I4", #keys) }
-        for _, k in ipairs(keys) do
-            local v = attrs[k]
-            local vt = typeof(v)
-            local keyPart = string.pack("<I4", #k) .. k
-            if vt == "string" then
-                table.insert(buf, keyPart .. "\x02" .. string.pack("<I4", #v) .. v)
-            elseif vt == "boolean" then
-                table.insert(buf, keyPart .. "\x03" .. (v and "\x01" or "\x00"))
-            elseif vt == "number" then
-                table.insert(buf, keyPart .. "\x04" .. string.pack("<d", v))
-            elseif vt == "Vector3" then
-                table.insert(buf, keyPart .. "\x0E" .. string.pack("<fff", v.X, v.Y, v.Z))
-            elseif vt == "Vector2" then
-                table.insert(buf, keyPart .. "\x0F" .. string.pack("<ff", v.X, v.Y))
-            elseif vt == "Color3" then
-                table.insert(buf, keyPart .. "\x10" .. string.pack("<fff", v.R, v.G, v.B))
-            elseif vt == "UDim" then
-                table.insert(buf, keyPart .. "\x11" .. string.pack("<fi", v.Scale, v.Offset))
-            elseif vt == "UDim2" then
-                table.insert(buf, keyPart .. "\x12" .. string.pack("<fifi", v.X.Scale, v.X.Offset, v.Y.Scale, v.Y.Offset))
-            elseif vt == "NumberRange" then
-                table.insert(buf, keyPart .. "\x15" .. string.pack("<ff", v.Min, v.Max))
-            elseif vt == "BrickColor" then
-                table.insert(buf, keyPart .. "\x0B" .. string.pack("<I4", v.Number))
-            else
-                local s = tostring(v)
-                table.insert(buf, keyPart .. "\x02" .. string.pack("<I4", #s) .. s)
-            end
-        end
-        return table.concat(buf)
-    end)
+    local chunks = { packUInt32LE(#keys) }
+    local validCount = 0
 
-    if okPack and type(packed) == "string" and #packed > 0 then
-        return SmartBrain.EncodeBase64Yielded(packed)
+    for _, k in ipairs(keys) do
+        local val = attrs[k]
+        local t = typeof(val)
+        local entryChunk: string? = nil
+
+        if t == "string" then
+            entryChunk = packUInt32LE(#k) .. k .. "\x02" .. packUInt32LE(#val) .. val
+        elseif t == "boolean" then
+            entryChunk = packUInt32LE(#k) .. k .. "\x03" .. (val and "\x01" or "\x00")
+        elseif t == "number" then
+            entryChunk = packUInt32LE(#k) .. k .. "\x06" .. packFloat64LE(val)
+        elseif t == "Vector3" then
+            entryChunk = packUInt32LE(#k) .. k .. "\x10" .. packFloat32LE(val.X) .. packFloat32LE(val.Y) .. packFloat32LE(val.Z)
+        elseif t == "Color3" then
+            entryChunk = packUInt32LE(#k) .. k .. "\x13" .. packFloat32LE(val.R) .. packFloat32LE(val.G) .. packFloat32LE(val.B)
+        elseif t == "UDim2" then
+            entryChunk = packUInt32LE(#k) .. k .. "\x09"
+                .. packFloat32LE(val.X.Scale) .. packInt32LE(val.X.Offset)
+                .. packFloat32LE(val.Y.Scale) .. packInt32LE(val.Y.Offset)
+        end
+
+        if entryChunk then
+            validCount += 1
+            table.insert(chunks, entryChunk)
+        end
+    end
+
+    if validCount == 0 then
+        return nil
+    end
+    chunks[1] = packUInt32LE(validCount)
+    return base64Encode(table.concat(chunks))
+end
+
+-- Serializes CollectionService:GetTags() into Studio-compatible Base64 Tags binary
+local function serializeTagsBinary(inst: Instance): string?
+    local ok, tags = pcall(function()
+        return CollectionService:GetTags(inst)
+    end)
+    if not ok or type(tags) ~= "table" or #tags == 0 then
+        return nil
+    end
+    return base64Encode(table.concat(tags, "\0"))
+end
+
+-- ================================================================================
+-- 5. AI PINTAR CERDAS PROFESIONAL: 6-STAGE SCRIPT UNLOCKER & ANALYZER
+-- ================================================================================
+local AICore = {}
+
+local function safeDebugInfo(fn: any, what: string): any
+    if not Env.debug_info then
+        return nil
+    end
+    local ok, res = pcall(Env.debug_info, fn, what)
+    if ok then
+        return res
     end
     return nil
 end
 
--- Serialize CollectionService Tags into Roblox XML <BinaryString name="Tags">
-function SmartBrain.SerializeTagsBase64(inst)
-    local okTags, tags = pcall(function() return inst:GetTags() end)
-    if not okTags or type(tags) ~= "table" or #tags == 0 then
-        return nil
-    end
-    local validTags = {}
-    for _, t in ipairs(tags) do
-        if type(t) == "string" and #t > 0 then
-            table.insert(validTags, t)
+function AICore.DecodeEscapedLiterals(src: string): string
+    local decoded = src:gsub("\\(%d%d?%d?)", function(numStr)
+        local n = tonumber(numStr)
+        if n and n >= 32 and n <= 126 then
+            return string.char(n)
         end
-    end
-    if #validTags == 0 then return nil end
-    return SmartBrain.EncodeBase64Yielded(table.concat(validTags, "\0"))
-end
-
--- Index live Lua closures in GC ONCE per pipeline run (O(G) yielded, zero mobile/PC lag)
-function SmartBrain.BuildGcClosureIndex()
-    if SmartBrain.GcIndexed or not Config.SmartBrainAutoUnlock then
-        return
-    end
-    SmartBrain.GcIndexed = true
-    if type(SafeEnv.getgc) ~= "function" then
-        return
-    end
-
-    local okGc, gcList = pcall(SafeEnv.getgc, true)
-    if not okGc or type(gcList) ~= "table" then
-        return
-    end
-
-    local total = #gcList
-    for i = 1, total do
-        if (i % 400) == 0 then
-            FrameScheduler.Checkpoint()
-        end
-        local item = gcList[i]
-        if type(item) == "function" then
-            local isLuaFn = true
-            if type(SafeEnv.islclosure) == "function" then
-                local okL, resL = pcall(SafeEnv.islclosure, item)
-                isLuaFn = (okL and resL == true)
-            end
-            if isLuaFn then
-                pcall(function()
-                    local env = getfenv(item)
-                    local ownerScr = env and rawget(env, "script")
-                    if typeof(ownerScr) == "Instance" then
-                        local safeOwner = SafeCloneRef(ownerScr)
-                        if not SmartBrain.ClosuresByScript[safeOwner] then
-                            SmartBrain.ClosuresByScript[safeOwner] = {}
-                        end
-                        if #SmartBrain.ClosuresByScript[safeOwner] < 48 then
-                            table.insert(SmartBrain.ClosuresByScript[safeOwner], item)
-                        end
-                    end
-                    if type(SafeEnv.getinfo) == "function" then
-                        local info = SafeEnv.getinfo(item)
-                        if info and type(info.source) == "string" and #info.source > 1 then
-                            local shortSrc = string.match(info.source, "([^%.\\/]+)$") or info.source
-                            if not SmartBrain.ClosuresBySourceName[shortSrc] then
-                                SmartBrain.ClosuresBySourceName[shortSrc] = {}
-                            end
-                            if #SmartBrain.ClosuresBySourceName[shortSrc] < 32 then
-                                table.insert(SmartBrain.ClosuresBySourceName[shortSrc], item)
-                            end
-                        end
-                    end
-                end)
-            end
-        end
-    end
-end
-
--- Recursively inspect closure prototypes, constants, and upvalues to reconstruct locked scripts
-function SmartBrain.ReconstructFromClosures(scrInst, scrPath, className)
-    SmartBrain.BuildGcClosureIndex()
-    local safeScr = SafeCloneRef(scrInst)
-    local closures = SmartBrain.ClosuresByScript[safeScr]
-    if (not closures or #closures == 0) and scrInst then
-        local okN, sName = pcall(function() return scrInst.Name end)
-        if okN and sName and SmartBrain.ClosuresBySourceName[sName] then
-            closures = SmartBrain.ClosuresBySourceName[sName]
-        end
-    end
-
-    local lines = {}
-    local foundRemotes = {}
-    local foundServices = {}
-    local foundStrings = {}
-    local foundNumbers = {}
-    local funcBlocks = {}
-    local visitedFn = {}
-
-    local function InspectClosure(fn, depth)
-        if type(fn) ~= "function" or visitedFn[fn] or depth > 3 then
-            return
-        end
-        visitedFn[fn] = true
-
-        local fnName = "anonymous_" .. tostring(#funcBlocks + 1)
-        local numParams = 0
-        if type(SafeEnv.getinfo) == "function" then
-            pcall(function()
-                local info = SafeEnv.getinfo(fn)
-                if info then
-                    if type(info.name) == "string" and #info.name > 0 then
-                        fnName = info.name
-                    end
-                    numParams = tonumber(info.numparams) or 0
-                end
-            end)
-        end
-
-        local localConsts = {}
-        if type(SafeEnv.getconstants) == "function" then
-            local okC, consts = pcall(SafeEnv.getconstants, fn)
-            if okC and type(consts) == "table" then
-                for _, c in ipairs(consts) do
-                    local ct = type(c)
-                    if ct == "string" and #c > 0 and #c <= 140 then
-                        table.insert(localConsts, string.format("%q", c))
-                        foundStrings[c] = true
-                        if Cache.RemoteByName[c] then
-                            foundRemotes[c] = true
-                        end
-                        if c == "Workspace" or c == "Players" or c == "ReplicatedStorage" or c == "TweenService"
-                            or c == "RunService" or c == "UserInputService" or c == "Lighting" or c == "SoundService" then
-                            foundServices[c] = true
-                        end
-                    elseif ct == "number" then
-                        table.insert(localConsts, tostring(c))
-                        foundNumbers[tostring(c)] = true
-                    end
-                end
-            end
-        end
-
-        local upvalueHints = {}
-        if type(SafeEnv.getupvalues) == "function" then
-            local okU, ups = pcall(SafeEnv.getupvalues, fn)
-            if okU and type(ups) == "table" then
-                for uIdx, uVal in pairs(ups) do
-                    local ut = typeof(uVal)
-                    if ut == "Instance" then
-                        local uPath = GetSafeFullName(uVal)
-                        table.insert(upvalueHints, string.format("local upval_%s = game.%s -- (%s)", tostring(uIdx), uPath, uVal.ClassName))
-                        if uVal:IsA("RemoteEvent") or uVal:IsA("RemoteFunction") then
-                            foundRemotes[uVal.Name] = true
-                        end
-                    elseif ut == "number" or ut == "boolean" or ut == "string" then
-                        table.insert(upvalueHints, string.format("local upval_%s = %s", tostring(uIdx), SafeSerializeValue(uVal, 0, {})))
-                    end
-                end
-            end
-        end
-
-        local params = {}
-        for p = 1, math.min(numParams, 8) do
-            table.insert(params, "arg" .. tostring(p))
-        end
-
-        local fnBody = {
-            string.format("local function %s(%s)", string.gsub(fnName, "[^%w_]", "_"), table.concat(params, ", "))
-        }
-        for _, uLine in ipairs(upvalueHints) do
-            table.insert(fnBody, "    " .. uLine)
-        end
-        if #localConsts > 0 then
-            table.insert(fnBody, "    -- Recovered Constants: " .. table.concat(localConsts, ", "))
-        end
-        table.insert(fnBody, "end")
-        table.insert(funcBlocks, table.concat(fnBody, "\n"))
-
-        if type(SafeEnv.getprotos) == "function" then
-            local okP, protos = pcall(SafeEnv.getprotos, fn)
-            if okP and type(protos) == "table" then
-                for _, subFn in ipairs(protos) do
-                    InspectClosure(subFn, depth + 1)
-                end
-            end
-        end
-    end
-
-    if closures and #closures > 0 then
-        for _, fn in ipairs(closures) do
-            FrameScheduler.Checkpoint()
-            InspectClosure(fn, 1)
-        end
-    end
-
-    -- Also check direct getconstants / getprotos on scrInst if executor supports it
-    if #funcBlocks == 0 and type(SafeEnv.getconstants) == "function" then
-        local okC, consts = pcall(SafeEnv.getconstants, scrInst)
-        if okC and type(consts) == "table" then
-            for _, c in ipairs(consts) do
-                if type(c) == "string" and #c > 0 and #c <= 140 then
-                    foundStrings[c] = true
-                    if Cache.RemoteByName[c] then
-                        foundRemotes[c] = true
-                    end
-                end
-            end
-        end
-    end
-
-    if #funcBlocks == 0 and next(foundStrings) == nil then
-        return nil
-    end
-
-    table.insert(lines, "-- ============================================================================")
-    table.insert(lines, "-- [SMART BRAIN UNLOCKER] Reconstructed Locked/Protected Script")
-    table.insert(lines, "-- ClassName: " .. tostring(className) .. " | Path: game." .. tostring(scrPath))
-    table.insert(lines, "-- ============================================================================")
-    for svcName in pairs(foundServices) do
-        table.insert(lines, string.format('local %s = game:GetService("%s")', svcName, svcName))
-    end
-    for remName in pairs(foundRemotes) do
-        local rList = Cache.RemoteByName[remName]
-        if rList and rList[1] then
-            table.insert(lines, string.format("local %s = game.%s", string.gsub(remName, "[^%w_]", "_"), rList[1].Path))
-        end
-    end
-    table.insert(lines, "")
-    for _, block in ipairs(funcBlocks) do
-        table.insert(lines, block)
-        table.insert(lines, "")
-    end
-
-    local strList = {}
-    for s in pairs(foundStrings) do
-        table.insert(strList, string.format("%q", s))
-        if #strList >= 35 then break end
-    end
-    if #strList > 0 then
-        table.insert(lines, "-- Extracted String Table: { " .. table.concat(strList, ", ") .. " }")
-    end
-
-    return table.concat(lines, "\n")
-end
-
--- Find destination target for Teleporter / Portal parts using ObjectValue, CFrameValue, Vector3Value, Attributes, or Paired Names
-function SmartBrain.FindTeleportDestination(partOrModel)
-    if not partOrModel then return nil end
-
-    -- 1. Check child Value objects (ObjectValue, CFrameValue, Vector3Value)
-    local okCh, children = pcall(function() return partOrModel:GetChildren() end)
-    if okCh and type(children) == "table" then
-        for _, ch in ipairs(children) do
-            local okV, res = pcall(function()
-                if ch:IsA("ObjectValue") and ch.Value and ch.Value:IsA("BasePart") then
-                    return { Type = "PART_PATH", Path = "game." .. GetSafeFullName(ch.Value) }
-                elseif ch:IsA("ObjectValue") and ch.Value and ch.Value:IsA("Model") then
-                    local p = ch.Value.PrimaryPart or ch.Value:FindFirstChildWhichIsA("BasePart", true)
-                    if p then return { Type = "PART_PATH", Path = "game." .. GetSafeFullName(p) } end
-                elseif ch:IsA("CFrameValue") then
-                    local cf = ch.Value
-                    return { Type = "CFRAME", CFrameStr = string.format("CFrame.new(%.3f, %.3f, %.3f)", cf.X, cf.Y + 3, cf.Z) }
-                elseif ch:IsA("Vector3Value") then
-                    local v = ch.Value
-                    return { Type = "CFRAME", CFrameStr = string.format("CFrame.new(%.3f, %.3f, %.3f)", v.X, v.Y + 3, v.Z) }
-                end
-                return nil
-            end)
-            if okV and res then return res end
-        end
-    end
-
-    -- 2. Check Attributes (Destination, Target, TeleportTo, Exit)
-    local okAttr, attrs = pcall(function() return partOrModel:GetAttributes() end)
-    if okAttr and type(attrs) == "table" then
-        for k, v in pairs(attrs) do
-            local lk = string.lower(tostring(k))
-            if string.find(lk, "dest") or string.find(lk, "target") or string.find(lk, "teleport") or string.find(lk, "exit") then
-                if typeof(v) == "Vector3" then
-                    return { Type = "CFRAME", CFrameStr = string.format("CFrame.new(%.3f, %.3f, %.3f)", v.X, v.Y + 3, v.Z) }
-                elseif typeof(v) == "CFrame" then
-                    return { Type = "CFRAME", CFrameStr = string.format("CFrame.new(%.3f, %.3f, %.3f)", v.X, v.Y + 3, v.Z) }
-                end
-            end
-        end
-    end
-
-    -- 3. Check sibling/parent paired destination (e.g., Portal1 -> Portal2, PadA -> PadB, Entrance -> Exit)
-    local parent = nil
-    pcall(function() parent = partOrModel.Parent end)
-    if parent then
-        local myName = ""
-        pcall(function() myName = partOrModel.Name end)
-        local candidateNames = {}
-        local baseNum = string.match(myName, "^(.-)1$")
-        if baseNum then table.insert(candidateNames, baseNum .. "2") end
-        local baseA = string.match(myName, "^(.-)[Aa]$")
-        if baseA then table.insert(candidateNames, baseA .. "B") end
-        if string.find(string.lower(myName), "entrance") then
-            table.insert(candidateNames, (string.gsub(myName, "[Ee]ntrance", "Exit")))
-        end
-        table.insert(candidateNames, "Destination")
-        table.insert(candidateNames, "Target")
-        table.insert(candidateNames, "Exit")
-
-        for _, candName in ipairs(candidateNames) do
-            local found = parent:FindFirstChild(candName)
-            if found and found ~= partOrModel then
-                local destPart = found:IsA("BasePart") and found or found:FindFirstChildWhichIsA("BasePart", true)
-                if destPart then
-                    return { Type = "PART_PATH", Path = "game." .. GetSafeFullName(destPart) }
-                end
-            end
-        end
-    end
-
-    return nil
-end
-
--- Behavioral Purpose Replicator: generates complete runnable Luau scripts matching the original object's role
-function SmartBrain.SynthesizeBehaviorForObject(inst, lockedScriptEntry)
-    if not Config.SmartBrainBehaviorClone or not inst then
-        return nil
-    end
-
-    local okInfo, instName, className, fullPath = pcall(function()
-        return inst.Name, inst.ClassName, GetSafeFullName(inst)
+        return "\\" .. numStr
     end)
-    if not okInfo or not instName or not className then
-        return nil
+    decoded = decoded:gsub("\\x(%x%x)", function(hexStr)
+        local n = tonumber(hexStr, 16)
+        if n and n >= 32 and n <= 126 then
+            return string.char(n)
+        end
+        return "\\x" .. hexStr
+    end)
+    return decoded
+end
+
+function AICore.SmartFormatLuau(rawSrc: string): string
+    local text = rawSrc:gsub("\r\n", "\n")
+    if Config.AIAutoDeobfuscate then
+        text = AICore.DecodeEscapedLiterals(text)
     end
 
-    local lowerName = string.lower(instName)
-    local parentName = ""
+    local lineCount = 1
+    for _ in text:gmatch("\n") do
+        lineCount += 1
+    end
+    if #text > 400 and lineCount <= 5 then
+        text = text:gsub(";%s*", ";\n")
+        text = text:gsub("%s+local%s+", "\nlocal ")
+        text = text:gsub("%s+function%s+", "\nfunction ")
+        text = text:gsub("%s+end([%s;%)])", "\nend%1")
+        text = text:gsub("%s+then%s+", " then\n")
+        text = text:gsub("%s+do%s+", " do\n")
+    end
+
+    local outLines = {}
+    local indent = 0
+    for line in text:gmatch("([^\n]*)\n?") do
+        local trimmed = line:match("^%s*(.-)%s*$") or ""
+        if #trimmed > 0 then
+            if trimmed:match("^end[%s;%)%],]*$")
+                or trimmed:match("^else%s*$")
+                or trimmed:match("^elseif%s+")
+                or trimmed:match("^until%s+")
+                or trimmed:match("^[%}%)]")
+            then
+                indent = math.max(0, indent - 1)
+            end
+
+            table.insert(outLines, string.rep("    ", indent) .. trimmed)
+
+            local opens = 0
+            if trimmed:match("%f[%w]function%f[%W]") and not trimmed:match("%f[%w]end%f[%W]") then
+                opens += 1
+            end
+            if trimmed:match("%f[%w]then%s*$") or trimmed:match("%f[%w]do%s*$") or trimmed:match("^else%s*$") or trimmed:match("^repeat%s*$") then
+                opens += 1
+            end
+            if trimmed:match("[%{%(]%s*$") then
+                opens += 1
+            end
+            indent += opens
+        end
+    end
+
+    return table.concat(outLines, "\n")
+end
+
+-- Deep VM Forensics: Reconstructs locked scripts from GC Closures, Upvalues, Protos, Module Exports & Bytecode
+function AICore.ReconstructFromVM(inst: LuaSourceContainer): (string, string)
+    local fullPath = inst.Name
     pcall(function()
-        if inst.Parent then parentName = string.lower(inst.Parent.Name) end
+        fullPath = inst:GetFullName()
     end)
-    local combined = lowerName .. " " .. parentName
-
-    -- Collect Tags & Attributes context
-    local tagSet = {}
-    pcall(function()
-        for _, t in ipairs(inst:GetTags()) do
-            tagSet[string.lower(t)] = true
-            combined = combined .. " " .. string.lower(t)
-        end
-    end)
-
-    local attrs = {}
-    pcall(function() attrs = inst:GetAttributes() or {} end)
-
-    local hasPrompt = false
-    local hasClick = false
-    local hasSeat = false
-    local numberVal = nil
-    pcall(function()
-        hasPrompt = (inst:FindFirstChildWhichIsA("ProximityPrompt", true) ~= nil)
-        hasClick = (inst:FindFirstChildWhichIsA("ClickDetector", true) ~= nil)
-        hasSeat = (inst:IsA("Seat") or inst:IsA("VehicleSeat") or inst:FindFirstChildWhichIsA("Seat", true) ~= nil)
-        local nv = inst:FindFirstChildWhichIsA("NumberValue") or inst:FindFirstChildWhichIsA("IntValue")
-        if nv then numberVal = nv.Value end
-    end)
-
-    local headerComment = table.concat({
-        "-- ============================================================================",
-        "-- [SMART BRAIN AUTO-REPLICATOR] Cloned Functional Behavior",
-        "-- Target: game." .. fullPath .. " (" .. className .. ")",
-        lockedScriptEntry and ("-- Replicated From Locked Script: " .. lockedScriptEntry.Name) or "-- Synthesized From Map Object Properties & Structure",
-        "-- ============================================================================"
-    }, "\n")
-
-    -- 1. TELEPORTER / PORTAL / STAGE WARP
-    if string.find(combined, "teleport") or string.find(combined, "portal") or string.find(combined, "warp")
-        or tagSet["teleporter"] or tagSet["portal"] then
-        local dest = SmartBrain.FindTeleportDestination(inst)
-        SmartBrain.DetectedSystems.Teleporters = SmartBrain.DetectedSystems.Teleporters + 1
-        local destResolveCode
-        if dest and dest.Type == "PART_PATH" then
-            destResolveCode = string.format("local targetPart = %s\n        local destCf = targetPart and (targetPart.CFrame * CFrame.new(0, 3.5, 0))", dest.Path)
-        elseif dest and dest.Type == "CFRAME" then
-            destResolveCode = string.format("local destCf = %s", dest.CFrameStr)
-        else
-            destResolveCode = "local destPart = obj.Parent and (obj.Parent:FindFirstChild('Destination') or obj.Parent:FindFirstChild('Exit'))\n        local destCf = (destPart and destPart:IsA('BasePart')) and (destPart.CFrame * CFrame.new(0, 3.5, 0)) or (root.CFrame * CFrame.new(0, 25, 0))"
-        end
-
-        return headerComment .. "\n" .. string.format([[
-local Players = game:GetService("Players")
-local obj = script.Parent
-local debounce = {}
-
-local function teleportCharacter(character)
-    if not character then return end
-    local plr = Players:GetPlayerFromCharacter(character)
-    if not plr or debounce[plr] then return end
-    local root = character:FindFirstChild("HumanoidRootPart")
-    if not root then return end
-
-    debounce[plr] = true
-    %s
-    if destCf then
-        root.AssemblyLinearVelocity = Vector3.zero
-        character:PivotTo(destCf)
-        local snd = obj:FindFirstChildWhichIsA("Sound", true)
-        if snd then snd:Play() end
-    end
-    task.delay(0.75, function()
-        debounce[plr] = nil
-    end)
-end
-
-local prompt = obj:FindFirstChildWhichIsA("ProximityPrompt", true)
-local click = obj:FindFirstChildWhichIsA("ClickDetector", true)
-if prompt then
-    prompt.Triggered:Connect(function(plr)
-        teleportCharacter(plr.Character)
-    end)
-elseif click then
-    click.MouseClick:Connect(function(plr)
-        teleportCharacter(plr.Character)
-    end)
-else
-    local touchPart = obj:IsA("BasePart") and obj or obj:FindFirstChildWhichIsA("BasePart", true)
-    if touchPart then
-        touchPart.Touched:Connect(function(hit)
-            teleportCharacter(hit.Parent)
-        end)
-    end
-end]], destResolveCode)
-    end
-
-    -- 2. KILLBRICK / LAVA / DAMAGE / HEAL PAD
-    if string.find(combined, "kill") or string.find(combined, "lava") or string.find(combined, "dead")
-        or string.find(combined, "death") or string.find(combined, "acid") or string.find(combined, "spike")
-        or string.find(combined, "laser") or string.find(combined, "damage") or string.find(combined, "hurt")
-        or tagSet["killbrick"] or tagSet["lava"] or tagSet["damage"] then
-        SmartBrain.DetectedSystems.KillBricks = SmartBrain.DetectedSystems.KillBricks + 1
-        local dmgAmount = tonumber(attrs.Damage or numberVal) or 100
-        local isInstantKill = (dmgAmount >= 100) or string.find(combined, "kill") or string.find(combined, "lava")
-        return headerComment .. "\n" .. string.format([[
-local Players = game:GetService("Players")
-local obj = script.Parent
-local touchPart = obj:IsA("BasePart") and obj or obj:FindFirstChildWhichIsA("BasePart", true)
-local debounce = {}
-
-if touchPart then
-    touchPart.Touched:Connect(function(hit)
-        local char = hit.Parent
-        local hum = char and char:FindFirstChildOfClass("Humanoid")
-        if not hum or hum.Health <= 0 or debounce[char] then return end
-        debounce[char] = true
-        if %s then
-            hum.Health = 0
-        else
-            hum:TakeDamage(%d)
-        end
-        task.delay(0.35, function()
-            debounce[char] = nil
-        end)
-    end)
-end]], tostring(isInstantKill), math.floor(dmgAmount))
-    end
-
-    if string.find(combined, "heal") or string.find(combined, "medkit") or string.find(combined, "regen") or tagSet["heal"] then
-        local healAmt = tonumber(attrs.Heal or numberVal) or 25
-        return headerComment .. "\n" .. string.format([[
-local obj = script.Parent
-local touchPart = obj:IsA("BasePart") and obj or obj:FindFirstChildWhichIsA("BasePart", true)
-local debounce = {}
-
-if touchPart then
-    touchPart.Touched:Connect(function(hit)
-        local char = hit.Parent
-        local hum = char and char:FindFirstChildOfClass("Humanoid")
-        if not hum or hum.Health <= 0 or hum.Health >= hum.MaxHealth or debounce[char] then return end
-        debounce[char] = true
-        hum.Health = math.min(hum.MaxHealth, hum.Health + %d)
-        local snd = obj:FindFirstChildWhichIsA("Sound", true)
-        if snd then snd:Play() end
-        task.delay(0.5, function()
-            debounce[char] = nil
-        end)
-    end)
-end]], math.floor(healAmt))
-    end
-
-    -- 3. CONVEYOR / SPEED BOOST / JUMP PAD
-    if string.find(combined, "conveyor") or tagSet["conveyor"] then
-        SmartBrain.DetectedSystems.Conveyors = SmartBrain.DetectedSystems.Conveyors + 1
-        local beltSpeed = tonumber(attrs.Speed or numberVal) or 22
-        return headerComment .. "\n" .. string.format([[
-local obj = script.Parent
-local belt = obj:IsA("BasePart") and obj or obj:FindFirstChildWhichIsA("BasePart", true)
-if belt then
-    belt.Anchored = true
-    belt.AssemblyLinearVelocity = belt.CFrame.LookVector * %d
-    belt:GetPropertyChangedSignal("CFrame"):Connect(function()
-        belt.AssemblyLinearVelocity = belt.CFrame.LookVector * %d
-    end)
-end]], math.floor(beltSpeed), math.floor(beltSpeed))
-    end
-
-    if string.find(combined, "speed") or string.find(combined, "boost") or string.find(combined, "jump")
-        or string.find(combined, "trampoline") or string.find(combined, "bounce") then
-        local isJump = string.find(combined, "jump") or string.find(combined, "trampoline") or string.find(combined, "bounce")
-        local power = tonumber(attrs.Power or attrs.Speed or numberVal) or (isJump and 95 or 48)
-        return headerComment .. "\n" .. string.format([[
-local obj = script.Parent
-local pad = obj:IsA("BasePart") and obj or obj:FindFirstChildWhichIsA("BasePart", true)
-local debounce = {}
-
-if pad then
-    pad.Touched:Connect(function(hit)
-        local char = hit.Parent
-        local hum = char and char:FindFirstChildOfClass("Humanoid")
-        local root = char and char:FindFirstChild("HumanoidRootPart")
-        if not hum or not root or debounce[char] then return end
-        debounce[char] = true
-        if %s then
-            local vel = root.AssemblyLinearVelocity
-            root.AssemblyLinearVelocity = Vector3.new(vel.X, %d, vel.Z)
-        else
-            local origSpeed = hum.WalkSpeed
-            hum.WalkSpeed = %d
-            task.delay(4, function()
-                if hum and hum.Parent then hum.WalkSpeed = origSpeed end
-            end)
-        end
-        local snd = obj:FindFirstChildWhichIsA("Sound", true)
-        if snd then snd:Play() end
-        task.delay(0.4, function() debounce[char] = nil end)
-    end)
-end]], tostring(isJump ~= nil), math.floor(power), math.floor(power))
-    end
-
-    -- 4. CHECKPOINT / OBBY STAGE SYSTEM
-    if string.find(combined, "checkpoint") or string.find(combined, "stage") or inst:IsA("SpawnLocation") or tagSet["checkpoint"] then
-        SmartBrain.DetectedSystems.HasLeaderstats = true
-        SmartBrain.DetectedSystems.HasStages = true
-        SmartBrain.DetectedSystems.Checkpoints = SmartBrain.DetectedSystems.Checkpoints + 1
-        local stageNum = tonumber(attrs.Stage or numberVal or string.match(instName, "(%d+)")) or 1
-        return headerComment .. "\n" .. string.format([[
-local Players = game:GetService("Players")
-local obj = script.Parent
-local pad = obj:IsA("BasePart") and obj or obj:FindFirstChildWhichIsA("BasePart", true)
-local STAGE_NUM = %d
-
-if pad then
-    pad.Touched:Connect(function(hit)
-        local plr = Players:GetPlayerFromCharacter(hit.Parent)
-        if not plr then return end
-        if pad:IsA("SpawnLocation") then
-            plr.RespawnLocation = pad
-        end
-        local ls = plr:FindFirstChild("leaderstats")
-        local st = ls and ls:FindFirstChild("Stage")
-        if st and st:IsA("IntValue") and st.Value < STAGE_NUM then
-            st.Value = STAGE_NUM
-            local snd = obj:FindFirstChildWhichIsA("Sound", true)
-            if snd then snd:Play() end
-        end
-    end)
-end]], math.floor(stageNum))
-    end
-
-    -- 5. COIN / CASH / GEM / COLLECTIBLE PICKUP
-    if string.find(combined, "coin") or string.find(combined, "cash") or string.find(combined, "money")
-        or string.find(combined, "gem") or string.find(combined, "crystal") or string.find(combined, "collect")
-        or tagSet["coin"] or tagSet["collectible"] then
-        SmartBrain.DetectedSystems.HasLeaderstats = true
-        SmartBrain.DetectedSystems.HasCoins = true
-        SmartBrain.DetectedSystems.Collectibles = SmartBrain.DetectedSystems.Collectibles + 1
-        local reward = tonumber(attrs.Value or attrs.Reward or numberVal) or 10
-        return headerComment .. "\n" .. string.format([[
-local Players = game:GetService("Players")
-local obj = script.Parent
-local part = obj:IsA("BasePart") and obj or obj:FindFirstChildWhichIsA("BasePart", true)
-local active = true
-
-if part then
-    part.Touched:Connect(function(hit)
-        if not active then return end
-        local plr = Players:GetPlayerFromCharacter(hit.Parent)
-        if not plr then return end
-        active = false
-        local ls = plr:FindFirstChild("leaderstats")
-        local cash = ls and (ls:FindFirstChild("Cash") or ls:FindFirstChild("Coins"))
-        if cash and cash:IsA("IntValue") then
-            cash.Value = cash.Value + %d
-        end
-        local snd = obj:FindFirstChildWhichIsA("Sound", true)
-        if snd then snd:Play() end
-        local origTrans = part.Transparency
-        part.Transparency = 1
-        part.CanCollide = false
-        task.delay(5, function()
-            if part and part.Parent then
-                part.Transparency = origTrans
-                part.CanCollide = true
-                active = true
-            end
-        end)
-    end)
-end]], math.floor(reward))
-    end
-
-    -- 6. INTERACTIVE DOOR / GATE / BRIDGE / ELEVATOR / SPINNER
-    if string.find(combined, "door") or string.find(combined, "gate") or string.find(combined, "bridge")
-        or string.find(combined, "elevator") or string.find(combined, "lift") or string.find(combined, "spinner")
-        or tagSet["door"] or tagSet["gate"] then
-        SmartBrain.DetectedSystems.Doors = SmartBrain.DetectedSystems.Doors + 1
-        local isSpinner = string.find(combined, "spinner") ~= nil
-        local isElevator = string.find(combined, "elevator") ~= nil or string.find(combined, "lift") ~= nil
-        if isSpinner then
-            return headerComment .. "\n" .. [[
-local RunService = game:GetService("RunService")
-local obj = script.Parent
-local part = obj:IsA("BasePart") and obj or obj:FindFirstChildWhichIsA("BasePart", true)
-if part then
-    part.Anchored = true
-    RunService.Heartbeat:Connect(function(dt)
-        if part and part.Parent then
-            part.CFrame = part.CFrame * CFrame.Angles(0, math.rad(90) * dt, 0)
-        end
-    end)
-end]]
-        elseif isElevator then
-            return headerComment .. "\n" .. [[
-local TweenService = game:GetService("TweenService")
-local obj = script.Parent
-local platform = obj:IsA("BasePart") and obj or obj:FindFirstChildWhichIsA("BasePart", true)
-if platform then
-    platform.Anchored = true
-    local startCf = platform.CFrame
-    local endCf = startCf * CFrame.new(0, 24, 0)
-    local info = TweenInfo.new(3.5, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
-    task.spawn(function()
-        while platform and platform.Parent do
-            TweenService:Create(platform, info, { CFrame = endCf }):Play()
-            task.wait(4.5)
-            TweenService:Create(platform, info, { CFrame = startCf }):Play()
-            task.wait(4.5)
-        end
-    end)
-end]]
-        else
-            return headerComment .. "\n" .. [[
-local obj = script.Parent
-local isOpen = false
-local busy = false
-
-local function setDoorState(openState)
-    if busy then return end
-    busy = true
-    isOpen = openState
-    for _, p in ipairs(obj:IsA("BasePart") and {obj} or obj:GetDescendants()) do
-        if p:IsA("BasePart") then
-            p.CanCollide = not isOpen
-            p.Transparency = isOpen and 0.65 or 0
-        end
-    end
-    local snd = obj:FindFirstChildWhichIsA("Sound", true)
-    if snd then snd:Play() end
-    task.wait(0.25)
-    busy = false
-end
-
-local prompt = obj:FindFirstChildWhichIsA("ProximityPrompt", true)
-local click = obj:FindFirstChildWhichIsA("ClickDetector", true)
-if prompt then
-    prompt.Triggered:Connect(function()
-        setDoorState(not isOpen)
-    end)
-elseif click then
-    click.MouseClick:Connect(function()
-        setDoorState(not isOpen)
-    end)
-else
-    local part = obj:IsA("BasePart") and obj or obj:FindFirstChildWhichIsA("BasePart", true)
-    if part then
-        part.Touched:Connect(function(hit)
-            if hit.Parent and hit.Parent:FindFirstChildOfClass("Humanoid") and not isOpen then
-                setDoorState(true)
-                task.delay(3, function() setDoorState(false) end)
-            end
-        end)
-    end
-end]]
-        end
-    end
-
-    -- 7. TOOL / WEAPON GIVER OR TOOL ACTIVATION
-    if inst:IsA("Tool") or string.find(combined, "giver") or string.find(combined, "weapon")
-        or string.find(combined, "sword") or string.find(combined, "shop") then
-        SmartBrain.DetectedSystems.ToolGivers = SmartBrain.DetectedSystems.ToolGivers + 1
-        if inst:IsA("Tool") then
-            return headerComment .. "\n" .. [[
-local tool = script.Parent
-if tool and tool:IsA("Tool") then
-    local cooldown = false
-    tool.Activated:Connect(function()
-        if cooldown then return end
-        cooldown = true
-        local snd = tool:FindFirstChildWhichIsA("Sound", true)
-        if snd then snd:Play() end
-        task.delay(0.4, function() cooldown = false end)
-    end)
-end]]
-        else
-            return headerComment .. "\n" .. [[
-local Players = game:GetService("Players")
-local obj = script.Parent
-local debounce = {}
-
-local function giveToolToPlayer(plr)
-    if not plr or debounce[plr] then return end
-    local toolTemplate = obj:FindFirstChildWhichIsA("Tool", true)
-    if not toolTemplate then return end
-    debounce[plr] = true
-    local bp = plr:FindFirstChildOfClass("Backpack")
-    if bp and not bp:FindFirstChild(toolTemplate.Name) then
-        local clone = toolTemplate:Clone()
-        clone.Parent = bp
-    end
-    task.delay(1.0, function() debounce[plr] = nil end)
-end
-
-local prompt = obj:FindFirstChildWhichIsA("ProximityPrompt", true)
-local click = obj:FindFirstChildWhichIsA("ClickDetector", true)
-if prompt then
-    prompt.Triggered:Connect(giveToolToPlayer)
-elseif click then
-    click.MouseClick:Connect(giveToolToPlayer)
-else
-    local part = obj:IsA("BasePart") and obj or obj:FindFirstChildWhichIsA("BasePart", true)
-    if part then
-        part.Touched:Connect(function(hit)
-            giveToolToPlayer(Players:GetPlayerFromCharacter(hit.Parent))
-        end)
-    end
-end]]
-        end
-    end
-
-    -- 8. GENERIC INTERACTIVE / LIGHT / SOUND / SEAT CONTROLLER (when a locked script existed on the object)
-    if lockedScriptEntry or hasPrompt or hasClick or hasSeat then
-        return headerComment .. "\n" .. [[
-local obj = script.Parent
-local toggled = false
-
-local function onInteract(player)
-    toggled = not toggled
-    for _, d in ipairs(obj:GetDescendants()) do
-        if d:IsA("Light") then
-            d.Enabled = toggled
-        elseif d:IsA("ParticleEmitter") or d:IsA("Fire") or d:IsA("Smoke") then
-            d.Enabled = toggled
-        end
-    end
-    local snd = obj:FindFirstChildWhichIsA("Sound", true)
-    if snd then snd:Play() end
-end
-
-local prompt = obj:FindFirstChildWhichIsA("ProximityPrompt", true)
-local click = obj:FindFirstChildWhichIsA("ClickDetector", true)
-if prompt then
-    prompt.Triggered:Connect(onInteract)
-elseif click then
-    click.MouseClick:Connect(onInteract)
-end]]
-    end
-
-    return nil
-end
-
--- ============================================================================
--- 7. PASS 1: FULL-MAP SCRIPT & MODULE DISCOVERY + SMART BRAIN UNLOCKER
--- ============================================================================
-local function DecompileSingleScriptSafe(rawScrInst)
-    local scrInst = SafeCloneRef(rawScrInst)
-    if Cache.Scripts[scrInst] then
-        State.Stats.ScriptsCached = State.Stats.ScriptsCached + 1
-        return Cache.Scripts[scrInst]
-    end
-
-    local path = GetSafeFullName(scrInst)
-    local className = "Script"
-    local scrName = "Script"
-    pcall(function()
-        className = scrInst.ClassName
-        scrName = scrInst.Name
-    end)
-
-    local sourceText = nil
-    local wasDecompiled = false
-    local unlockedByBrain = false
-
-    -- 1. Try reading .Source directly if accessible
-    local okDirect, directSrc = pcall(function()
-        return scrInst.Source
-    end)
-    if okDirect and type(directSrc) == "string" and #directSrc > 0 then
-        sourceText = directSrc
-        wasDecompiled = true
-    end
-
-    -- 2. Try executor decompile() inside Watchdog so it NEVER freezes or gets stuck
-    if not sourceText and type(SafeEnv.decompile) == "function" then
-        local okDecomp, decompRes = RunWithWatchdog(Config.WatchdogTimeout, SafeEnv.decompile, scrInst)
-        if okDecomp and type(decompRes) == "string" and #decompRes > 0 then
-            sourceText = decompRes
-            wasDecompiled = true
-        elseif decompRes == "WatchdogTimeout" then
-            AddLog("WARN", "[Pass 1 Watchdog] Skipped slow decompile (> " .. tostring(Config.WatchdogTimeout) .. "s): " .. path)
-        end
-    end
-
-    -- 3. Smart Auto-Brain Unlocker: Reconstruct from GC Closures, Prototypes, Constants & Upvalues
-    if not sourceText and Config.SmartBrainAutoUnlock then
-        local okBrain, brainSrc = SafeCall(SmartBrain.ReconstructFromClosures, scrInst, path, className)
-        if okBrain and type(brainSrc) == "string" and #brainSrc > 0 then
-            sourceText = brainSrc
-            wasDecompiled = true
-            unlockedByBrain = true
-            State.Stats.ScriptsUnlockedByBrain = State.Stats.ScriptsUnlockedByBrain + 1
-        end
-    end
-
-    -- 4. Smart Auto-Brain Behavioral Purpose Cloner (Meniru kegunaan script asli untuk Part/Object dalam map)
-    if not sourceText and Config.SmartBrainBehaviorClone then
-        local parentInst = nil
-        pcall(function() parentInst = scrInst.Parent end)
-        if parentInst then
-            local okClone, clonedBehaviorSrc = SafeCall(SmartBrain.SynthesizeBehaviorForObject, parentInst, { Name = scrName, Path = path, ClassName = className })
-            if okClone and type(clonedBehaviorSrc) == "string" and #clonedBehaviorSrc > 0 then
-                sourceText = clonedBehaviorSrc
-                wasDecompiled = true
-                unlockedByBrain = true
-                State.Stats.ScriptsUnlockedByBrain = State.Stats.ScriptsUnlockedByBrain + 1
-                State.Stats.BehaviorsReplicated = State.Stats.BehaviorsReplicated + 1
-            end
-        end
-    end
-
-    -- 5. Fallback metadata header if script is completely empty/inert
-    if not sourceText then
-        local constPreview = {}
-        if type(SafeEnv.getconstants) == "function" then
-            local okConst, consts = pcall(SafeEnv.getconstants, scrInst)
-            if okConst and type(consts) == "table" then
-                for i = 1, math.min(#consts, 20) do
-                    if type(consts[i]) == "string" then
-                        table.insert(constPreview, string.format("%q", string.sub(consts[i], 1, 60)))
-                    end
-                end
-            end
-        end
-        sourceText = table.concat({
-            "-- [Pass 1 Preserved Script]",
-            "-- ClassName: " .. className,
-            "-- Path: game." .. path,
-            "-- Constants: " .. (#constPreview > 0 and table.concat(constPreview, ", ") or "None"),
-        }, "\n")
-    end
-
-    local entry = {
-        Instance = scrInst,
-        Name = scrName,
-        Path = path,
-        ClassName = className,
-        Source = sourceText,
-        Decompiled = wasDecompiled,
-        UnlockedByBrain = unlockedByBrain,
-        RemotesUsed = {},
-        Requires = {}
-    }
-
-    Cache.Scripts[scrInst] = entry
-    table.insert(Cache.ScriptList, entry)
-    if wasDecompiled then
-        State.Stats.ScriptsDecompiled = State.Stats.ScriptsDecompiled + 1
-    end
-    return entry
-end
-
-local function RunPass1()
-    State.ActivePass = 1
-    State.PassStatus[1].Status = "Running"
-    FrameScheduler.ReportProgress(1, 0, 1, "Collecting map services & Smart Brain index...", true)
-    AddLog("INFO", "Starting Pass 1: Full-Map Script Inspection + Smart Auto-Brain Unlocker...")
-
-    local services = CollectTargetServices()
-    local scriptQueue = {}
-    local seenScripts = setmetatable({}, { __mode = "k" })
-
-    for sIdx, svcInfo in ipairs(services) do
-        FrameScheduler.Checkpoint()
-        FrameScheduler.ReportProgress(1, sIdx, #services, "Indexing " .. svcInfo.Name .. "...", false)
-        local desc = SafeGetDescendantsYielded(svcInfo.Instance, 1, "Scanning " .. svcInfo.Name .. " ")
-        for i = 1, #desc do
-            local obj = desc[i]
-            local okClass, isScript = pcall(function()
-                return obj:IsA("LocalScript") or obj:IsA("ModuleScript") or obj:IsA("Script")
-            end)
-            if okClass and isScript then
-                local sRef = SafeCloneRef(obj)
-                if not seenScripts[sRef] then
-                    seenScripts[sRef] = true
-                    table.insert(scriptQueue, sRef)
-                end
-            end
-            if (i % 150) == 0 then
-                FrameScheduler.Checkpoint()
-            end
-        end
-    end
-
-    -- Also scan nil-parented scripts/modules if executor supports getnilinstances()
-    if Config.IncludeNilInstances and type(SafeEnv.getnilinstances) == "function" then
-        local okNil, nilObjs = pcall(SafeEnv.getnilinstances)
-        if okNil and type(nilObjs) == "table" then
-            for i = 1, #nilObjs do
-                local obj = nilObjs[i]
-                local okClass, isScript = pcall(function()
-                    return obj:IsA("LocalScript") or obj:IsA("ModuleScript") or obj:IsA("Script")
-                end)
-                if okClass and isScript then
-                    local sRef = SafeCloneRef(obj)
-                    if not seenScripts[sRef] then
-                        seenScripts[sRef] = true
-                        table.insert(scriptQueue, sRef)
-                    end
-                end
-                if (i % 200) == 0 then
-                    FrameScheduler.Checkpoint()
-                end
-            end
-        end
-    end
-
-    local totalScripts = #scriptQueue
-    if totalScripts == 0 then
-        State.PassStatus[1].Status = "Completed"
-        FrameScheduler.ReportProgress(1, 1, 1, "No scripts found in scope.", true)
-        AddLog("INFO", "Pass 1 complete: 0 scripts in selected services.")
-        return
-    end
-
-    for idx = 1, totalScripts do
-        FrameScheduler.Checkpoint()
-        local scr = scriptQueue[idx]
-        local scrName = "Unknown"
-        pcall(function() scrName = scr.Name end)
-        FrameScheduler.ReportProgress(1, idx, totalScripts, string.format("Reading/Unlocking [%d/%d]: %s", idx, totalScripts, scrName), false)
-        DecompileSingleScriptSafe(scr)
-    end
-
-    State.PassStatus[1].Status = "Completed"
-    FrameScheduler.ReportProgress(
-        1,
-        totalScripts,
-        totalScripts,
-        string.format("Done (%d read, %d unlocked by Brain)", State.Stats.ScriptsDecompiled, State.Stats.ScriptsUnlockedByBrain),
-        true
-    )
-    AddLog("INFO", string.format("Pass 1 finished: %d/%d scripts read (%d locked scripts unlocked/cloned by Smart Brain).", State.Stats.ScriptsDecompiled, totalScripts, State.Stats.ScriptsUnlockedByBrain))
-end
-
--- ============================================================================
--- 8. PASS 2: STEALTH REMOTE COPY & BIDIRECTIONAL API MAPPER (HONEYPOT-SAFE)
--- ============================================================================
-local function RegisterRemoteInstance(rawRemoteInst)
-    local remoteInst = SafeCloneRef(rawRemoteInst)
-    if Cache.RemoteMap[remoteInst] then
-        return Cache.RemoteMap[remoteInst]
-    end
-
-    local rName = "Remote"
-    local rClass = "RemoteEvent"
-    local parentPath = "game"
-    pcall(function()
-        rName = remoteInst.Name
-        rClass = remoteInst.ClassName
-        parentPath = GetSafeFullName(remoteInst.Parent)
-    end)
-
-    local rPath = GetSafeFullName(remoteInst)
-    local isTrap, trapKw = false, nil
-    if Config.HoneypotFilter then
-        isTrap, trapKw = ClassifyRemoteSecurity(rName, rPath)
-        if isTrap then
-            State.Stats.HoneypotsQuarantined = State.Stats.HoneypotsQuarantined + 1
-        end
-    end
-
-    local entry = {
-        Instance = remoteInst,
-        Name = rName,
-        Path = rPath,
-        ClassName = rClass,
-        ParentPath = parentPath,
-        IsHoneypot = isTrap,
-        TrapReason = trapKw,
-        Callers = {},
-        Listeners = {},
-        PayloadMeta = Cache.CapturedPayloads[rPath],
-        SynthesizedCode = ""
-    }
-
-    Cache.RemoteMap[remoteInst] = entry
-    table.insert(State.MappedRemotes, entry)
-
-    if not Cache.RemoteByName[rName] then
-        Cache.RemoteByName[rName] = {}
-    end
-    table.insert(Cache.RemoteByName[rName], entry)
-    State.Stats.RemotesMapped = State.Stats.RemotesMapped + 1
-    return entry
-end
-
--- Chunked Static Analyzer: Scans script text in 4KB slices so huge 50,000-line scripts NEVER freeze
-local function AnalyzeScriptRemotesChunked(scrEntry)
-    local src = scrEntry.Source
-    if type(src) ~= "string" or #src == 0 then return end
-
-    local len = #src
-    local chunkSize = 4096
-    local pos = 1
-
-    while pos <= len do
-        FrameScheduler.Checkpoint()
-        local slice = string.sub(src, pos, math.min(len, pos + chunkSize + 128))
-        pos = pos + chunkSize
-
-        -- Match remote calls: RemoteName:FireServer(...) / RemoteName:InvokeServer(...)
-        for remoteIdent, method in string.gmatch(slice, "([%w_]+)%s*:%s*(FireServer|InvokeServer|Fire|Invoke)") do
-            scrEntry.RemotesUsed[remoteIdent] = method
-            local matches = Cache.RemoteByName[remoteIdent]
-            if matches then
-                for _, rEntry in ipairs(matches) do
-                    rEntry.Callers[scrEntry.Path] = method
-                end
-            end
-        end
-
-        -- Match client listeners: RemoteName.OnClientEvent / RemoteName.OnClientInvoke
-        for remoteIdent, hookType in string.gmatch(slice, "([%w_]+)%s*%.%s*(OnClientEvent|OnClientInvoke)") do
-            scrEntry.RemotesUsed[remoteIdent] = hookType
-            local matches = Cache.RemoteByName[remoteIdent]
-            if matches then
-                for _, rEntry in ipairs(matches) do
-                    rEntry.Listeners[scrEntry.Path] = hookType
-                end
-            end
-        end
-
-        -- Match require(...) module dependencies without calling blocking require()
-        for reqTarget in string.gmatch(slice, "require%s*%(([^%)]+)%)") do
-            local cleanReq = string.gsub(reqTarget, "%s+", "")
-            if #cleanReq > 0 and #cleanReq <= 120 then
-                scrEntry.Requires[cleanReq] = true
-            end
-        end
-    end
-end
-
-local function RunPass2()
-    State.ActivePass = 2
-    State.PassStatus[2].Status = "Running"
-    FrameScheduler.ReportProgress(2, 0, 1, "Stealth-mapping full-map Remotes & APIs...", true)
-    AddLog("INFO", "Starting Pass 2: Stealth Full-Map Remote Copy & Honeypot-Filtered API Mapping...")
-
-    if #Cache.ScriptList == 0 then
-        AddLog("INFO", "[Pass 2] Populating script cache first...")
-        RunPass1()
-        State.ActivePass = 2
-        State.PassStatus[2].Status = "Running"
-    end
-
-    -- Step 2A: Discover all RemoteEvent / RemoteFunction / Bindable instances across the entire map
-    local services = CollectTargetServices()
-    local totalSvc = #services
-    for sIdx, svcInfo in ipairs(services) do
-        FrameScheduler.Checkpoint()
-        FrameScheduler.ReportProgress(2, sIdx, totalSvc * 2, "Scanning Remotes in " .. svcInfo.Name .. "...", false)
-        local desc = SafeGetDescendantsYielded(svcInfo.Instance, nil)
-        for i = 1, #desc do
-            local obj = desc[i]
-            local okClass, isRemoteObj = pcall(function()
-                return obj:IsA("RemoteEvent")
-                    or obj:IsA("RemoteFunction")
-                    or obj:IsA("UnreliableRemoteEvent")
-                    or obj:IsA("BindableEvent")
-                    or obj:IsA("BindableFunction")
-            end)
-            if okClass and isRemoteObj then
-                RegisterRemoteInstance(obj)
-            end
-            if (i % 150) == 0 then
-                FrameScheduler.Checkpoint()
-            end
-        end
-    end
-
-    -- Also check getnilinstances for hidden Remotes
-    if Config.IncludeNilInstances and type(SafeEnv.getnilinstances) == "function" then
-        local okNil, nilObjs = pcall(SafeEnv.getnilinstances)
-        if okNil and type(nilObjs) == "table" then
-            for i = 1, #nilObjs do
-                local obj = nilObjs[i]
-                local okClass, isRemoteObj = pcall(function()
-                    return obj:IsA("RemoteEvent")
-                        or obj:IsA("RemoteFunction")
-                        or obj:IsA("UnreliableRemoteEvent")
-                end)
-                if okClass and isRemoteObj then
-                    RegisterRemoteInstance(obj)
-                end
-                if (i % 200) == 0 then
-                    FrameScheduler.Checkpoint()
-                end
-            end
-        end
-    end
-
-    -- Step 2B: Bidirectional Cross-Reference against Cached Scripts (Chunked & Yielded)
-    local totalScripts = #Cache.ScriptList
-    for idx = 1, totalScripts do
-        FrameScheduler.Checkpoint()
-        local scrEntry = Cache.ScriptList[idx]
-        FrameScheduler.ReportProgress(
-            2,
-            totalSvc + idx,
-            totalSvc + math.max(totalScripts, 1),
-            string.format("Mapping API [%d/%d]: %s (%d Remotes, %d Traps Isolated)", idx, totalScripts, scrEntry.Name, State.Stats.RemotesMapped, State.Stats.HoneypotsQuarantined),
-            false
-        )
-        AnalyzeScriptRemotesChunked(scrEntry)
-    end
-
-    -- Step 2C: Sync any live captured payloads into mapped remote entries
-    for _, rEntry in ipairs(State.MappedRemotes) do
-        if Cache.CapturedPayloads[rEntry.Path] then
-            rEntry.PayloadMeta = Cache.CapturedPayloads[rEntry.Path]
-        end
-        FrameScheduler.Checkpoint()
-    end
-
-    State.PassStatus[2].Status = "Completed"
-    FrameScheduler.ReportProgress(
-        2,
-        1,
-        1,
-        string.format("Mapped %d Remotes (%d Traps Quarantined)", State.Stats.RemotesMapped, State.Stats.HoneypotsQuarantined),
-        true
-    )
-    AddLog("INFO", string.format("Pass 2 finished: %d Remotes mapped, %d anti-cheat/honeypot remotes quarantined.", State.Stats.RemotesMapped, State.Stats.HoneypotsQuarantined))
-end
-
--- ============================================================================
--- 9. PASS 3: SMART BRAIN SERVER SCRIPT SYNTHESIS & BEHAVIOR REPLICATION
--- ============================================================================
-local function BuildServerHandlerForRemote(rEntry)
-    if rEntry.IsHoneypot then
-        return table.concat({
-            "-- [Pass 3 Anti-Detect Quarantine Notice]",
-            "-- Target Remote: game." .. rEntry.Path .. " (" .. rEntry.ClassName .. ")",
-            "-- Status: QUARANTINED (Suspected Anti-Cheat / Honeypot Trap keyword: " .. tostring(rEntry.TrapReason) .. ")",
-            "-- Server handler intentionally neutralized to protect map export."
-        }, "\n")
-    end
-
-    local paramList = "player, ..."
-    local typeHints = {}
-    local pMeta = rEntry.PayloadMeta or Cache.CapturedPayloads[rEntry.Path]
-
-    if pMeta and type(pMeta.LastArgTypes) == "table" and #pMeta.LastArgTypes > 0 then
-        local names = { "player" }
-        for idx, tName in ipairs(pMeta.LastArgTypes) do
-            local cleanType = string.gsub(tostring(tName), "[^%w_]", "")
-            table.insert(names, "arg" .. tostring(idx) .. "_" .. cleanType)
-            table.insert(typeHints, string.format("--   arg%d: %s", idx, tostring(tName)))
-        end
-        paramList = table.concat(names, ", ")
-    end
-
-    local callerList = {}
-    for callerPath, method in pairs(rEntry.Callers) do
-        table.insert(callerList, string.format("--   Caller: game.%s (:%s)", callerPath, method))
-    end
-    if #callerList == 0 then
-        table.insert(callerList, "--   Caller: Dynamic / Unreferenced in static scan")
-    end
-
-    -- Infer remote functional behavior from Remote name & caller context
-    local lowerRName = string.lower(rEntry.Name)
-    local inferredLogic = "    -- Replicated server validation & state sync"
-    if string.find(lowerRName, "teleport") or string.find(lowerRName, "warp") or string.find(lowerRName, "tp") then
-        inferredLogic = [[    local char = player.Character
-    local root = char and char:FindFirstChild("HumanoidRootPart")
-    local firstArg = select(1, ...)
-    if root and typeof(firstArg) == "CFrame" then
-        char:PivotTo(firstArg)
-    elseif root and typeof(firstArg) == "Vector3" then
-        char:PivotTo(CFrame.new(firstArg + Vector3.new(0, 3, 0)))
-    elseif root and typeof(firstArg) == "Instance" and firstArg:IsA("BasePart") then
-        char:PivotTo(firstArg.CFrame * CFrame.new(0, 3.5, 0))
-    end]]
-    elseif string.find(lowerRName, "buy") or string.find(lowerRName, "purchase") or string.find(lowerRName, "shop") or string.find(lowerRName, "equip") then
-        inferredLogic = [[    local itemName = select(1, ...)
-    if type(itemName) == "string" then
-        local tool = game:GetService("ReplicatedStorage"):FindFirstChild(itemName, true)
-        if tool and tool:IsA("Tool") then
-            local bp = player:FindFirstChildOfClass("Backpack")
-            if bp then tool:Clone().Parent = bp end
-        end
-    end]]
-    elseif string.find(lowerRName, "coin") or string.find(lowerRName, "cash") or string.find(lowerRName, "reward") or string.find(lowerRName, "collect") then
-        inferredLogic = [[    local amount = tonumber(select(1, ...)) or 10
-    local ls = player:FindFirstChild("leaderstats")
-    local stat = ls and (ls:FindFirstChild("Cash") or ls:FindFirstChild("Coins") or ls:FindFirstChild("Points"))
-    if stat and stat:IsA("IntValue") then
-        stat.Value = stat.Value + math.clamp(math.floor(amount), 0, 1000000)
-    end]]
-    elseif string.find(lowerRName, "damage") or string.find(lowerRName, "hit") or string.find(lowerRName, "attack") then
-        inferredLogic = [[    local targetHum = select(1, ...)
-    local dmg = tonumber(select(2, ...)) or 15
-    if typeof(targetHum) == "Instance" and targetHum:IsA("Humanoid") and targetHum.Health > 0 then
-        targetHum:TakeDamage(math.clamp(dmg, 0, 500))
-    end]]
-    end
 
     local lines = {
-        "-- [Pass 3 Smart Brain Server Handler]",
-        "-- Target Remote: game." .. rEntry.Path .. " (" .. rEntry.ClassName .. ")",
-        table.concat(callerList, "\n"),
+        "-- ============================================================================",
+        "-- [BimSakSin AI Core v6.1] Deep VM & Bytecode Forensics Reconstructor",
+        "-- Target Script : " .. fullPath,
+        "-- ClassName     : " .. inst.ClassName,
+        "-- ============================================================================",
+        "",
     }
-    if #typeHints > 0 then
-        table.insert(lines, "-- Captured Live Payload Signature:")
-        table.insert(lines, table.concat(typeHints, "\n"))
-    end
 
-    table.insert(lines, string.format("local remote = game.%s", rEntry.Path))
-    if rEntry.ClassName == "RemoteEvent" or rEntry.ClassName == "UnreliableRemoteEvent" then
-        table.insert(lines, string.format([[
-remote.OnServerEvent:Connect(function(%s)
-    if not player or not player.Parent then return end
-%s
-end)]], paramList, inferredLogic))
-    elseif rEntry.ClassName == "RemoteFunction" then
-        table.insert(lines, string.format([[
-remote.OnServerInvoke = function(%s)
-    if not player or not player.Parent then return nil end
-%s
-    return { Success = true, Timestamp = os.time() }
-end]], paramList, inferredLogic))
-    elseif rEntry.ClassName == "BindableEvent" then
-        table.insert(lines, [[
-remote.Event:Connect(function(...)
-    -- Synthesized server-to-server BindableEvent bridge
-end)]])
-    elseif rEntry.ClassName == "BindableFunction" then
-        table.insert(lines, [[
-remote.OnInvoke = function(...)
-    return true
-end]])
-    end
+    local foundAnyData = false
 
-    return table.concat(lines, "\n")
-end
-
-local function BuildServerHandlerForInteractiveObject(inst, objClass, nearbyRemote)
-    -- Delegate first to SmartBrain behavioral purpose cloner for rich functional replication
-    local smartBehavior = SmartBrain.SynthesizeBehaviorForObject(inst, nil)
-    if smartBehavior then
-        State.Stats.BehaviorsReplicated = State.Stats.BehaviorsReplicated + 1
-        return smartBehavior
-    end
-
-    local fullPath = GetSafeFullName(inst)
-    local remoteComment = (nearbyRemote and not nearbyRemote.IsHoneypot)
-        and ("-- Linked Remote API: game." .. nearbyRemote.Path)
-        or "-- Linked Remote API: Standalone Server Interaction"
-
-    if objClass == "ProximityPrompt" then
-        return table.concat({
-            "-- [Pass 3 Smart Brain Interactive Handler]",
-            "-- Target: game." .. fullPath,
-            remoteComment,
-            "local prompt = script.Parent",
-            "if prompt and prompt:IsA('ProximityPrompt') then",
-            "    prompt.Triggered:Connect(function(player)",
-            "        if not player or not player.Character then return end",
-            "        local snd = prompt.Parent and prompt.Parent:FindFirstChildWhichIsA('Sound', true)",
-            "        if snd then snd:Play() end",
-            "    end)",
-            "end"
-        }, "\n")
-    elseif objClass == "ClickDetector" then
-        return table.concat({
-            "-- [Pass 3 Smart Brain ClickDetector Handler]",
-            "-- Target: game." .. fullPath,
-            remoteComment,
-            "local detector = script.Parent",
-            "if detector and detector:IsA('ClickDetector') then",
-            "    detector.MouseClick:Connect(function(player)",
-            "        if not player then return end",
-            "        local snd = detector.Parent and detector.Parent:FindFirstChildWhichIsA('Sound', true)",
-            "        if snd then snd:Play() end",
-            "    end)",
-            "end"
-        }, "\n")
-    elseif objClass == "Tool" then
-        return table.concat({
-            "-- [Pass 3 Smart Brain Tool Server Script]",
-            "-- Target: game." .. fullPath,
-            remoteComment,
-            "local tool = script.Parent",
-            "if tool and tool:IsA('Tool') then",
-            "    tool.Activated:Connect(function()",
-            "        local char = tool.Parent",
-            "        local player = game:GetService('Players'):GetPlayerFromCharacter(char)",
-            "        if not player then return end",
-            "        local snd = tool:FindFirstChildWhichIsA('Sound', true)",
-            "        if snd then snd:Play() end",
-            "    end)",
-            "end"
-        }, "\n")
-    elseif objClass == "Seat" or objClass == "VehicleSeat" then
-        return table.concat({
-            "-- [Pass 3 Smart Brain Seat Occupant Handler]",
-            "-- Target: game." .. fullPath,
-            remoteComment,
-            "local seat = script.Parent",
-            "if seat and seat:IsA('Seat') then",
-            "    seat:GetPropertyChangedSignal('Occupant'):Connect(function()",
-            "        local hum = seat.Occupant",
-            "        local snd = seat:FindFirstChildWhichIsA('Sound', true)",
-            "        if hum and snd then snd:Play() end",
-            "    end)",
-            "end"
-        }, "\n")
-    end
-
-    return nil
-end
-
-local function RunPass3()
-    State.ActivePass = 3
-    State.PassStatus[3].Status = "Running"
-    FrameScheduler.ReportProgress(3, 0, 1, "Smart Brain indexing map behaviors & Remotes...", true)
-    AddLog("INFO", "Starting Pass 3: Smart Auto-Brain Server Script Synthesis & Behavior Cloning...")
-
-    if not Config.SmartAISynth then
-        State.PassStatus[3].Status = "Skipped"
-        FrameScheduler.ReportProgress(3, 1, 1, "Skipped (Smart AI Synth disabled)", true)
-        return
-    end
-
-    if #State.MappedRemotes == 0 and #Cache.ScriptList == 0 then
-        RunPass2()
-        State.ActivePass = 3
-        State.PassStatus[3].Status = "Running"
-    end
-
-    -- Step 3A: Synthesize Server Handlers for all Mapped Remotes (O(R))
-    local totalRemotes = #State.MappedRemotes
-    for idx = 1, totalRemotes do
-        FrameScheduler.Checkpoint()
-        local rEntry = State.MappedRemotes[idx]
-        FrameScheduler.ReportProgress(
-            3,
-            idx,
-            math.max(totalRemotes, 1),
-            string.format("Synthesizing Remote Handler [%d/%d]: %s", idx, totalRemotes, rEntry.Name),
-            false
-        )
-        local synthCode = BuildServerHandlerForRemote(rEntry)
-        rEntry.SynthesizedCode = synthCode
-        Cache.SynthesizedScripts[rEntry.Instance] = {
-            TargetInstance = rEntry.Instance,
-            TargetPath = rEntry.Path,
-            ScriptName = rEntry.Name .. "_ServerHandler",
-            ClassName = "Script",
-            Source = synthCode
-        }
-        State.Stats.ServerScriptsSynthesized = State.Stats.ServerScriptsSynthesized + 1
-    end
-
-    -- Step 3B: Single-Pass Yielded Scan for Interactive & Functional Map Objects (Parts, Models, Prompts, ClickDetectors, Tools, Seats, Spawns)
-    local services = CollectTargetServices()
-    local interactiveCandidates = {}
-    for _, svcInfo in ipairs(services) do
-        FrameScheduler.Checkpoint()
-        local desc = SafeGetDescendantsYielded(svcInfo.Instance, nil)
-        for i = 1, #desc do
-            local obj = desc[i]
-            local okMatch, cName = pcall(function()
-                local cn = obj.ClassName
-                if cn == "ProximityPrompt" or cn == "ClickDetector" or cn == "Tool" or cn == "Seat" or cn == "VehicleSeat" or cn == "SpawnLocation" then
-                    return cn
+    -- A. Inspect live closures captured via getgc(true) for this exact script instance
+    local gcFuncs = State.GCClosuresByScript[inst]
+    if type(gcFuncs) == "table" and #gcFuncs > 0 then
+        foundAnyData = true
+        table.insert(lines, string.format("-- [Stage 3: Live GC Closure & Proto Harvester] %d fungsi aktif ditemukan di memori VM:", #gcFuncs))
+        local seenFn = {}
+        local fnIdx = 0
+        for _, fn in ipairs(gcFuncs) do
+            if not seenFn[fn] then
+                seenFn[fn] = true
+                fnIdx += 1
+                if fnIdx > 60 then
+                    table.insert(lines, "-- ... (fungsi tambahan dipangkas demi keterbacaan)")
+                    break
                 end
-                if Config.SmartBrainBehaviorClone and (obj:IsA("BasePart") or obj:IsA("Model")) then
-                    local hasExistingScript = (obj:FindFirstChildWhichIsA("LuaSourceContainer") ~= nil)
-                    if not hasExistingScript then
-                        local ln = string.lower(obj.Name)
-                        if string.find(ln, "teleport") or string.find(ln, "portal") or string.find(ln, "warp")
-                            or string.find(ln, "kill") or string.find(ln, "lava") or string.find(ln, "heal")
-                            or string.find(ln, "conveyor") or string.find(ln, "speed") or string.find(ln, "jump")
-                            or string.find(ln, "checkpoint") or string.find(ln, "coin") or string.find(ln, "cash")
-                            or string.find(ln, "door") or string.find(ln, "gate") or string.find(ln, "elevator")
-                            or string.find(ln, "spinner") or string.find(ln, "giver") then
-                            return cn
+                local fName = safeDebugInfo(fn, "n")
+                if type(fName) ~= "string" or #fName == 0 then
+                    fName = string.format("reconstructed_fn_%02d", fnIdx)
+                end
+                local nParams = tonumber(safeDebugInfo(fn, "a")) or 0
+                local paramList = {}
+                for p = 1, math.min(nParams, 8) do
+                    table.insert(paramList, "arg" .. tostring(p))
+                end
+
+                table.insert(lines, string.format("local function %s(%s)", fName, table.concat(paramList, ", ")))
+
+                -- Dump constants
+                if Env.getconstants then
+                    local cOk, consts = pcall(Env.getconstants, fn)
+                    if cOk and type(consts) == "table" then
+                        local constTokens = {}
+                        for _, cv in ipairs(consts) do
+                            if type(cv) == "string" and #cv > 0 and #cv < 90 then
+                                table.insert(constTokens, string.format("%q", cv))
+                            elseif type(cv) == "number" or type(cv) == "boolean" then
+                                table.insert(constTokens, tostring(cv))
+                            end
+                            if #constTokens >= 14 then break end
+                        end
+                        if #constTokens > 0 then
+                            table.insert(lines, "    -- [Constants]: " .. table.concat(constTokens, ", "))
                         end
                     end
                 end
-                return nil
-            end)
-            if okMatch and cName then
-                table.insert(interactiveCandidates, { Instance = SafeCloneRef(obj), ClassName = cName })
-            end
-            if (i % 180) == 0 then
-                FrameScheduler.Checkpoint()
-            end
-        end
-    end
 
-    local totalCand = #interactiveCandidates
-    for idx = 1, totalCand do
-        FrameScheduler.Checkpoint()
-        local cand = interactiveCandidates[idx]
-        local inst = cand.Instance
-        local instName = ""
-        pcall(function() instName = inst.Name end)
-
-        FrameScheduler.ReportProgress(
-            3,
-            totalRemotes + idx,
-            totalRemotes + math.max(totalCand, 1),
-            string.format("Smart Brain Cloning Behavior [%d/%d]: %s", idx, totalCand, instName),
-            false
-        )
-
-        if not Cache.SynthesizedScripts[inst] then
-            local linkedRemote = nil
-            if Cache.RemoteByName[instName] then
-                linkedRemote = Cache.RemoteByName[instName][1]
-            else
-                local okP, pName = pcall(function() return inst.Parent and inst.Parent.Name end)
-                if okP and pName and Cache.RemoteByName[pName] then
-                    linkedRemote = Cache.RemoteByName[pName][1]
-                end
-            end
-
-            local synthCode = BuildServerHandlerForInteractiveObject(inst, cand.ClassName, linkedRemote)
-            if synthCode then
-                Cache.SynthesizedScripts[inst] = {
-                    TargetInstance = inst,
-                    TargetPath = GetSafeFullName(inst),
-                    ScriptName = instName .. "_SmartBrainServer",
-                    ClassName = "Script",
-                    Source = synthCode
-                }
-                State.Stats.ServerScriptsSynthesized = State.Stats.ServerScriptsSynthesized + 1
-            end
-        end
-    end
-
-    State.PassStatus[3].Status = "Completed"
-    FrameScheduler.ReportProgress(
-        3,
-        1,
-        1,
-        string.format("Synthesized %d Scripts (%d Behaviors Cloned)", State.Stats.ServerScriptsSynthesized, State.Stats.BehaviorsReplicated),
-        true
-    )
-    AddLog("INFO", string.format("Pass 3 finished: %d server scripts synthesized (%d object behaviors replicated) without freeze.", State.Stats.ServerScriptsSynthesized, State.Stats.BehaviorsReplicated))
-end
-
--- ============================================================================
--- 10. PASS 4: ULTRA-DETAILED .RBXLX FULL-MAP XML EXPORTER (STUDIO-READY)
--- ============================================================================
-local XML_ESCAPE_MAP = {
-    ["&"] = "&amp;",
-    ["<"] = "&lt;",
-    [">"] = "&gt;",
-    ['"'] = "&quot;",
-    ["'"] = "&apos;"
-}
-
-local function EscapeXml(str)
-    if type(str) ~= "string" then
-        str = tostring(str or "")
-    end
-    str = string.gsub(str, "[%z\1-\8\11\12\14-\31]", "")
-    return (string.gsub(str, '[&<>"\']', XML_ESCAPE_MAP))
-end
-
-local NextReferentId = 1000
-local function AllocReferent(inst)
-    if inst then
-        local safeRef = SafeCloneRef(inst)
-        local existing = SmartBrain.ReferentMap[safeRef] or SmartBrain.ReferentMap[inst]
-        if existing then
-            return existing
-        end
-        NextReferentId = NextReferentId + 1
-        local refId = "RBX" .. tostring(NextReferentId)
-        SmartBrain.ReferentMap[safeRef] = refId
-        SmartBrain.ReferentMap[inst] = refId
-        return refId
-    end
-    NextReferentId = NextReferentId + 1
-    return "RBX" .. tostring(NextReferentId)
-end
-
-local SKIP_CLASSES = {
-    Player = true,
-    PlayerGui = true,
-    PlayerScripts = true,
-    Backpack = true,
-    TerrainRegion = true,
-    CoreGui = true,
-    NetworkClient = true,
-}
-
-local function PackColor3Uint8(c)
-    return 0xFF000000
-        + math.clamp(math.floor(c.R * 255 + 0.5), 0, 255) * 65536
-        + math.clamp(math.floor(c.G * 255 + 0.5), 0, 255) * 256
-        + math.clamp(math.floor(c.B * 255 + 0.5), 0, 255)
-end
-
-local function FormatCFrameXml(tagName, cf)
-    local x, y, z, r00, r01, r02, r10, r11, r12, r20, r21, r22 = cf:GetComponents()
-    return string.format(
-        '<CoordinateFrame name="%s"><X>%.4f</X><Y>%.4f</Y><Z>%.4f</Z><R00>%.5f</R00><R01>%.5f</R01><R02>%.5f</R02><R10>%.5f</R10><R11>%.5f</R11><R12>%.5f</R12><R20>%.5f</R20><R21>%.5f</R21><R22>%.5f</R22></CoordinateFrame>',
-        tagName, x, y, z, r00, r01, r02, r10, r11, r12, r20, r21, r22
-    )
-end
-
-local function FormatColor3Xml(tagName, c)
-    return string.format('<Color3 name="%s"><R>%.4f</R><G>%.4f</G><B>%.4f</B></Color3>', tagName, c.R, c.G, c.B)
-end
-
-local function FormatVector3Xml(tagName, v)
-    return string.format('<Vector3 name="%s"><X>%.4f</X><Y>%.4f</Y><Z>%.4f</Z></Vector3>', tagName, v.X, v.Y, v.Z)
-end
-
-local function AppendInstancePropertiesXml(chunks, inst, className)
-    local okName, name = pcall(function() return inst.Name end)
-    table.insert(chunks, string.format('<string name="Name">%s</string>', EscapeXml(okName and name or className)))
-
-    -- Preserve Roblox Custom Attributes & CollectionService Tags on EVERY Instance
-    local attrB64 = SmartBrain.SerializeAttributesBase64(inst)
-    if attrB64 and #attrB64 > 0 then
-        table.insert(chunks, string.format('<BinaryString name="AttributesSerialize">%s</BinaryString>', attrB64))
-    end
-    local tagsB64 = SmartBrain.SerializeTagsBase64(inst)
-    if tagsB64 and #tagsB64 > 0 then
-        table.insert(chunks, string.format('<BinaryString name="Tags">%s</BinaryString>', tagsB64))
-    end
-
-    if inst:IsA("BasePart") then
-        pcall(function()
-            table.insert(chunks, FormatVector3Xml("size", inst.Size))
-            table.insert(chunks, FormatCFrameXml("CFrame", inst.CFrame))
-            table.insert(chunks, string.format('<Color3uint8 name="Color3uint8">%d</Color3uint8>', PackColor3Uint8(inst.Color)))
-            table.insert(chunks, string.format('<float name="Transparency">%.4f</float>', inst.Transparency))
-            table.insert(chunks, string.format('<float name="Reflectance">%.4f</float>', inst.Reflectance))
-            table.insert(chunks, string.format('<bool name="Anchored">%s</bool>', tostring(inst.Anchored)))
-            table.insert(chunks, string.format('<bool name="CanCollide">%s</bool>', tostring(inst.CanCollide)))
-            table.insert(chunks, string.format('<bool name="CanTouch">%s</bool>', tostring(inst.CanTouch)))
-            table.insert(chunks, string.format('<bool name="CanQuery">%s</bool>', tostring(inst.CanQuery)))
-            table.insert(chunks, string.format('<bool name="CastShadow">%s</bool>', tostring(inst.CastShadow)))
-            table.insert(chunks, string.format('<bool name="Massless">%s</bool>', tostring(inst.Massless)))
-            table.insert(chunks, string.format('<token name="Material">%d</token>', inst.Material.Value))
-            table.insert(chunks, string.format('<token name="TopSurface">%d</token>', inst.TopSurface.Value))
-            table.insert(chunks, string.format('<token name="BottomSurface">%d</token>', inst.BottomSurface.Value))
-            table.insert(chunks, string.format('<int name="RootPriority">%d</int>', inst.RootPriority))
-            if type(inst.MaterialVariant) == "string" and #inst.MaterialVariant > 0 then
-                table.insert(chunks, string.format('<string name="MaterialVariant">%s</string>', EscapeXml(inst.MaterialVariant)))
-            end
-            if type(inst.CollisionGroup) == "string" and inst.CollisionGroup ~= "Default" then
-                table.insert(chunks, string.format('<string name="CollisionGroup">%s</string>', EscapeXml(inst.CollisionGroup)))
-            end
-        end)
-
-        if inst:IsA("Part") then
-            pcall(function()
-                table.insert(chunks, string.format('<token name="shape">%d</token>', inst.Shape.Value))
-            end)
-        elseif inst:IsA("MeshPart") then
-            pcall(function()
-                table.insert(chunks, string.format('<Content name="MeshId"><url>%s</url></Content>', EscapeXml(inst.MeshId)))
-                table.insert(chunks, string.format('<Content name="TextureID"><url>%s</url></Content>', EscapeXml(inst.TextureID)))
-                table.insert(chunks, string.format('<token name="RenderFidelity">%d</token>', inst.RenderFidelity.Value))
-                table.insert(chunks, string.format('<token name="CollisionFidelity">%d</token>', inst.CollisionFidelity.Value))
-            end)
-        elseif inst:IsA("SpawnLocation") then
-            pcall(function()
-                table.insert(chunks, string.format('<bool name="AllowTeamChangeOnTouch">%s</bool>', tostring(inst.AllowTeamChangeOnTouch)))
-                table.insert(chunks, string.format('<int name="Duration">%d</int>', inst.Duration))
-                table.insert(chunks, string.format('<bool name="Enabled">%s</bool>', tostring(inst.Enabled)))
-                table.insert(chunks, string.format('<bool name="Neutral">%s</bool>', tostring(inst.Neutral)))
-                table.insert(chunks, string.format('<int name="TeamColor">%d</int>', inst.TeamColor.Number))
-            end)
-        elseif inst:IsA("VehicleSeat") then
-            pcall(function()
-                table.insert(chunks, string.format('<bool name="Disabled">%s</bool>', tostring(inst.Disabled)))
-                table.insert(chunks, string.format('<float name="MaxSpeed">%.3f</float>', inst.MaxSpeed))
-                table.insert(chunks, string.format('<float name="Torque">%.3f</float>', inst.Torque))
-                table.insert(chunks, string.format('<float name="TurnSpeed">%.3f</float>', inst.TurnSpeed))
-            end)
-        elseif inst:IsA("Seat") then
-            pcall(function()
-                table.insert(chunks, string.format('<bool name="Disabled">%s</bool>', tostring(inst.Disabled)))
-            end)
-        end
-    elseif inst:IsA("Terrain") then
-        pcall(function()
-            table.insert(chunks, FormatColor3Xml("WaterColor", inst.WaterColor))
-            table.insert(chunks, string.format('<float name="WaterReflectance">%.4f</float>', inst.WaterReflectance))
-            table.insert(chunks, string.format('<float name="WaterTransparency">%.4f</float>', inst.WaterTransparency))
-            table.insert(chunks, string.format('<float name="WaterWaveSize">%.4f</float>', inst.WaterWaveSize))
-            table.insert(chunks, string.format('<float name="WaterWaveSpeed">%.4f</float>', inst.WaterWaveSpeed))
-            table.insert(chunks, string.format('<bool name="Decoration">%s</bool>', tostring(inst.Decoration)))
-        end)
-        local okGrid, gridData = SmartBrain.ReadHiddenProp(inst, "SmoothGrid")
-        if okGrid and type(gridData) == "string" and #gridData > 0 then
-            table.insert(chunks, string.format('<BinaryString name="SmoothGrid">%s</BinaryString>', SmartBrain.EncodeBase64Yielded(gridData)))
-        end
-        local okMatColors, matColors = SmartBrain.ReadHiddenProp(inst, "MaterialColors")
-        if okMatColors and type(matColors) == "string" and #matColors > 0 then
-            table.insert(chunks, string.format('<BinaryString name="MaterialColors">%s</BinaryString>', SmartBrain.EncodeBase64Yielded(matColors)))
-        end
-    elseif inst:IsA("Model") then
-        pcall(function()
-            table.insert(chunks, FormatCFrameXml("WorldPivotData", inst.WorldPivot))
-            if inst.PrimaryPart then
-                table.insert(chunks, string.format('<Ref name="PrimaryPart">%s</Ref>', AllocReferent(inst.PrimaryPart)))
-            end
-        end)
-        if inst:IsA("Tool") then
-            pcall(function()
-                table.insert(chunks, FormatCFrameXml("Grip", inst.Grip))
-                table.insert(chunks, string.format('<bool name="CanBeDropped">%s</bool>', tostring(inst.CanBeDropped)))
-                table.insert(chunks, string.format('<bool name="RequiresHandle">%s</bool>', tostring(inst.RequiresHandle)))
-                table.insert(chunks, string.format('<string name="ToolTip">%s</string>', EscapeXml(inst.ToolTip)))
-                table.insert(chunks, string.format('<Content name="TextureId"><url>%s</url></Content>', EscapeXml(inst.TextureId)))
-            end)
-        elseif inst:IsA("Accessory") then
-            pcall(function()
-                table.insert(chunks, FormatCFrameXml("AttachmentPoint", inst.AttachmentPoint))
-                table.insert(chunks, string.format('<token name="AccessoryType">%d</token>', inst.AccessoryType.Value))
-            end)
-        end
-    elseif inst:IsA("Humanoid") then
-        pcall(function()
-            table.insert(chunks, string.format('<float name="MaxHealth">%.3f</float>', inst.MaxHealth))
-            table.insert(chunks, string.format('<float name="Health">%.3f</float>', inst.Health))
-            table.insert(chunks, string.format('<float name="WalkSpeed">%.3f</float>', inst.WalkSpeed))
-            table.insert(chunks, string.format('<float name="JumpPower">%.3f</float>', inst.JumpPower))
-            table.insert(chunks, string.format('<float name="JumpHeight">%.3f</float>', inst.JumpHeight))
-            table.insert(chunks, string.format('<float name="HipHeight">%.3f</float>', inst.HipHeight))
-            table.insert(chunks, string.format('<token name="RigType">%d</token>', inst.RigType.Value))
-        end)
-    elseif inst:IsA("Lighting") then
-        pcall(function()
-            table.insert(chunks, FormatColor3Xml("Ambient", inst.Ambient))
-            table.insert(chunks, FormatColor3Xml("OutdoorAmbient", inst.OutdoorAmbient))
-            table.insert(chunks, FormatColor3Xml("ColorShift_Bottom", inst.ColorShift_Bottom))
-            table.insert(chunks, FormatColor3Xml("ColorShift_Top", inst.ColorShift_Top))
-            table.insert(chunks, FormatColor3Xml("FogColor", inst.FogColor))
-            table.insert(chunks, string.format('<float name="Brightness">%.4f</float>', inst.Brightness))
-            table.insert(chunks, string.format('<float name="ClockTime">%.4f</float>', inst.ClockTime))
-            table.insert(chunks, string.format('<float name="GeographicLatitude">%.4f</float>', inst.GeographicLatitude))
-            table.insert(chunks, string.format('<float name="FogStart">%.3f</float>', inst.FogStart))
-            table.insert(chunks, string.format('<float name="FogEnd">%.3f</float>', inst.FogEnd))
-            table.insert(chunks, string.format('<float name="ShadowSoftness">%.4f</float>', inst.ShadowSoftness))
-            table.insert(chunks, string.format('<float name="EnvironmentDiffuseScale">%.4f</float>', inst.EnvironmentDiffuseScale))
-            table.insert(chunks, string.format('<float name="EnvironmentSpecularScale">%.4f</float>', inst.EnvironmentSpecularScale))
-            table.insert(chunks, string.format('<float name="ExposureCompensation">%.4f</float>', inst.ExposureCompensation))
-            table.insert(chunks, string.format('<bool name="GlobalShadows">%s</bool>', tostring(inst.GlobalShadows)))
-        end)
-    elseif inst:IsA("Atmosphere") then
-        pcall(function()
-            table.insert(chunks, string.format('<float name="Density">%.4f</float>', inst.Density))
-            table.insert(chunks, string.format('<float name="Offset">%.4f</float>', inst.Offset))
-            table.insert(chunks, FormatColor3Xml("Color", inst.Color))
-            table.insert(chunks, FormatColor3Xml("Decay", inst.Decay))
-            table.insert(chunks, string.format('<float name="Glare">%.4f</float>', inst.Glare))
-            table.insert(chunks, string.format('<float name="Haze">%.4f</float>', inst.Haze))
-        end)
-    elseif inst:IsA("Sky") then
-        pcall(function()
-            table.insert(chunks, string.format('<Content name="SkyboxBk"><url>%s</url></Content>', EscapeXml(inst.SkyboxBk)))
-            table.insert(chunks, string.format('<Content name="SkyboxDn"><url>%s</url></Content>', EscapeXml(inst.SkyboxDn)))
-            table.insert(chunks, string.format('<Content name="SkyboxFt"><url>%s</url></Content>', EscapeXml(inst.SkyboxFt)))
-            table.insert(chunks, string.format('<Content name="SkyboxLf"><url>%s</url></Content>', EscapeXml(inst.SkyboxLf)))
-            table.insert(chunks, string.format('<Content name="SkyboxRt"><url>%s</url></Content>', EscapeXml(inst.SkyboxRt)))
-            table.insert(chunks, string.format('<Content name="SkyboxUp"><url>%s</url></Content>', EscapeXml(inst.SkyboxUp)))
-            table.insert(chunks, string.format('<int name="StarCount">%d</int>', inst.StarCount))
-            table.insert(chunks, string.format('<bool name="CelestialBodiesShown">%s</bool>', tostring(inst.CelestialBodiesShown)))
-        end)
-    elseif inst:IsA("BloomEffect") then
-        pcall(function()
-            table.insert(chunks, string.format('<bool name="Enabled">%s</bool>', tostring(inst.Enabled)))
-            table.insert(chunks, string.format('<float name="Intensity">%.4f</float>', inst.Intensity))
-            table.insert(chunks, string.format('<float name="Size">%.4f</float>', inst.Size))
-            table.insert(chunks, string.format('<float name="Threshold">%.4f</float>', inst.Threshold))
-        end)
-    elseif inst:IsA("BlurEffect") then
-        pcall(function()
-            table.insert(chunks, string.format('<bool name="Enabled">%s</bool>', tostring(inst.Enabled)))
-            table.insert(chunks, string.format('<float name="Size">%.4f</float>', inst.Size))
-        end)
-    elseif inst:IsA("ColorCorrectionEffect") then
-        pcall(function()
-            table.insert(chunks, string.format('<bool name="Enabled">%s</bool>', tostring(inst.Enabled)))
-            table.insert(chunks, string.format('<float name="Brightness">%.4f</float>', inst.Brightness))
-            table.insert(chunks, string.format('<float name="Contrast">%.4f</float>', inst.Contrast))
-            table.insert(chunks, string.format('<float name="Saturation">%.4f</float>', inst.Saturation))
-            table.insert(chunks, FormatColor3Xml("TintColor", inst.TintColor))
-        end)
-    elseif inst:IsA("SunRaysEffect") then
-        pcall(function()
-            table.insert(chunks, string.format('<bool name="Enabled">%s</bool>', tostring(inst.Enabled)))
-            table.insert(chunks, string.format('<float name="Intensity">%.4f</float>', inst.Intensity))
-            table.insert(chunks, string.format('<float name="Spread">%.4f</float>', inst.Spread))
-        end)
-    elseif inst:IsA("SpecialMesh") or inst:IsA("FileMesh") then
-        pcall(function()
-            table.insert(chunks, string.format('<Content name="MeshId"><url>%s</url></Content>', EscapeXml(inst.MeshId)))
-            table.insert(chunks, string.format('<Content name="TextureId"><url>%s</url></Content>', EscapeXml(inst.TextureId)))
-            table.insert(chunks, FormatVector3Xml("Scale", inst.Scale))
-            table.insert(chunks, FormatVector3Xml("Offset", inst.Offset))
-            if inst:IsA("SpecialMesh") then
-                table.insert(chunks, string.format('<token name="MeshType">%d</token>', inst.MeshType.Value))
-            end
-        end)
-    elseif inst:IsA("SurfaceAppearance") then
-        pcall(function()
-            table.insert(chunks, string.format('<Content name="ColorMap"><url>%s</url></Content>', EscapeXml(inst.ColorMap)))
-            table.insert(chunks, string.format('<Content name="MetalnessMap"><url>%s</url></Content>', EscapeXml(inst.MetalnessMap)))
-            table.insert(chunks, string.format('<Content name="NormalMap"><url>%s</url></Content>', EscapeXml(inst.NormalMap)))
-            table.insert(chunks, string.format('<Content name="RoughnessMap"><url>%s</url></Content>', EscapeXml(inst.RoughnessMap)))
-            table.insert(chunks, string.format('<token name="AlphaMode">%d</token>', inst.AlphaMode.Value))
-        end)
-    elseif inst:IsA("Decal") or inst:IsA("Texture") then
-        pcall(function()
-            table.insert(chunks, string.format('<Content name="Texture"><url>%s</url></Content>', EscapeXml(inst.Texture)))
-            table.insert(chunks, string.format('<token name="Face">%d</token>', inst.Face.Value))
-            table.insert(chunks, string.format('<float name="Transparency">%.4f</float>', inst.Transparency))
-            table.insert(chunks, FormatColor3Xml("Color3", inst.Color3))
-            if inst:IsA("Texture") then
-                table.insert(chunks, string.format('<float name="StudsPerTileU">%.4f</float>', inst.StudsPerTileU))
-                table.insert(chunks, string.format('<float name="StudsPerTileV">%.4f</float>', inst.StudsPerTileV))
-            end
-        end)
-    elseif inst:IsA("Light") then
-        pcall(function()
-            table.insert(chunks, string.format('<bool name="Enabled">%s</bool>', tostring(inst.Enabled)))
-            table.insert(chunks, string.format('<float name="Brightness">%.4f</float>', inst.Brightness))
-            table.insert(chunks, FormatColor3Xml("Color", inst.Color))
-            table.insert(chunks, string.format('<bool name="Shadows">%s</bool>', tostring(inst.Shadows)))
-            if inst:IsA("PointLight") or inst:IsA("SpotLight") or inst:IsA("SurfaceLight") then
-                table.insert(chunks, string.format('<float name="Range">%.4f</float>', inst.Range))
-            end
-            if inst:IsA("SpotLight") or inst:IsA("SurfaceLight") then
-                table.insert(chunks, string.format('<float name="Angle">%.4f</float>', inst.Angle))
-                table.insert(chunks, string.format('<token name="Face">%d</token>', inst.Face.Value))
-            end
-        end)
-    elseif inst:IsA("ParticleEmitter") then
-        pcall(function()
-            table.insert(chunks, string.format('<bool name="Enabled">%s</bool>', tostring(inst.Enabled)))
-            table.insert(chunks, string.format('<Content name="Texture"><url>%s</url></Content>', EscapeXml(inst.Texture)))
-            table.insert(chunks, string.format('<float name="Rate">%.3f</float>', inst.Rate))
-            table.insert(chunks, string.format('<float name="LightEmission">%.3f</float>', inst.LightEmission))
-            table.insert(chunks, string.format('<token name="EmissionDirection">%d</token>', inst.EmissionDirection.Value))
-        end)
-    elseif inst:IsA("Highlight") then
-        pcall(function()
-            table.insert(chunks, string.format('<bool name="Enabled">%s</bool>', tostring(inst.Enabled)))
-            table.insert(chunks, FormatColor3Xml("FillColor", inst.FillColor))
-            table.insert(chunks, string.format('<float name="FillTransparency">%.4f</float>', inst.FillTransparency))
-            table.insert(chunks, FormatColor3Xml("OutlineColor", inst.OutlineColor))
-            table.insert(chunks, string.format('<float name="OutlineTransparency">%.4f</float>', inst.OutlineTransparency))
-            table.insert(chunks, string.format('<token name="DepthMode">%d</token>', inst.DepthMode.Value))
-        end)
-    elseif inst:IsA("Attachment") then
-        pcall(function()
-            table.insert(chunks, FormatCFrameXml("CFrame", inst.CFrame))
-            table.insert(chunks, string.format('<bool name="Visible">%s</bool>', tostring(inst.Visible)))
-        end)
-    elseif inst:IsA("JointInstance") then
-        pcall(function()
-            table.insert(chunks, FormatCFrameXml("C0", inst.C0))
-            table.insert(chunks, FormatCFrameXml("C1", inst.C1))
-            if inst.Part0 then table.insert(chunks, string.format('<Ref name="Part0">%s</Ref>', AllocReferent(inst.Part0))) end
-            if inst.Part1 then table.insert(chunks, string.format('<Ref name="Part1">%s</Ref>', AllocReferent(inst.Part1))) end
-            if inst:IsA("Motor6D") then
-                table.insert(chunks, string.format('<float name="MaxVelocity">%.4f</float>', inst.MaxVelocity))
-            end
-        end)
-    elseif inst:IsA("WeldConstraint") then
-        pcall(function()
-            table.insert(chunks, string.format('<bool name="Enabled">%s</bool>', tostring(inst.Enabled)))
-            if inst.Part0 then table.insert(chunks, string.format('<Ref name="Part0">%s</Ref>', AllocReferent(inst.Part0))) end
-            if inst.Part1 then table.insert(chunks, string.format('<Ref name="Part1">%s</Ref>', AllocReferent(inst.Part1))) end
-        end)
-    elseif inst:IsA("ProximityPrompt") then
-        pcall(function()
-            table.insert(chunks, string.format('<string name="ActionText">%s</string>', EscapeXml(inst.ActionText)))
-            table.insert(chunks, string.format('<string name="ObjectText">%s</string>', EscapeXml(inst.ObjectText)))
-            table.insert(chunks, string.format('<float name="HoldDuration">%.3f</float>', inst.HoldDuration))
-            table.insert(chunks, string.format('<float name="MaxActivationDistance">%.3f</float>', inst.MaxActivationDistance))
-            table.insert(chunks, string.format('<bool name="RequiresLineOfSight">%s</bool>', tostring(inst.RequiresLineOfSight)))
-            table.insert(chunks, string.format('<bool name="ClickablePrompt">%s</bool>', tostring(inst.ClickablePrompt)))
-            table.insert(chunks, string.format('<bool name="Enabled">%s</bool>', tostring(inst.Enabled)))
-            table.insert(chunks, string.format('<token name="KeyboardKeyCode">%d</token>', inst.KeyboardKeyCode.Value))
-        end)
-    elseif inst:IsA("ClickDetector") then
-        pcall(function()
-            table.insert(chunks, string.format('<float name="MaxActivationDistance">%.3f</float>', inst.MaxActivationDistance))
-            table.insert(chunks, string.format('<Content name="CursorIcon"><url>%s</url></Content>', EscapeXml(inst.CursorIcon)))
-        end)
-    elseif inst:IsA("Sound") then
-        pcall(function()
-            table.insert(chunks, string.format('<Content name="SoundId"><url>%s</url></Content>', EscapeXml(inst.SoundId)))
-            table.insert(chunks, string.format('<float name="Volume">%.3f</float>', inst.Volume))
-            table.insert(chunks, string.format('<float name="PlaybackSpeed">%.3f</float>', inst.PlaybackSpeed))
-            table.insert(chunks, string.format('<bool name="Looped">%s</bool>', tostring(inst.Looped)))
-            table.insert(chunks, string.format('<bool name="Playing">%s</bool>', tostring(inst.Playing)))
-            table.insert(chunks, string.format('<float name="RollOffMaxDistance">%.3f</float>', inst.RollOffMaxDistance))
-            table.insert(chunks, string.format('<float name="RollOffMinDistance">%.3f</float>', inst.RollOffMinDistance))
-        end)
-    elseif inst:IsA("ValueBase") then
-        pcall(function()
-            local v = inst.Value
-            if inst:IsA("StringValue") then
-                table.insert(chunks, string.format('<string name="Value">%s</string>', EscapeXml(v)))
-            elseif inst:IsA("BoolValue") then
-                table.insert(chunks, string.format('<bool name="Value">%s</bool>', tostring(v)))
-            elseif inst:IsA("IntValue") then
-                table.insert(chunks, string.format('<int64 name="Value">%d</int64>', math.floor(tonumber(v) or 0)))
-            elseif inst:IsA("NumberValue") then
-                table.insert(chunks, string.format('<double name="Value">%.6f</double>', tonumber(v) or 0))
-            elseif inst:IsA("Color3Value") then
-                table.insert(chunks, FormatColor3Xml("Value", v))
-            elseif inst:IsA("Vector3Value") then
-                table.insert(chunks, FormatVector3Xml("Value", v))
-            elseif inst:IsA("CFrameValue") then
-                table.insert(chunks, FormatCFrameXml("Value", v))
-            elseif inst:IsA("BrickColorValue") then
-                table.insert(chunks, string.format('<int name="Value">%d</int>', v.Number))
-            elseif inst:IsA("ObjectValue") and v then
-                table.insert(chunks, string.format('<Ref name="Value">%s</Ref>', AllocReferent(v)))
-            end
-        end)
-    elseif inst:IsA("Team") then
-        pcall(function()
-            table.insert(chunks, string.format('<int name="TeamColor">%d</int>', inst.TeamColor.Number))
-            table.insert(chunks, string.format('<bool name="AutoAssignable">%s</bool>', tostring(inst.AutoAssignable)))
-        end)
-    elseif inst:IsA("LayerCollector") then
-        pcall(function()
-            table.insert(chunks, string.format('<bool name="Enabled">%s</bool>', tostring(inst.Enabled)))
-            table.insert(chunks, string.format('<bool name="ResetOnSpawn">%s</bool>', tostring(inst.ResetOnSpawn)))
-            if inst:IsA("ScreenGui") then
-                table.insert(chunks, string.format('<int name="DisplayOrder">%d</int>', inst.DisplayOrder))
-                table.insert(chunks, string.format('<bool name="IgnoreGuiInset">%s</bool>', tostring(inst.IgnoreGuiInset)))
-            elseif inst:IsA("BillboardGui") then
-                local sz = inst.Size
-                table.insert(chunks, string.format('<UDim2 name="Size"><XS>%.4f</XS><XO>%d</XO><YS>%.4f</YS><YO>%d</YO></UDim2>', sz.X.Scale, sz.X.Offset, sz.Y.Scale, sz.Y.Offset))
-                table.insert(chunks, FormatVector3Xml("StudsOffset", inst.StudsOffset))
-                table.insert(chunks, string.format('<bool name="AlwaysOnTop">%s</bool>', tostring(inst.AlwaysOnTop)))
-                table.insert(chunks, string.format('<float name="MaxDistance">%.3f</float>', inst.MaxDistance))
-            elseif inst:IsA("SurfaceGui") then
-                table.insert(chunks, string.format('<token name="Face">%d</token>', inst.Face.Value))
-            end
-        end)
-    elseif inst:IsA("GuiObject") then
-        pcall(function()
-            local pos = inst.Position
-            local sz = inst.Size
-            local ap = inst.AnchorPoint
-            table.insert(chunks, string.format('<UDim2 name="Position"><XS>%.4f</XS><XO>%d</XO><YS>%.4f</YS><YO>%d</YO></UDim2>', pos.X.Scale, pos.X.Offset, pos.Y.Scale, pos.Y.Offset))
-            table.insert(chunks, string.format('<UDim2 name="Size"><XS>%.4f</XS><XO>%d</XO><YS>%.4f</YS><YO>%d</YO></UDim2>', sz.X.Scale, sz.X.Offset, sz.Y.Scale, sz.Y.Offset))
-            table.insert(chunks, string.format('<Vector2 name="AnchorPoint"><X>%.4f</X><Y>%.4f</Y></Vector2>', ap.X, ap.Y))
-            table.insert(chunks, FormatColor3Xml("BackgroundColor3", inst.BackgroundColor3))
-            table.insert(chunks, string.format('<float name="BackgroundTransparency">%.4f</float>', inst.BackgroundTransparency))
-            table.insert(chunks, string.format('<int name="BorderSizePixel">%d</int>', inst.BorderSizePixel))
-            table.insert(chunks, string.format('<int name="ZIndex">%d</int>', inst.ZIndex))
-            table.insert(chunks, string.format('<int name="LayoutOrder">%d</int>', inst.LayoutOrder))
-            table.insert(chunks, string.format('<bool name="Visible">%s</bool>', tostring(inst.Visible)))
-            table.insert(chunks, string.format('<bool name="ClipsDescendants">%s</bool>', tostring(inst.ClipsDescendants)))
-        end)
-        if inst:IsA("TextLabel") or inst:IsA("TextButton") or inst:IsA("TextBox") then
-            pcall(function()
-                table.insert(chunks, string.format('<string name="Text">%s</string>', EscapeXml(inst.Text)))
-                table.insert(chunks, FormatColor3Xml("TextColor3", inst.TextColor3))
-                table.insert(chunks, string.format('<float name="TextSize">%.2f</float>', inst.TextSize))
-                table.insert(chunks, string.format('<bool name="TextWrapped">%s</bool>', tostring(inst.TextWrapped)))
-                table.insert(chunks, string.format('<bool name="TextScaled">%s</bool>', tostring(inst.TextScaled)))
-            end)
-        elseif inst:IsA("ImageLabel") or inst:IsA("ImageButton") then
-            pcall(function()
-                table.insert(chunks, string.format('<Content name="Image"><url>%s</url></Content>', EscapeXml(inst.Image)))
-                table.insert(chunks, FormatColor3Xml("ImageColor3", inst.ImageColor3))
-                table.insert(chunks, string.format('<float name="ImageTransparency">%.4f</float>', inst.ImageTransparency))
-            end)
-        end
-    elseif inst:IsA("UICorner") then
-        pcall(function()
-            local r = inst.CornerRadius
-            table.insert(chunks, string.format('<UDim name="CornerRadius"><S>%.4f</S><O>%d</O></UDim>', r.Scale, r.Offset))
-        end)
-    elseif inst:IsA("UIStroke") then
-        pcall(function()
-            table.insert(chunks, FormatColor3Xml("Color", inst.Color))
-            table.insert(chunks, string.format('<float name="Thickness">%.3f</float>', inst.Thickness))
-            table.insert(chunks, string.format('<float name="Transparency">%.4f</float>', inst.Transparency))
-        end)
-    elseif inst:IsA("UIListLayout") then
-        pcall(function()
-            local p = inst.Padding
-            table.insert(chunks, string.format('<UDim name="Padding"><S>%.4f</S><O>%d</O></UDim>', p.Scale, p.Offset))
-            table.insert(chunks, string.format('<token name="FillDirection">%d</token>', inst.FillDirection.Value))
-            table.insert(chunks, string.format('<token name="SortOrder">%d</token>', inst.SortOrder.Value))
-        end)
-    elseif inst:IsA("LuaSourceContainer") then
-        local cachedScr = Cache.Scripts[SafeCloneRef(inst)] or Cache.Scripts[inst]
-        local finalSource = (cachedScr and cachedScr.Source) or "-- [Empty Script]"
-        table.insert(chunks, string.format('<ProtectedString name="Source"><![CDATA[%s]]></ProtectedString>', string.gsub(finalSource, "]]>", "]]]]><![CDATA[>")))
-    end
-end
-
-local function SerializeTreeIterative(rootInst, chunks, counterBox, totalEstimate)
-    local stack = {
-        { Inst = rootInst, State = "ENTER" }
-    }
-
-    while #stack > 0 do
-        FrameScheduler.Checkpoint()
-        local frame = stack[#stack]
-        local inst = frame.Inst
-
-        if frame.State == "ENTER" then
-            local okClass, className = pcall(function() return inst.ClassName end)
-            if not okClass or not className or SKIP_CLASSES[className] or IsHiddenProtectedGui(inst) then
-                table.remove(stack)
-            else
-                local okName, instName = pcall(function() return inst.Name end)
-                counterBox.Count = counterBox.Count + 1
-                if (counterBox.Count % 60) == 0 then
-                    FrameScheduler.ReportProgress(
-                        4,
-                        counterBox.Count,
-                        math.max(totalEstimate, counterBox.Count),
-                        string.format("Serializing XML [%d]: %s", counterBox.Count, tostring(instName or className)),
-                        false
-                    )
+                -- Dump upvalues
+                if Env.getupvalues then
+                    local uOk, upvals = pcall(Env.getupvalues, fn)
+                    if uOk and type(upvals) == "table" then
+                        local upTokens = {}
+                        for uIdx, uv in pairs(upvals) do
+                            local uType = typeof(uv)
+                            if uType == "Instance" then
+                                table.insert(upTokens, string.format("up[%s]=%s(%s)", tostring(uIdx), uv.Name, uv.ClassName))
+                            elseif uType == "string" or uType == "number" or uType == "boolean" then
+                                table.insert(upTokens, string.format("up[%s]=%q", tostring(uIdx), tostring(uv)))
+                            else
+                                table.insert(upTokens, string.format("up[%s]=<%s>", tostring(uIdx), uType))
+                            end
+                            if #upTokens >= 10 then break end
+                        end
+                        if #upTokens > 0 then
+                            table.insert(lines, "    -- [Upvalues]: " .. table.concat(upTokens, ", "))
+                        end
+                    end
                 end
 
-                table.insert(chunks, string.format('<Item class="%s" referent="%s"><Properties>', EscapeXml(className), AllocReferent(inst)))
-                AppendInstancePropertiesXml(chunks, inst, className)
-                table.insert(chunks, "</Properties>")
+                table.insert(lines, "end")
+                table.insert(lines, "")
+            end
+        end
+    end
 
-                local synth = Cache.SynthesizedScripts[SafeCloneRef(inst)] or Cache.SynthesizedScripts[inst]
-                if synth and type(synth.Source) == "string" then
-                    table.insert(chunks, string.format(
-                        '<Item class="Script" referent="%s"><Properties><string name="Name">%s</string><ProtectedString name="Source"><![CDATA[%s]]></ProtectedString></Properties></Item>',
-                        AllocReferent(nil),
-                        EscapeXml(synth.ScriptName),
-                        string.gsub(synth.Source, "]]>", "]]]]><![CDATA[>")
-                    ))
+    -- B. If ModuleScript, inspect exported table structure & functions
+    if inst:IsA("ModuleScript") then
+        local reqOk, modResult = pcall(require, inst)
+        if reqOk and modResult ~= nil then
+            foundAnyData = true
+            table.insert(lines, "-- [Stage 4: AI Module Export Table Dumper] Return Type: " .. typeof(modResult))
+            if type(modResult) == "table" then
+                table.insert(lines, "local ModuleExport = {")
+                local count = 0
+                for k, v in pairs(modResult) do
+                    count += 1
+                    if count > 100 then
+                        table.insert(lines, "    -- ... (lebih dari 100 entries dipangkas)")
+                        break
+                    end
+                    local keyStr = tostring(k)
+                    if type(v) == "function" then
+                        local infoName = safeDebugInfo(v, "n") or keyStr
+                        local numParams = tonumber(safeDebugInfo(v, "a")) or 0
+                        table.insert(lines, string.format("    [%q] = function(--[[ %d params | %s ]]) end,", keyStr, numParams, tostring(infoName)))
+                        if Env.getconstants then
+                            local cOk, consts = pcall(Env.getconstants, v)
+                            if cOk and type(consts) == "table" and #consts > 0 then
+                                local preview = {}
+                                for _, cv in ipairs(consts) do
+                                    if type(cv) == "string" or type(cv) == "number" then
+                                        table.insert(preview, tostring(cv))
+                                    end
+                                    if #preview >= 10 then break end
+                                end
+                                if #preview > 0 then
+                                    table.insert(lines, "        -- Constants: " .. table.concat(preview, ", "))
+                                end
+                            end
+                        end
+                    elseif type(v) == "string" or type(v) == "number" or type(v) == "boolean" then
+                        table.insert(lines, string.format("    [%q] = %q,", keyStr, tostring(v)))
+                    else
+                        table.insert(lines, string.format("    [%q] = nil, -- (%s)", keyStr, typeof(v)))
+                    end
                 end
+                table.insert(lines, "}")
+                table.insert(lines, "return ModuleExport")
+                table.insert(lines, "")
+            end
+        end
+    end
 
-                frame.State = "EXIT"
+    -- C. Inspect Live Script Environment (getsenv)
+    if Env.getsenv then
+        local envOk, senv = pcall(Env.getsenv, inst)
+        if envOk and type(senv) == "table" then
+            foundAnyData = true
+            table.insert(lines, "-- [Live Script Environment Globals]")
+            local fnCount = 0
+            for k, v in pairs(senv) do
+                if type(v) == "function" then
+                    fnCount += 1
+                    table.insert(lines, string.format("local function %s(...)", tostring(k)))
+                    if Env.getconstants then
+                        local cOk, consts = pcall(Env.getconstants, v)
+                        if cOk and type(consts) == "table" then
+                            local strList = {}
+                            for _, cVal in ipairs(consts) do
+                                if type(cVal) == "string" and #cVal > 0 and #cVal < 85 then
+                                    table.insert(strList, string.format("%q", cVal))
+                                end
+                                if #strList >= 12 then break end
+                            end
+                            if #strList > 0 then
+                                table.insert(lines, "    -- Constants: " .. table.concat(strList, ", "))
+                            end
+                        end
+                    end
+                    table.insert(lines, "end")
+                    if fnCount >= 40 then break end
+                end
+            end
+            table.insert(lines, "")
+        end
+    end
 
-                local okChildren, children = pcall(function() return inst:GetChildren() end)
-                if okChildren and type(children) == "table" and #children > 0 then
-                    for i = #children, 1, -1 do
-                        table.insert(stack, { Inst = children[i], State = "ENTER" })
+    -- D. Binary Luau Bytecode String & Symbol Miner (getscriptbytecode)
+    if Env.getscriptbytecode then
+        local bcOk, bytecode = pcall(Env.getscriptbytecode, inst)
+        if bcOk and type(bytecode) == "string" and #bytecode > 0 then
+            foundAnyData = true
+            table.insert(lines, string.format("-- [Stage 5: Binary Luau Bytecode Miner] Ukuran Bytecode: %d bytes", #bytecode))
+            local extractedStrings = {}
+            local seenStr = {}
+            for token in bytecode:gmatch("[%w_%./:%- ]+") do
+                if #token >= 3 and #token <= 80 and not seenStr[token] then
+                    seenStr[token] = true
+                    table.insert(extractedStrings, token)
+                    if #extractedStrings >= 65 then
+                        break
                     end
                 end
             end
-        else
-            table.insert(chunks, "</Item>")
-            table.remove(stack)
-        end
-    end
-end
-
-local function BuildRemoteManifestModuleXml()
-    local manifestLines = {
-        "-- ============================================================================",
-        "-- 4-PASS SMART BRAIN REMOTE COPY & API MANIFEST (Honeypot-Filtered)",
-        "-- ============================================================================",
-        "local RemoteManifest = {",
-        string.format("    PlaceId = %d,", tonumber(game.PlaceId) or 0),
-        string.format("    JobId = %q,", tostring(game.JobId or "")),
-        string.format("    ExportedAt = %q,", os.date("!%Y-%m-%dT%H:%M:%SZ")),
-        string.format("    TotalScriptsRead = %d,", State.Stats.ScriptsDecompiled),
-        string.format("    ScriptsUnlockedBySmartBrain = %d,", State.Stats.ScriptsUnlockedByBrain),
-        string.format("    BehaviorsReplicated = %d,", State.Stats.BehaviorsReplicated),
-        string.format("    TotalRemotes = %d,", State.Stats.RemotesMapped),
-        string.format("    QuarantinedHoneypots = %d,", State.Stats.HoneypotsQuarantined),
-        "    Remotes = {"
-    }
-
-    for idx, rEntry in ipairs(State.MappedRemotes) do
-        if (idx % 50) == 0 then
-            FrameScheduler.Checkpoint()
-        end
-        local sampleCall = (rEntry.PayloadMeta and rEntry.PayloadMeta.SampleSnippet) or ("game." .. rEntry.Path .. ":FireServer()")
-        table.insert(manifestLines, string.format(
-            "        { Name = %q, Class = %q, Path = %q, IsHoneypot = %s, SampleCall = %q },",
-            rEntry.Name,
-            rEntry.ClassName,
-            rEntry.Path,
-            tostring(rEntry.IsHoneypot),
-            sampleCall
-        ))
-    end
-
-    table.insert(manifestLines, "    }")
-    table.insert(manifestLines, "}")
-    table.insert(manifestLines, "return RemoteManifest")
-
-    local src = table.concat(manifestLines, "\n")
-    return string.format(
-        '<Item class="ModuleScript" referent="%s"><Properties><string name="Name">_RemoteCopyManifest</string><ProtectedString name="Source"><![CDATA[%s]]></ProtectedString></Properties></Item>',
-        AllocReferent(nil),
-        string.gsub(src, "]]>", "]]]]><![CDATA[>")
-    )
-end
-
-local function BuildStudioServerRuntimeXml()
-    local runtimeLines = {
-        "-- ============================================================================",
-        "-- [SMART BRAIN STUDIO RUNTIME] Auto-Initializes Leaderstats & Replicated Systems",
-        "-- Runs automatically when Play-tested in Roblox Studio",
-        "-- ============================================================================",
-        "local Players = game:GetService('Players')",
-        string.format("local HAS_STAGES = %s", tostring(SmartBrain.DetectedSystems.HasStages)),
-        string.format("local HAS_COINS = %s", tostring(SmartBrain.DetectedSystems.HasCoins)),
-        string.format("local HAS_LEADERSTATS = %s", tostring(SmartBrain.DetectedSystems.HasLeaderstats)),
-        [[
-if HAS_LEADERSTATS or HAS_STAGES or HAS_COINS then
-    Players.PlayerAdded:Connect(function(player)
-        local ls = player:FindFirstChild("leaderstats")
-        if not ls then
-            ls = Instance.new("Folder")
-            ls.Name = "leaderstats"
-            ls.Parent = player
-        end
-        if HAS_STAGES and not ls:FindFirstChild("Stage") then
-            local st = Instance.new("IntValue")
-            st.Name = "Stage"
-            st.Value = 1
-            st.Parent = ls
-        end
-        if HAS_COINS and not ls:FindFirstChild("Cash") then
-            local cash = Instance.new("IntValue")
-            cash.Name = "Cash"
-            cash.Value = 0
-            cash.Parent = ls
-        end
-    end)
-end]]
-    }
-
-    local runtimeSrc = table.concat(runtimeLines, "\n")
-    return table.concat({
-        string.format('<Item class="ServerScriptService" referent="%s"><Properties><string name="Name">ServerScriptService</string></Properties>', AllocReferent(nil)),
-        string.format('<Item class="Script" referent="%s"><Properties><string name="Name">_SmartBrain_StudioRuntime</string><ProtectedString name="Source"><![CDATA[%s]]></ProtectedString></Properties></Item>', AllocReferent(nil), string.gsub(runtimeSrc, "]]>", "]]]]><![CDATA[>")),
-        "</Item>"
-    }, "\n")
-end
-
-local function RunPass4()
-    State.ActivePass = 4
-    State.PassStatus[4].Status = "Running"
-    FrameScheduler.ReportProgress(4, 0, 1, "Preparing ultra-detailed .rbxlx XML buffer...", true)
-    AddLog("INFO", "Starting Pass 4: Ultra-Detailed Full-Map .rbxlx XML Export (Studio-Ready)...")
-
-    local chunks = {
-        '<?xml version="1.0" encoding="utf-8"?>',
-        '<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://www.roblox.com/roblox.xsd" version="4">'
-    }
-
-    local services = CollectTargetServices()
-    local counterBox = { Count = 0 }
-    local estimatedTotal = math.max(#Cache.ScriptList * 12, 250)
-
-    for _, svcInfo in ipairs(services) do
-        FrameScheduler.Checkpoint()
-        SerializeTreeIterative(svcInfo.Instance, chunks, counterBox, estimatedTotal)
-    end
-
-    -- Include ServerScriptService runtime so synthesized server behaviors run automatically on Play in Roblox Studio
-    table.insert(chunks, BuildStudioServerRuntimeXml())
-
-    -- Include _4PassExportData folder with full Remote Manifest & Smart Brain diagnostics
-    table.insert(chunks, string.format('<Item class="Folder" referent="%s"><Properties><string name="Name">_4PassExportData</string></Properties>', AllocReferent(nil)))
-    table.insert(chunks, BuildRemoteManifestModuleXml())
-    table.insert(chunks, "</Item>")
-    table.insert(chunks, "</roblox>")
-
-    FrameScheduler.Checkpoint(true)
-    FrameScheduler.ReportProgress(4, counterBox.Count, counterBox.Count, "Assembling XML buffer & writing .rbxlx file...", true)
-
-    local finalXml = table.concat(chunks, "\n")
-    chunks = nil
-
-    local placeId = tostring(game.PlaceId or "0")
-    local fileName = string.format("%s/MapExport_%s_%s.rbxlx", CONFIG_DIR, placeId, os.date("%Y%m%d_%H%M%S"))
-
-    if type(SafeEnv.writefile) == "function" then
-        local okWrite, errWrite = pcall(function()
-            if type(SafeEnv.isfolder) == "function" and type(SafeEnv.makefolder) == "function" then
-                if not SafeEnv.isfolder(CONFIG_DIR) then
-                    SafeEnv.makefolder(CONFIG_DIR)
+            if #extractedStrings > 0 then
+                table.insert(lines, "-- Seluruh String, Remote & Referensi di dalam Bytecode:")
+                for _, s in ipairs(extractedStrings) do
+                    table.insert(lines, string.format("--   • %s", s))
                 end
             end
-            SafeEnv.writefile(fileName, finalXml)
-        end)
-        if okWrite then
-            State.Stats.LastExportFile = fileName
-            AddLog("INFO", string.format("Saved %s (%.2f MB, %d instances, Studio-Ready)", fileName, #finalXml / (1024 * 1024), counterBox.Count))
-        else
-            AddLog("ERROR", "writefile failed: " .. tostring(errWrite))
         end
-    else
-        State.Stats.LastExportFile = "MemoryBuffer (" .. tostring(#finalXml) .. " bytes)"
-        AddLog("WARN", "writefile unavailable on executor; XML built in memory (" .. tostring(#finalXml) .. " bytes).")
     end
 
-    State.Stats.InstancesExported = counterBox.Count
-    State.PassStatus[4].Status = "Completed"
-    FrameScheduler.ReportProgress(4, counterBox.Count, counterBox.Count, string.format("Exported %d instances (.rbxlx)!", counterBox.Count), true)
+    if not foundAnyData then
+        table.insert(lines, "-- [Catatan AI] Script ini adalah Server Script murni (ServerScriptService/ServerStorage).")
+        table.insert(lines, "-- Roblox Engine tidak pernah mengirim bytecode Server Script ke client demi arsitektur jaringan.")
+        return table.concat(lines, "\n"), "Server-Side Only (No Client Bytecode)"
+    end
+
+    return table.concat(lines, "\n"), "AI Deep VM, GC & Bytecode Unlocker"
 end
 
--- ============================================================================
--- 11. ORCHESTRATOR: FULL 4-PASS & SMART REMOTE COPY .RBXLX RUNNER
--- ============================================================================
-local function StartPipeline(mode)
-    if State.IsRunning then
-        AddLog("WARN", "Pipeline is already running.")
-        return
+function AICore.AnalyzeScriptSemantics(inst: LuaSourceContainer, sourceCode: string, method: string): string
+    local roleTags = {}
+    local remotesFound = {}
+    local securityFlags = {}
+
+    local lower = sourceCode:lower()
+    if lower:find("fireserver") or lower:find("invokeserver") or lower:find("remoteevent") or lower:find("remotefunction") then
+        table.insert(roleTags, "Network / Remote Bridge")
+    end
+    if lower:find("tweenservice") or lower:find("screengui") or lower:find("mousebutton1click") or lower:find("textlabel") then
+        table.insert(roleTags, "UI / HUD Controller")
+    end
+    if lower:find("tycoon") or lower:find("cash") or lower:find("money") or lower:find("leaderstats") or lower:find("purchase") then
+        table.insert(roleTags, "Economy / Progression System")
+    end
+    if lower:find("humanoid") or lower:find("walkspeed") or lower:find("jumppower") or lower:find("cframe") or lower:find("raycast") then
+        table.insert(roleTags, "Character / Combat / Physics")
+    end
+    if lower:find("kick") or lower:find("logservice") or lower:find("getfenv") or lower:find("hookmetamethod") then
+        table.insert(securityFlags, "Deteksi Anti-Cheat / Kick / Hook")
+    end
+    if #roleTags == 0 then
+        table.insert(roleTags, "Core Module / Map Logic")
     end
 
-    State.IsRunning = true
-    State.IsPaused = false
-    State.IsCancelled = false
-    FrameScheduler.Reset()
-
-    for p = 1, 4 do
-        State.PassStatus[p].Progress = 0
-        State.PassStatus[p].Current = 0
-        State.PassStatus[p].Total = 0
-        State.PassStatus[p].Status = "Queued"
-        State.PassStatus[p].Detail = "Queued..."
+    for remName in sourceCode:gmatch("([%w_]+)%s*:%s*FireServer") do
+        remotesFound[remName] = true
     end
-    FrameScheduler.ReportProgress(1, 0, 1, "Queued...", true)
+    for remName in sourceCode:gmatch("([%w_]+)%s*:%s*InvokeServer") do
+        remotesFound[remName] = true
+    end
 
-    TrackThread(task.spawn(function()
-        local startTime = os.clock()
-        local ok, err = SafeCall(function()
-            ResetCache()
-            SmartBrain.Reset()
+    local remList = {}
+    for rName in pairs(remotesFound) do
+        table.insert(remList, rName)
+    end
 
-            if mode == "REMOTE_COPY_ONLY" then
-                -- Full Remote Copy + Smart Brain Map & Script Reconstruction + .rbxlx Export
-                RunPass1()
-                RunPass2()
-                RunPass3()
-                RunPass4()
-            else
-                if Config.EnablePass1 then RunPass1() else State.PassStatus[1].Status = "Skipped" end
-                if Config.EnablePass2 then RunPass2() else State.PassStatus[2].Status = "Skipped" end
-                if Config.EnablePass3 then RunPass3() else State.PassStatus[3].Status = "Skipped" end
-                if Config.EnablePass4 then RunPass4() else State.PassStatus[4].Status = "Skipped" end
-            end
-        end)
+    local lineCount = 1
+    for _ in sourceCode:gmatch("\n") do
+        lineCount += 1
+    end
 
-        local elapsed = os.clock() - startTime
-        State.Stats.LastElapsed = elapsed
-        State.IsRunning = false
-        State.IsPaused = false
-        State.ActivePass = 0
-
-        if not ok then
-            if tostring(err):find("EXPORT_ABORTED_BY_USER") then
-                AddLog("WARN", string.format("Export cancelled by user after %.2fs.", elapsed))
-            else
-                AddLog("ERROR", "Pipeline error: " .. tostring(err))
-            end
-        else
-            AddLog("INFO", string.format(
-                "Pipeline selesai dalam %.2fs (0 freeze) | Unlocked: %d | Cloned Behaviors: %d | File: %s",
-                elapsed,
-                State.Stats.ScriptsUnlockedByBrain,
-                State.Stats.BehaviorsReplicated,
-                State.Stats.LastExportFile
-            ))
-        end
-
-        if type(OnProgressUpdated) == "function" then
-            pcall(OnProgressUpdated, 0, nil, "OK")
-        end
-    end))
+    local report = {
+        string.format("🤖 AI Analisis: %s (%d baris | %d bytes)", inst.Name, lineCount, #sourceCode),
+        string.format("• Metode Buka : %s", method),
+        string.format("• Klasifikasi : %s", table.concat(roleTags, ", ")),
+        string.format("• Remote Aktif: %s", #remList > 0 and table.concat(remList, ", ") or "Tidak ada FireServer/InvokeServer langsung"),
+        string.format("• Keamanan    : %s", #securityFlags > 0 and table.concat(securityFlags, "; ") or "Bersih (Tidak ada panggilan Kick/Anti-Cheat)"),
+    }
+    return table.concat(report, "\n")
 end
 
--- ============================================================================
--- 12. INTERACTIVE CHRISTMAS UI HUB (STEALTH MOUNT + OPAQUE IDENTITY)
--- ============================================================================
-local function CreateElement(className, props, parent)
-    local inst = Instance.new(className)
-    for k, v in pairs(props or {}) do
-        inst[k] = v
+-- Master 6-Stage AI Script Opener
+function AICore.OpenScript(entry: ScriptEntry): (string, string, string)
+    if entry.CachedSource and entry.AIReport and entry.UnlockMethod then
+        return entry.CachedSource, entry.AIReport, entry.UnlockMethod
     end
-    if parent then
-        inst.Parent = parent
+
+    local inst = entry.Instance
+    local rawSource: string? = nil
+    local unlockMethod = "Direct Source"
+
+    -- Stage 1: Native Executor Decompiler / Disassembler
+    if Env.decompile then
+        local ok, res = pcall(Env.decompile, inst)
+        if ok and type(res) == "string" and #res > 0 and not res:match("^%-%- Failed to decompile") then
+            rawSource = res
+            unlockMethod = "AI + Native Decompiler"
+        end
     end
-    return inst
+    if not rawSource and Env.disassemble then
+        local ok, res = pcall(Env.disassemble, inst)
+        if ok and type(res) == "string" and #res > 0 then
+            rawSource = res
+            unlockMethod = "AI + Bytecode Disassembler"
+        end
+    end
+
+    -- Stage 2: Direct .Source Property
+    if not rawSource then
+        local ok, src = pcall(function()
+            return (inst :: any).Source
+        end)
+        if ok and type(src) == "string" and #src > 0 then
+            rawSource = src
+            unlockMethod = "Direct Source Property"
+        end
+    end
+
+    -- Stage 3-5: AI Deep VM, GC Closures, Module Table & Bytecode Reconstructor
+    if not rawSource and Config.AIBytecodeReconstruction then
+        rawSource, unlockMethod = AICore.ReconstructFromVM(inst)
+    elseif not rawSource then
+        rawSource = "-- [BimSakSin AI] Script terkunci. Aktifkan 'AI Bytecode Reconstruction' di tab AI Script Reader."
+        unlockMethod = "Locked"
+    end
+
+    -- Stage 6: AI Deobfuscator, Pretty-Printer & Semantic Audit
+    local formattedSource = AICore.SmartFormatLuau(rawSource)
+    local aiReport = AICore.AnalyzeScriptSemantics(inst, formattedSource, unlockMethod)
+
+    entry.CachedSource = formattedSource
+    entry.AIReport = aiReport
+    entry.UnlockMethod = unlockMethod
+    return formattedSource, aiReport, unlockMethod
 end
 
-local function MountGuiRoot(screenGui)
-    ProtectedGuiSet[screenGui] = true
-    table.insert(GuiInstances, screenGui)
-    if Config.StealthGui then
-        if type(SafeEnv.protect_gui) == "function" then
-            pcall(SafeEnv.protect_gui, screenGui)
-        end
-        if type(SafeEnv.gethui) == "function" then
-            local okHui, hui = pcall(SafeEnv.gethui)
-            if okHui and hui then
-                screenGui.Parent = hui
-                return
-            end
-        end
-    end
-    if CoreGui then
-        local okCore = pcall(function()
-            screenGui.Parent = CoreGui
+-- ================================================================================
+-- 6. 5-PASS OMNISCIENT WHOLE-MAP SCRIPT DETECTOR (INCLUDING GETGC CLOSURES)
+-- ================================================================================
+local function scanAllScriptsInMap(onProgress: ((number, string) -> ())?): {ScriptEntry}
+    local catalog: {ScriptEntry} = {}
+    local seen = {} :: {[Instance]: boolean}
+    local gcMap = {} :: {[Instance]: {(...any) -> ...any}}
+    local counter = 0
+
+    local function registerScript(inst: Instance, originCat: string, isNil: boolean)
+        if seen[inst] then return end
+        local okIsLua, isLua = pcall(function()
+            return inst:IsA("LuaSourceContainer")
         end)
-        if okCore then return end
+        if not okIsLua or not isLua then return end
+
+        local fullPath = "(nil)." .. tostring(inst.Name)
+        pcall(function()
+            fullPath = inst:GetFullName()
+        end)
+        if fullPath:find("BimSakSin") then return end
+
+        seen[inst] = true
+        counter += 1
+        table.insert(catalog, {
+            Id = counter,
+            Instance = inst :: LuaSourceContainer,
+            Name = inst.Name,
+            ClassName = inst.ClassName,
+            FullPath = fullPath,
+            OriginCategory = originCat,
+            IsNilParented = isNil or (inst.Parent == nil),
+            CachedSource = nil,
+            AIReport = nil,
+            UnlockMethod = nil,
+        })
+    end
+
+    -- Pass 1: All DataModel Services (safely resolved via pcall)
+    local serviceNames = {
+        "Workspace",
+        "ReplicatedFirst",
+        "ReplicatedStorage",
+        "StarterGui",
+        "StarterPack",
+        "StarterPlayer",
+        "Lighting",
+        "SoundService",
+        "Teams",
+        "MaterialService",
+    }
+    local allServices: {Instance} = {}
+    for _, sName in ipairs(serviceNames) do
+        local svc = safeGetService(sName)
+        if svc then
+            table.insert(allServices, svc)
+        end
     end
     if LocalPlayer then
-        local pGui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
+        table.insert(allServices, LocalPlayer)
+    end
+
+    local lastYield = os.clock()
+    for sIdx, svc in ipairs(allServices) do
+        if onProgress then
+            onProgress(sIdx / (#allServices + 4), "Pass 1/5: Memindai " .. svc.Name)
+        end
+        local ok, desc = pcall(function()
+            return svc:GetDescendants()
+        end)
+        if ok and type(desc) == "table" then
+            for i = 1, #desc do
+                local item = desc[i]
+                if typeof(item) == "Instance" then
+                    registerScript(item, svc.Name, false)
+                end
+                if os.clock() - lastYield > 0.006 then
+                    task.wait()
+                    lastYield = os.clock()
+                end
+            end
+        end
+    end
+
+    -- Pass 2: Active VM Scripts (getscripts + getrunningscripts)
+    for _, getter in ipairs({Env.getscripts, Env.getrunningscripts}) do
+        if getter then
+            if onProgress then
+                onProgress(0.68, "Pass 2/5: Memindai memori VM (getscripts)...")
+            end
+            local ok, list = pcall(getter)
+            if ok and type(list) == "table" then
+                for _, scr in ipairs(list) do
+                    if typeof(scr) == "Instance" then
+                        registerScript(scr, "VM_Active", scr.Parent == nil)
+                    end
+                    if os.clock() - lastYield > 0.006 then
+                        task.wait()
+                        lastYield = os.clock()
+                    end
+                end
+            end
+        end
+    end
+
+    -- Pass 3: Loaded ModuleScripts (getloadedmodules)
+    if Env.getloadedmodules then
+        if onProgress then
+            onProgress(0.76, "Pass 3/5: Memindai ModuleScript aktif...")
+        end
+        local ok, mods = pcall(Env.getloadedmodules)
+        if ok and type(mods) == "table" then
+            for _, mod in ipairs(mods) do
+                if typeof(mod) == "Instance" then
+                    registerScript(mod, "LoadedModule", mod.Parent == nil)
+                end
+                if os.clock() - lastYield > 0.006 then
+                    task.wait()
+                    lastYield = os.clock()
+                end
+            end
+        end
+    end
+
+    -- Pass 4: Hidden Nil-Parent Instances (getnilinstances)
+    if Config.IncludePlayerAndNilScripts and Env.getnilinstances then
+        if onProgress then
+            onProgress(0.84, "Pass 4/5: Mendeteksi script tersembunyi di Nil-Parent...")
+        end
+        local ok, nilList = pcall(Env.getnilinstances)
+        if ok and type(nilList) == "table" then
+            for _, obj in ipairs(nilList) do
+                if typeof(obj) == "Instance" then
+                    registerScript(obj, "NilHidden", true)
+                    local dOk, sub = pcall(function() return obj:GetDescendants() end)
+                    if dOk and type(sub) == "table" then
+                        for _, child in ipairs(sub) do
+                            if typeof(child) == "Instance" then
+                                registerScript(child, "NilHidden", true)
+                            end
+                        end
+                    end
+                end
+                if os.clock() - lastYield > 0.006 then
+                    task.wait()
+                    lastYield = os.clock()
+                end
+            end
+        end
+    end
+
+    -- Pass 5: Garbage Collector Closure Script Harvester (getgc(true) + islclosure guard)
+    if Config.AIDeepGCScan and Env.getgc and Env.getfenv then
+        if onProgress then
+            onProgress(0.93, "Pass 5/5: AI Memanen closure & script dihapus dari Garbage Collector...")
+        end
+        local gcOk, gcObjects = pcall(Env.getgc, true)
+        if gcOk and type(gcObjects) == "table" then
+            for _, item in ipairs(gcObjects) do
+                if type(item) == "function" then
+                    local isLuaClosure = true
+                    if Env.islclosure then
+                        local lcOk, lcRes = pcall(Env.islclosure, item)
+                        isLuaClosure = (lcOk and lcRes == true)
+                    end
+                    if isLuaClosure then
+                        local envOk, fEnv = pcall(Env.getfenv, item)
+                        if envOk and type(fEnv) == "table" then
+                            local scr = rawget(fEnv, "script")
+                            if typeof(scr) == "Instance" then
+                                registerScript(scr, "GC_Recovered", scr.Parent == nil)
+                                if seen[scr] then
+                                    if not gcMap[scr] then
+                                        gcMap[scr] = {}
+                                    end
+                                    table.insert(gcMap[scr], item)
+                                end
+                            end
+                        end
+                    end
+                end
+                if os.clock() - lastYield > 0.006 then
+                    task.wait()
+                    lastYield = os.clock()
+                end
+            end
+        end
+    end
+
+    State.GCClosuresByScript = gcMap
+    State.ScriptCatalog = catalog
+    return catalog
+end
+
+-- ================================================================================
+-- 7. HYPER-REALISTIC STUDIO-READY .RBXLX XML SERIALIZER (120+ CLASSES + REFS)
+-- ================================================================================
+local function escapeXml(str: string): string
+    return (str:gsub("&", "&amp;")
+        :gsub("<", "&lt;")
+        :gsub(">", "&gt;")
+        :gsub('"', "&quot;")
+        :gsub("'", "&apos;"))
+end
+
+local function wrapCData(str: string): string
+    local safe = str:gsub("]]>", "]]]]><![CDATA[>")
+    return "<![CDATA[" .. safe .. "]]>"
+end
+
+local function formatFloat(n: number): string
+    if n ~= n or n == math.huge or n == -math.huge then
+        return "0"
+    end
+    return string.format("%.6g", n)
+end
+
+local function serializeCFrame(buf: {string}, propName: string, cf: CFrame)
+    local x, y, z, r00, r01, r02, r10, r11, r12, r20, r21, r22 = cf:GetComponents()
+    table.insert(buf, string.format('<CoordinateFrame name="%s">', propName))
+    table.insert(buf, string.format("<X>%s</X><Y>%s</Y><Z>%s</Z>", formatFloat(x), formatFloat(y), formatFloat(z)))
+    table.insert(buf, string.format("<R00>%s</R00><R01>%s</R01><R02>%s</R02>", formatFloat(r00), formatFloat(r01), formatFloat(r02)))
+    table.insert(buf, string.format("<R10>%s</R10><R11>%s</R11><R12>%s</R12>", formatFloat(r10), formatFloat(r11), formatFloat(r12)))
+    table.insert(buf, string.format("<R20>%s</R20><R21>%s</R21><R22>%s</R22>", formatFloat(r20), formatFloat(r21), formatFloat(r22)))
+    table.insert(buf, "</CoordinateFrame>")
+end
+
+local function serializeVector3(buf: {string}, propName: string, v: Vector3)
+    table.insert(buf, string.format(
+        '<Vector3 name="%s"><X>%s</X><Y>%s</Y><Z>%s</Z></Vector3>',
+        propName, formatFloat(v.X), formatFloat(v.Y), formatFloat(v.Z)
+    ))
+end
+
+local function serializeVector2(buf: {string}, propName: string, v: Vector2)
+    table.insert(buf, string.format(
+        '<Vector2 name="%s"><X>%s</X><Y>%s</Y></Vector2>',
+        propName, formatFloat(v.X), formatFloat(v.Y)
+    ))
+end
+
+local function serializeColor3(buf: {string}, propName: string, c: Color3)
+    table.insert(buf, string.format(
+        '<Color3 name="%s"><R>%s</R><G>%s</G><B>%s</B></Color3>',
+        propName, formatFloat(c.R), formatFloat(c.G), formatFloat(c.B)
+    ))
+end
+
+local function serializeUDim2(buf: {string}, propName: string, u: UDim2)
+    table.insert(buf, string.format(
+        '<UDim2 name="%s"><XS>%s</XS><XO>%d</XO><YS>%s</YS><YO>%d</YO></UDim2>',
+        propName, formatFloat(u.X.Scale), u.X.Offset, formatFloat(u.Y.Scale), u.Y.Offset
+    ))
+end
+
+local function serializeUDim(buf: {string}, propName: string, u: UDim)
+    table.insert(buf, string.format(
+        '<UDim name="%s"><S>%s</S><O>%d</O></UDim>',
+        propName, formatFloat(u.Scale), u.Offset
+    ))
+end
+
+local function serializeRef(buf: {string}, propName: string, targetInst: Instance?, refMap: {[Instance]: string})
+    if targetInst and refMap[targetInst] then
+        table.insert(buf, string.format('<Ref name="%s">%s</Ref>', propName, refMap[targetInst]))
+    else
+        table.insert(buf, string.format('<Ref name="%s">null</Ref>', propName))
+    end
+end
+
+local SUPPORTED_CLASSES = {
+    -- Core Containers & 3D Parts
+    Folder = true, Model = true, WorldModel = true, Configuration = true,
+    Part = true, MeshPart = true, WedgePart = true, CornerWedgePart = true,
+    TrussPart = true, SpawnLocation = true, Seat = true, VehicleSeat = true,
+    UnionOperation = true, NegateOperation = true, Terrain = true, Camera = true,
+    -- Appearance, Meshes & Textures
+    SpecialMesh = true, BlockMesh = true, CylinderMesh = true,
+    Decal = true, Texture = true, SurfaceAppearance = true, MaterialVariant = true,
+    Shirt = true, Pants = true, ShirtGraphic = true, BodyColors = true, CharacterMesh = true,
+    Accessory = true, Hat = true, Humanoid = true, HumanoidDescription = true,
+    -- Lighting & Atmosphere
+    PointLight = true, SpotLight = true, SurfaceLight = true,
+    Atmosphere = true, Sky = true, BloomEffect = true, SunRaysEffect = true,
+    ColorCorrectionEffect = true, DepthOfFieldEffect = true, BlurEffect = true,
+    -- Particles, VFX & Highlights
+    ParticleEmitter = true, Beam = true, Trail = true, Fire = true,
+    Smoke = true, Sparkles = true, Highlight = true, SelectionBox = true,
+    -- Physics, Attachments & Rigging
+    Attachment = true, WeldConstraint = true, Motor6D = true, Weld = true, Snap = true,
+    RopeConstraint = true, RodConstraint = true, SpringConstraint = true,
+    HingeConstraint = true, AlignPosition = true, AlignOrientation = true,
+    LinearVelocity = true, AngularVelocity = true, VectorForce = true,
+    -- Interactive & Audio
+    ProximityPrompt = true, ClickDetector = true, Dialog = true, DialogChoice = true,
+    Sound = true, SoundGroup = true, ReverbSoundEffect = true, EqualizerSoundEffect = true,
+    -- UI & HUD Suite
+    ScreenGui = true, BillboardGui = true, SurfaceGui = true,
+    Frame = true, ScrollingFrame = true, CanvasGroup = true, ViewportFrame = true,
+    TextLabel = true, TextButton = true, TextBox = true,
+    ImageLabel = true, ImageButton = true, VideoFrame = true,
+    UICorner = true, UIStroke = true, UIGradient = true, UIPadding = true,
+    UIListLayout = true, UIGridLayout = true, UITableLayout = true, UIPageLayout = true,
+    UIScale = true, UIAspectRatioConstraint = true, UISizeConstraint = true, UITextSizeConstraint = true,
+    -- Networking, Values, Scripts & Tools
+    RemoteEvent = true, RemoteFunction = true, UnreliableRemoteEvent = true,
+    BindableEvent = true, BindableFunction = true,
+    IntValue = true, NumberValue = true, StringValue = true, BoolValue = true,
+    ObjectValue = true, Color3Value = true, Vector3Value = true, CFrameValue = true,
+    BrickColorValue = true, RayValue = true,
+    LocalScript = true, ModuleScript = true, Script = true,
+    Tool = true, HopperBin = true, Team = true,
+    PlayerScripts = true, StarterPlayerScripts = true, StarterCharacterScripts = true,
+}
+
+-- ================================================================================
+-- 8. REALISTIC STEALTH UI HUB WITH 3D GLOWING CROWNED SKULL EMBLEM
+-- ================================================================================
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = HttpService:GenerateGUID(false):gsub("%-", "")
+ScreenGui.ResetOnSpawn = false
+ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+ScreenGui.IgnoreGuiInset = true
+
+if Env.protect_gui then
+    pcall(Env.protect_gui, ScreenGui)
+end
+
+local guiMounted = false
+if Env.gethui then
+    local ok, parentGui = pcall(Env.gethui)
+    if ok and parentGui then
+        ScreenGui.Parent = parentGui
+        guiMounted = true
+    end
+end
+if not guiMounted then
+    local ok = pcall(function()
+        ScreenGui.Parent = CoreGui
+    end)
+    if not ok then
+        local pGui = LocalPlayer:FindFirstChildOfClass("PlayerGui") or LocalPlayer:WaitForChild("PlayerGui", 5)
         if pGui then
-            screenGui.Parent = pGui
+            ScreenGui.Parent = pGui
         end
     end
 end
 
-local Colors = {
-    BgMain      = Color3.fromRGB(22, 10, 14),     -- Deep Royal Velvet Noir
-    BgSidebar   = Color3.fromRGB(32, 13, 19),     -- Rich Burgundy Velvet
-    BgCard      = Color3.fromRGB(44, 18, 26),     -- Warm Crimson Velvet Card
-    BgCardHover = Color3.fromRGB(62, 24, 35),     -- Highlighted Velvet Crimson
-    Accent      = Color3.fromRGB(245, 200, 92),   -- Champagne Gold
-    AccentDark  = Color3.fromRGB(178, 34, 52),    -- Imperial Christmas Ruby
-    Success     = Color3.fromRGB(34, 166, 98),    -- Emerald Pine Green
-    Warning     = Color3.fromRGB(255, 196, 68),   -- Warm Candlelight Gold
-    Danger      = Color3.fromRGB(214, 48, 65),    -- Crimson Berry Red
-    TextPrimary = Color3.fromRGB(252, 248, 242),  -- Warm Snow Ivory
-    TextMuted   = Color3.fromRGB(212, 188, 178),  -- Frosted Champagne Muted
-    Border      = Color3.fromRGB(212, 168, 78),   -- Metallic Gold Trim
-}
+-- Main Window Frame
+local MainFrame = Instance.new("Frame")
+MainFrame.Name = "MainContainer"
+MainFrame.Size = UDim2.new(0, 640, 0, 446)
+MainFrame.Position = UDim2.new(0.5, -320, 0.5, -223)
+MainFrame.BackgroundColor3 = Color3.fromRGB(13, 16, 22)
+MainFrame.BorderSizePixel = 0
+MainFrame.ClipsDescendants = true
+MainFrame.Parent = ScreenGui
 
-local ScreenGui = CreateElement("ScreenGui", {
-    Name = StealthGuiName,
-    ResetOnSpawn = false,
-    ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
-    IgnoreGuiInset = true
-})
-MountGuiRoot(ScreenGui)
+Instance.new("UICorner", MainFrame).CornerRadius = UDim.new(0, 12)
+local MainStroke = Instance.new("UIStroke")
+MainStroke.Color = Color3.fromRGB(68, 58, 36)
+MainStroke.Thickness = 1.4
+MainStroke.Parent = MainFrame
 
--- ============================================================================
--- CHRISTMAS 3D ANIMATED SNOWMAN (☃️) EMBLEM BUILDER
--- ============================================================================
-local Animated3DSnowmen = {}
+-- Top Header Bar
+local TopBar = Instance.new("Frame")
+TopBar.Name = "TopBar"
+TopBar.Size = UDim2.new(1, 0, 0, 50)
+TopBar.BackgroundColor3 = Color3.fromRGB(18, 22, 31)
+TopBar.BorderSizePixel = 0
+TopBar.Parent = MainFrame
+Instance.new("UICorner", TopBar).CornerRadius = UDim.new(0, 12)
 
-local function CreateChristmas3DSnowmanLogo(parent, sizePx, posUDim2, anchorVec, zIndexBase)
-    local z = zIndexBase or 15
-    local holder = CreateElement("Frame", {
-        Size = UDim2.new(0, sizePx, 0, sizePx),
-        Position = posUDim2,
-        AnchorPoint = anchorVec or Vector2.new(0.5, 0.5),
-        BackgroundColor3 = Color3.fromRGB(34, 12, 18),
-        BorderSizePixel = 0,
-        ZIndex = z
-    }, parent)
-    CreateElement("UICorner", { CornerRadius = UDim.new(1, 0) }, holder)
+local TopCover = Instance.new("Frame")
+TopCover.Size = UDim2.new(1, 0, 0, 12)
+TopCover.Position = UDim2.new(0, 0, 1, -12)
+TopCover.BackgroundColor3 = Color3.fromRGB(18, 22, 31)
+TopCover.BorderSizePixel = 0
+TopCover.Parent = TopBar
 
-    local outerStroke = CreateElement("UIStroke", {
-        Color = Color3.fromRGB(248, 208, 108),
-        Thickness = 1.6
-    }, holder)
+-- ================================================================================
+-- 3D GLOWING CROWNED SKULL EMBLEM (LOGO TENGKORAK 3D BERKILAU ADA MAHKOTANYA)
+-- ================================================================================
+local function createCrownedSkullLogo3D(parent: Instance, sizePx: number, pos: UDim2): Frame
+    local holder = Instance.new("Frame")
+    holder.Name = "CrownedSkull3D"
+    holder.Size = UDim2.new(0, sizePx, 0, sizePx)
+    holder.Position = pos
+    holder.BackgroundColor3 = Color3.fromRGB(22, 26, 38)
+    holder.BorderSizePixel = 0
+    holder.Parent = parent
+    Instance.new("UICorner", holder).CornerRadius = UDim.new(0, 10)
 
-    -- 3D Layered Specular Sheen (Gold + Ruby + Pine Green)
-    local bgGrad = CreateElement("UIGradient", {
-        Color = ColorSequence.new({
-            ColorSequenceKeypoint.new(0.00, Color3.fromRGB(155, 24, 42)),
-            ColorSequenceKeypoint.new(0.50, Color3.fromRGB(46, 14, 22)),
-            ColorSequenceKeypoint.new(1.00, Color3.fromRGB(20, 72, 48)),
-        }),
-        Rotation = 45
-    }, holder)
+    local goldRing = Instance.new("UIStroke")
+    goldRing.Color = Color3.fromRGB(255, 205, 65)
+    goldRing.Thickness = 1.6
+    goldRing.Parent = holder
 
-    -- Soft 3D Ground Drop Shadow under the Snowman
-    local groundShadow = CreateElement("Frame", {
-        Size = UDim2.new(0.62, 0, 0.16, 0),
-        Position = UDim2.new(0.5, 0, 0.84, 0),
-        AnchorPoint = Vector2.new(0.5, 0.5),
-        BackgroundColor3 = Color3.fromRGB(8, 3, 5),
-        BackgroundTransparency = 0.35,
-        BorderSizePixel = 0,
-        ZIndex = z + 1
-    }, holder)
-    CreateElement("UICorner", { CornerRadius = UDim.new(1, 0) }, groundShadow)
+    -- Shimmering metallic gold gradient aura (pcall-guarded for universal compatibility)
+    local ringGrad: UIGradient? = nil
+    pcall(function()
+        local g = Instance.new("UIGradient")
+        g.Color = ColorSequence.new({
+            ColorSequenceKeypoint.new(0.0, Color3.fromRGB(255, 235, 130)),
+            ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 165, 30)),
+            ColorSequenceKeypoint.new(1.0, Color3.fromRGB(120, 225, 255)),
+        })
+        g.Parent = goldRing
+        ringGrad = g
+    end)
 
-    -- Back 3D Depth Extrusion Layer (Gives volumetric 3D rim relief)
-    local depthIcon = CreateElement("TextLabel", {
-        Size = UDim2.new(1, 0, 1, 0),
-        Position = UDim2.new(0.5, 1.5, 0.5, 2),
-        AnchorPoint = Vector2.new(0.5, 0.5),
-        BackgroundTransparency = 1,
-        Text = "☃️",
-        TextColor3 = Color3.fromRGB(140, 175, 215),
-        TextTransparency = 0.45,
-        Font = Enum.Font.GothamBlack,
-        TextSize = math.floor(sizePx * 0.68),
-        ZIndex = z + 2
-    }, holder)
+    local vp = Instance.new("ViewportFrame")
+    vp.Size = UDim2.new(1, -2, 1, -2)
+    vp.Position = UDim2.new(0, 1, 0, 1)
+    vp.BackgroundTransparency = 1
+    vp.Ambient = Color3.fromRGB(185, 195, 220)
+    vp.LightColor = Color3.fromRGB(255, 242, 200)
+    vp.LightDirection = Vector3.new(-0.4, -0.8, -0.8)
+    vp.Parent = holder
 
-    -- Main Crisp 3D Snowman Glyph
-    local frontIcon = CreateElement("TextLabel", {
-        Size = UDim2.new(1, 0, 1, 0),
-        Position = UDim2.new(0.5, 0, 0.5, -1),
-        AnchorPoint = Vector2.new(0.5, 0.5),
-        BackgroundTransparency = 1,
-        Text = "☃️",
-        TextColor3 = Color3.fromRGB(255, 255, 255),
-        Font = Enum.Font.GothamBlack,
-        TextSize = math.floor(sizePx * 0.68),
-        ZIndex = z + 3
-    }, holder)
+    local world = Instance.new("WorldModel")
+    world.Parent = vp
 
-    local iconScale = CreateElement("UIScale", { Scale = 1 }, frontIcon)
+    local cam = Instance.new("Camera")
+    cam.FieldOfView = 36
+    cam.CFrame = CFrame.lookAt(Vector3.new(0, 0.28, 4.6), Vector3.new(0, 0.14, 0))
+    cam.Parent = vp
+    vp.CurrentCamera = cam
 
-    -- Top-Left 3D Glass Specular Highlight Dot
-    local glossDot = CreateElement("Frame", {
-        Size = UDim2.new(0.24, 0, 0.14, 0),
-        Position = UDim2.new(0.28, 0, 0.18, 0),
-        AnchorPoint = Vector2.new(0.5, 0.5),
-        Rotation = -28,
-        BackgroundColor3 = Color3.fromRGB(255, 252, 245),
-        BackgroundTransparency = 0.55,
-        BorderSizePixel = 0,
-        ZIndex = z + 4
-    }, holder)
-    CreateElement("UICorner", { CornerRadius = UDim.new(1, 0) }, glossDot)
+    local skullRig = Instance.new("Model")
+    skullRig.Name = "CrownedSkullModel"
+    skullRig.Parent = world
 
-    table.insert(Animated3DSnowmen, {
-        Holder = holder,
-        Front = frontIcon,
-        Depth = depthIcon,
-        Scale = iconScale,
-        Gradient = bgGrad,
-        Stroke = outerStroke,
-        Phase = #Animated3DSnowmen * 0.85
-    })
+    local function makePart(size: Vector3, cf: CFrame, color: Color3, mat: Enum.Material, shape: Enum.PartType?, refl: number?): Part
+        local p = Instance.new("Part")
+        p.Anchored = true
+        p.CanCollide = false
+        p.Size = size
+        p.CFrame = cf
+        p.Color = color
+        p.Material = mat
+        p.Reflectance = refl or 0.25
+        if shape then
+            p.Shape = shape
+        end
+        p.Parent = skullRig
+        return p
+    end
+
+    local boneWhite = Color3.fromRGB(242, 248, 255)
+    local boneShade = Color3.fromRGB(195, 210, 232)
+    local socketDark = Color3.fromRGB(14, 18, 28)
+    local soulGlow = Color3.fromRGB(95, 238, 255)
+    local crownGold = Color3.fromRGB(255, 204, 52)
+    local crownBright = Color3.fromRGB(255, 240, 125)
+
+    -- 1. 3D Cranium Dome
+    makePart(Vector3.new(1.52, 1.38, 1.56), CFrame.new(0, 0.22, 0), boneWhite, Enum.Material.SmoothPlastic, Enum.PartType.Ball, 0.35)
+    -- 2. Cheekbones (Left & Right Zygomatic Arches)
+    makePart(Vector3.new(0.54, 0.42, 0.56), CFrame.new(-0.48, -0.18, 0.36) * CFrame.Angles(0, 0.25, -0.15), boneShade, Enum.Material.SmoothPlastic, Enum.PartType.Ball, 0.3)
+    makePart(Vector3.new(0.54, 0.42, 0.56), CFrame.new(0.48, -0.18, 0.36) * CFrame.Angles(0, -0.25, 0.15), boneShade, Enum.Material.SmoothPlastic, Enum.PartType.Ball, 0.3)
+    -- 3. Upper Maxilla & Lower Mandible Jaw
+    makePart(Vector3.new(0.86, 0.34, 0.72), CFrame.new(0, -0.42, 0.28), boneWhite, Enum.Material.SmoothPlastic, Enum.PartType.Block, 0.25)
+    makePart(Vector3.new(0.74, 0.26, 0.64), CFrame.new(0, -0.68, 0.22), boneShade, Enum.Material.SmoothPlastic, Enum.PartType.Block, 0.25)
+    -- 4. Sculpted Glowing Teeth Row
+    for tx = -0.24, 0.24, 0.16 do
+        makePart(Vector3.new(0.11, 0.16, 0.12), CFrame.new(tx, -0.56, 0.62), crownBright, Enum.Material.Neon, Enum.PartType.Block, 0.1)
+    end
+    -- 5. Eye Sockets + Glowing Soul Cores
+    makePart(Vector3.new(0.40, 0.36, 0.28), CFrame.new(-0.30, 0.04, 0.62), socketDark, Enum.Material.SmoothPlastic, Enum.PartType.Ball, 0)
+    makePart(Vector3.new(0.40, 0.36, 0.28), CFrame.new(0.30, 0.04, 0.62), socketDark, Enum.Material.SmoothPlastic, Enum.PartType.Ball, 0)
+    makePart(Vector3.new(0.19, 0.19, 0.19), CFrame.new(-0.30, 0.04, 0.72), soulGlow, Enum.Material.Neon, Enum.PartType.Ball, 0)
+    makePart(Vector3.new(0.19, 0.19, 0.19), CFrame.new(0.30, 0.04, 0.72), soulGlow, Enum.Material.Neon, Enum.PartType.Ball, 0)
+    -- 6. Nasal Cavity
+    makePart(Vector3.new(0.20, 0.24, 0.22), CFrame.new(0, -0.20, 0.70), socketDark, Enum.Material.SmoothPlastic, Enum.PartType.Ball, 0)
+
+    -- 7. Royal 3D Golden Crown (Mahkota Emas Berkilau)
+    local crownBaseY = 0.86
+    makePart(Vector3.new(0.22, 1.06, 1.06), CFrame.new(0, crownBaseY, 0) * CFrame.Angles(0, 0, math.rad(90)), crownGold, Enum.Material.Neon, Enum.PartType.Cylinder, 0.4)
+    local spikeAngles = { -0.52, -0.26, 0, 0.26, 0.52 }
+    local gemColors = {
+        Color3.fromRGB(255, 60, 95),
+        Color3.fromRGB(60, 240, 175),
+        Color3.fromRGB(255, 245, 130),
+        Color3.fromRGB(70, 200, 255),
+        Color3.fromRGB(255, 60, 95),
+    }
+    for idx, ang in ipairs(spikeAngles) do
+        local sx = math.sin(ang) * 0.44
+        local sz = math.cos(ang) * 0.44
+        local height = (idx == 3) and 0.46 or 0.35
+        makePart(
+            Vector3.new(0.16, height, 0.16),
+            CFrame.new(sx, crownBaseY + height * 0.55, sz) * CFrame.Angles(-0.18, -ang, 0),
+            crownGold,
+            Enum.Material.Neon,
+            Enum.PartType.Block,
+            0.45
+        )
+        makePart(
+            Vector3.new(0.17, 0.17, 0.17),
+            CFrame.new(sx * 1.08, crownBaseY + height + 0.09, sz * 1.08),
+            gemColors[idx],
+            Enum.Material.Neon,
+            Enum.PartType.Ball,
+            0.2
+        )
+    end
+
+    -- Sparkling Star Glints Overlay (✦)
+    local Sparkle1 = Instance.new("TextLabel")
+    Sparkle1.Size = UDim2.new(0, 14, 0, 14)
+    Sparkle1.Position = UDim2.new(1, -14, 0, 1)
+    Sparkle1.BackgroundTransparency = 1
+    Sparkle1.Font = Enum.Font.GothamBold
+    Sparkle1.Text = "✦"
+    Sparkle1.TextColor3 = Color3.fromRGB(255, 236, 115)
+    Sparkle1.TextSize = 12
+    Sparkle1.Parent = holder
+
+    local Sparkle2 = Instance.new("TextLabel")
+    Sparkle2.Size = UDim2.new(0, 12, 0, 12)
+    Sparkle2.Position = UDim2.new(0, 2, 1, -13)
+    Sparkle2.BackgroundTransparency = 1
+    Sparkle2.Font = Enum.Font.GothamBold
+    Sparkle2.Text = "✦"
+    Sparkle2.TextColor3 = Color3.fromRGB(115, 230, 255)
+    Sparkle2.TextSize = 10
+    Sparkle2.Parent = holder
+
+    -- Smooth 3D Turntable + Sparkle Shimmer Loop
+    local startTime = os.clock()
+    trackConn(RunService.RenderStepped:Connect(function()
+        if not holder.Visible or not MainFrame.Visible then return end
+        local t = os.clock() - startTime
+        local yaw = math.sin(t * 1.5) * 0.48
+        local bob = math.sin(t * 2.4) * 0.04
+        cam.CFrame = CFrame.lookAt(
+            Vector3.new(math.sin(yaw) * 4.6, 0.30 + bob, math.cos(yaw) * 4.6),
+            Vector3.new(0, 0.14, 0)
+        )
+        if ringGrad then
+            ringGrad.Rotation = (t * 85) % 360
+        end
+        Sparkle1.TextTransparency = 0.15 + 0.65 * math.abs(math.sin(t * 3.2))
+        Sparkle2.TextTransparency = 0.15 + 0.65 * math.abs(math.cos(t * 2.7))
+    end))
 
     return holder
 end
 
--- ============================================================================
--- CHRISTMAS FLOATING TOGGLE BUTTON (CLICK TO OPEN / HIDE PANEL)
--- ============================================================================
-local FloatingToggleBtn = CreateElement("TextButton", {
-    Name = GenerateOpaqueName(10),
-    Size = UDim2.new(0, 56, 0, 56),
-    Position = UDim2.new(0, 22, 0.5, -28),
-    BackgroundColor3 = Color3.fromRGB(36, 12, 18),
-    Text = "",
-    AutoButtonColor = false,
-    BorderSizePixel = 0,
-    ZIndex = 50
-}, ScreenGui)
-CreateElement("UICorner", { CornerRadius = UDim.new(1, 0) }, FloatingToggleBtn)
-CreateElement("UIStroke", { Color = Color3.fromRGB(248, 206, 102), Thickness = 2.0 }, FloatingToggleBtn)
+-- Mount 3D Crowned Skull Logo on TopBar
+createCrownedSkullLogo3D(TopBar, 38, UDim2.new(0, 10, 0.5, -19))
 
--- 3D Snowman Emblem inside Floating Toggle
-CreateChristmas3DSnowmanLogo(FloatingToggleBtn, 46, UDim2.new(0.5, 0, 0.5, 0), Vector2.new(0.5, 0.5), 51)
+local TitleLabel = Instance.new("TextLabel")
+TitleLabel.Size = UDim2.new(0, 295, 0, 22)
+TitleLabel.Position = UDim2.new(0, 56, 0, 6)
+TitleLabel.BackgroundTransparency = 1
+TitleLabel.Font = Enum.Font.GothamBold
+TitleLabel.Text = "BimSakSin Hub (Remote-Copy)"
+TitleLabel.TextColor3 = Color3.fromRGB(255, 238, 175)
+TitleLabel.TextSize = 15
+TitleLabel.TextXAlignment = Enum.TextXAlignment.Left
+TitleLabel.Parent = TopBar
 
--- Small Christmas Status Indicator Pill at bottom of Floating Toggle
-local FloatingStateTag = CreateElement("TextLabel", {
-    Size = UDim2.new(0, 48, 0, 14),
-    Position = UDim2.new(0.5, 0, 1, 2),
-    AnchorPoint = Vector2.new(0.5, 0),
-    BackgroundColor3 = Color3.fromRGB(28, 10, 15),
-    Text = "MENU",
-    TextColor3 = Color3.fromRGB(248, 208, 108),
-    Font = Enum.Font.GothamBlack,
-    TextSize = 9,
-    ZIndex = 55
-}, FloatingToggleBtn)
-CreateElement("UICorner", { CornerRadius = UDim.new(0, 5) }, FloatingStateTag)
-CreateElement("UIStroke", { Color = Color3.fromRGB(212, 168, 78), Thickness = 1 }, FloatingStateTag)
+local SubHeaderLabel = Instance.new("TextLabel")
+SubHeaderLabel.Size = UDim2.new(0, 295, 0, 16)
+SubHeaderLabel.Position = UDim2.new(0, 56, 0, 27)
+SubHeaderLabel.BackgroundTransparency = 1
+SubHeaderLabel.Font = Enum.Font.Gotham
+SubHeaderLabel.Text = "All-in-One Studio .RBXLX • AI Script Unlocker v6.1"
+SubHeaderLabel.TextColor3 = Color3.fromRGB(145, 175, 210)
+SubHeaderLabel.TextSize = 10
+SubHeaderLabel.TextXAlignment = Enum.TextXAlignment.Left
+SubHeaderLabel.Parent = TopBar
 
--- ============================================================================
--- MAIN CHRISTMAS PANEL (STARTS HIDDEN UNTIL FLOATING TOGGLE CLICKED)
--- ============================================================================
-local HEADER_HEIGHT = 56
-local CurrentPanelWidth = 700
-local CurrentPanelHeight = 468
-local MIN_PANEL_WIDTH = 460
-local MAX_PANEL_WIDTH = 1120
-local MIN_PANEL_HEIGHT = 280
-local MAX_PANEL_HEIGHT = 820
+local AIBadge = Instance.new("TextLabel")
+AIBadge.Size = UDim2.new(0, 82, 0, 22)
+AIBadge.Position = UDim2.new(1, -264, 0.5, -11)
+AIBadge.BackgroundColor3 = Color3.fromRGB(38, 34, 22)
+AIBadge.Font = Enum.Font.GothamBold
+AIBadge.Text = "👑 AI AIO"
+AIBadge.TextColor3 = Color3.fromRGB(255, 215, 85)
+AIBadge.TextSize = 10
+AIBadge.Parent = TopBar
+Instance.new("UICorner", AIBadge).CornerRadius = UDim.new(0, 6)
 
--- Wrapper container so 3D Corner Snowman emblems sit cleanly on all 4 corners without clipping
-local PanelShell = CreateElement("Frame", {
-    Name = GenerateOpaqueName(10),
-    Size = UDim2.new(0, CurrentPanelWidth, 0, CurrentPanelHeight),
-    Position = UDim2.new(0.5, -math.floor(CurrentPanelWidth / 2), 0.5, -math.floor(CurrentPanelHeight / 2)),
-    BackgroundTransparency = 1,
-    Visible = false, -- Hidden on execute; opens smoothly when Floating Toggle is clicked
-    ZIndex = 10
-}, ScreenGui)
+local StealthBadge = Instance.new("TextLabel")
+StealthBadge.Size = UDim2.new(0, 96, 0, 22)
+StealthBadge.Position = UDim2.new(1, -174, 0.5, -11)
+StealthBadge.BackgroundColor3 = Color3.fromRGB(18, 48, 40)
+StealthBadge.Font = Enum.Font.GothamSemibold
+StealthBadge.Text = "GHOST STEALTH"
+StealthBadge.TextColor3 = Color3.fromRGB(65, 240, 175)
+StealthBadge.TextSize = 10
+StealthBadge.Parent = TopBar
+Instance.new("UICorner", StealthBadge).CornerRadius = UDim.new(0, 6)
 
-local UiScaleObj = CreateElement("UIScale", { Scale = Config.UiScale or 1.0 }, PanelShell)
+local MinBtn = Instance.new("TextButton")
+MinBtn.Size = UDim2.new(0, 28, 0, 28)
+MinBtn.Position = UDim2.new(1, -68, 0.5, -14)
+MinBtn.BackgroundColor3 = Color3.fromRGB(30, 36, 48)
+MinBtn.Font = Enum.Font.GothamBold
+MinBtn.Text = "—"
+MinBtn.TextColor3 = Color3.fromRGB(200, 210, 225)
+MinBtn.TextSize = 13
+MinBtn.Parent = TopBar
+Instance.new("UICorner", MinBtn).CornerRadius = UDim.new(0, 6)
 
-local MainFrame = CreateElement("Frame", {
-    Name = GenerateOpaqueName(10),
-    Size = UDim2.new(1, 0, 1, 0),
-    Position = UDim2.new(0, 0, 0, 0),
-    BackgroundColor3 = Colors.BgMain,
-    BorderSizePixel = 0,
-    ClipsDescendants = true,
-    ZIndex = 11
-}, PanelShell)
-CreateElement("UICorner", { CornerRadius = UDim.new(0, 12) }, MainFrame)
-local MainBorderStroke = CreateElement("UIStroke", { Color = Colors.Border, Thickness = 1.6 }, MainFrame)
+local CloseBtn = Instance.new("TextButton")
+CloseBtn.Size = UDim2.new(0, 28, 0, 28)
+CloseBtn.Position = UDim2.new(1, -34, 0.5, -14)
+CloseBtn.BackgroundColor3 = Color3.fromRGB(58, 26, 32)
+CloseBtn.Font = Enum.Font.GothamBold
+CloseBtn.Text = "✕"
+CloseBtn.TextColor3 = Color3.fromRGB(255, 110, 120)
+CloseBtn.TextSize = 13
+CloseBtn.Parent = TopBar
+Instance.new("UICorner", CloseBtn).CornerRadius = UDim.new(0, 6)
 
--- Christmas Subtle Royal Velvet Gradient Backdrop
-CreateElement("UIGradient", {
-    Color = ColorSequence.new({
-        ColorSequenceKeypoint.new(0.00, Color3.fromRGB(28, 12, 17)),
-        ColorSequenceKeypoint.new(0.50, Color3.fromRGB(20, 9, 13)),
-        ColorSequenceKeypoint.new(1.00, Color3.fromRGB(16, 24, 20)),
-    }),
-    Rotation = 135
-}, MainFrame)
-
--- 4-Corner 3D Animated Snowman (☃️) Ornaments on every corner of the Panel
-local CornerTL = CreateChristmas3DSnowmanLogo(PanelShell, 28, UDim2.new(0, 2, 0, 2), Vector2.new(0.5, 0.5), 30)
-local CornerTR = CreateChristmas3DSnowmanLogo(PanelShell, 28, UDim2.new(1, -2, 0, 2), Vector2.new(0.5, 0.5), 30)
-local CornerBL = CreateChristmas3DSnowmanLogo(PanelShell, 28, UDim2.new(0, 2, 1, -2), Vector2.new(0.5, 0.5), 30)
-local CornerBR = CreateChristmas3DSnowmanLogo(PanelShell, 28, UDim2.new(1, -2, 1, -2), Vector2.new(0.5, 0.5), 30)
-
-local TopBar = CreateElement("Frame", {
-    Name = GenerateOpaqueName(8),
-    Size = UDim2.new(1, 0, 0, HEADER_HEIGHT),
-    BackgroundColor3 = Colors.BgSidebar,
-    BorderSizePixel = 0,
-    ZIndex = 12
-}, MainFrame)
-CreateElement("UIGradient", {
-    Color = ColorSequence.new({
-        ColorSequenceKeypoint.new(0.00, Color3.fromRGB(78, 18, 30)),
-        ColorSequenceKeypoint.new(0.55, Color3.fromRGB(38, 14, 21)),
-        ColorSequenceKeypoint.new(1.00, Color3.fromRGB(22, 48, 34)),
-    }),
-    Rotation = 0
-}, TopBar)
-
--- Header 3D Snowman Emblem next to Title
-local HeaderSnowman = CreateChristmas3DSnowmanLogo(TopBar, 34, UDim2.new(0, 32, 0.5, 0), Vector2.new(0.5, 0.5), 14)
-
--- Row 1: Primary Menu Title ("BimSakSin Hub") + Auto-Updated Version Tag behind it
-local TitleRowContainer = CreateElement("Frame", {
-    Size = UDim2.new(1, -315, 0, 22),
-    Position = UDim2.new(0, 56, 0, 7),
-    BackgroundTransparency = 1,
-    ZIndex = 13
-}, TopBar)
-CreateElement("UIListLayout", {
-    FillDirection = Enum.FillDirection.Horizontal,
-    VerticalAlignment = Enum.VerticalAlignment.Center,
-    Padding = UDim.new(0, 8),
-    SortOrder = Enum.SortOrder.LayoutOrder
-}, TitleRowContainer)
-
-local HubTitleLabel = CreateElement("TextLabel", {
-    Size = UDim2.new(0, 0, 1, 0),
-    AutomaticSize = Enum.AutomaticSize.X,
-    BackgroundTransparency = 1,
-    Text = SCRIPT_META.HubName,
-    TextColor3 = Colors.TextPrimary,
-    Font = Enum.Font.GothamBlack,
-    TextSize = 15,
-    TextXAlignment = Enum.TextXAlignment.Left,
-    LayoutOrder = 1,
-    ZIndex = 13
-}, TitleRowContainer)
-
-local VersionBadge = CreateElement("TextLabel", {
-    Size = UDim2.new(0, 0, 0, 18),
-    AutomaticSize = Enum.AutomaticSize.X,
-    BackgroundColor3 = Color3.fromRGB(58, 20, 28),
-    Text = GetFormattedScriptVersion(),
-    TextColor3 = Colors.Accent,
-    Font = Enum.Font.GothamBold,
-    TextSize = 11,
-    LayoutOrder = 2,
-    ZIndex = 13
-}, TitleRowContainer)
-CreateElement("UICorner", { CornerRadius = UDim.new(0, 5) }, VersionBadge)
-CreateElement("UIStroke", { Color = Colors.Border, Thickness = 1 }, VersionBadge)
-CreateElement("UIPadding", { PaddingLeft = UDim.new(0, 7), PaddingRight = UDim.new(0, 7) }, VersionBadge)
-
--- Row 2: Subtitle directly beneath "BimSakSin Hub vX.X.X"
-local HubSubtitleLabel = CreateElement("TextLabel", {
-    Size = UDim2.new(1, -315, 0, 16),
-    Position = UDim2.new(0, 56, 0, 31),
-    BackgroundTransparency = 1,
-    Text = SCRIPT_META.Subtitle,
-    TextColor3 = Colors.Accent,
-    Font = Enum.Font.GothamSemibold,
-    TextSize = 10,
-    TextXAlignment = Enum.TextXAlignment.Left,
-    TextTruncate = Enum.TextTruncate.AtEnd,
-    ZIndex = 13
-}, TopBar)
-
--- Bottom gold hairline divider separating header from workspace
-CreateElement("Frame", {
-    Size = UDim2.new(1, 0, 0, 1),
-    Position = UDim2.new(0, 0, 1, -1),
-    BackgroundColor3 = Colors.Border,
-    BorderSizePixel = 0,
-    ZIndex = 13
-}, TopBar)
-
-local HeartbeatBadge = CreateElement("TextLabel", {
-    Size = UDim2.new(0, 168, 0, 24),
-    Position = UDim2.new(1, -252, 0.5, -12),
-    BackgroundColor3 = Colors.BgCard,
-    Text = "REMOTE: STANDBY [7ms]",
-    TextColor3 = Colors.Warning,
-    Font = Enum.Font.GothamSemibold,
-    TextSize = 10,
-    ZIndex = 13
-}, TopBar)
-CreateElement("UICorner", { CornerRadius = UDim.new(0, 6) }, HeartbeatBadge)
-CreateElement("UIStroke", { Color = Color3.fromRGB(120, 92, 42), Thickness = 1 }, HeartbeatBadge)
-
-local MinimizeBtn = CreateElement("TextButton", {
-    Size = UDim2.new(0, 28, 0, 26),
-    Position = UDim2.new(1, -74, 0.5, -13),
-    BackgroundColor3 = Colors.BgCard,
-    Text = "-",
-    TextColor3 = Colors.Accent,
-    Font = Enum.Font.GothamBold,
-    TextSize = 16,
-    ZIndex = 14
-}, TopBar)
-CreateElement("UICorner", { CornerRadius = UDim.new(0, 6) }, MinimizeBtn)
-CreateElement("UIStroke", { Color = Colors.Border, Thickness = 1 }, MinimizeBtn)
-
-local CloseBtn = CreateElement("TextButton", {
-    Size = UDim2.new(0, 28, 0, 26),
-    Position = UDim2.new(1, -40, 0.5, -13),
-    BackgroundColor3 = Colors.Danger,
-    Text = "X",
-    TextColor3 = Colors.TextPrimary,
-    Font = Enum.Font.GothamBold,
-    TextSize = 13,
-    ZIndex = 14
-}, TopBar)
-CreateElement("UICorner", { CornerRadius = UDim.new(0, 6) }, CloseBtn)
-
--- ============================================================================
--- BOTTOM-LEFT & BOTTOM-RIGHT INTERACTIVE RESIZE GRIP BARS
--- ============================================================================
-local ResizeGripBL = CreateElement("TextButton", {
-    Name = GenerateOpaqueName(8),
-    Size = UDim2.new(0, 26, 0, 26),
-    Position = UDim2.new(0, 0, 1, -26),
-    BackgroundColor3 = Color3.fromRGB(54, 20, 30),
-    BackgroundTransparency = 0.25,
-    Text = "↙",
-    TextColor3 = Colors.Accent,
-    Font = Enum.Font.GothamBold,
-    TextSize = 13,
-    ZIndex = 25
-}, MainFrame)
-CreateElement("UICorner", { CornerRadius = UDim.new(0, 7) }, ResizeGripBL)
-
-local ResizeGripBR = CreateElement("TextButton", {
-    Name = GenerateOpaqueName(8),
-    Size = UDim2.new(0, 26, 0, 26),
-    Position = UDim2.new(1, -26, 1, -26),
-    BackgroundColor3 = Color3.fromRGB(54, 20, 30),
-    BackgroundTransparency = 0.25,
-    Text = "↘",
-    TextColor3 = Colors.Accent,
-    Font = Enum.Font.GothamBold,
-    TextSize = 13,
-    ZIndex = 25
-}, MainFrame)
-CreateElement("UICorner", { CornerRadius = UDim.new(0, 7) }, ResizeGripBR)
-
--- Dragging TopBar to move PanelShell
+-- Smooth Dragging Controller
 do
     local dragging = false
-    local dragInput, dragStart, startPos
-    TrackConnection(TopBar.InputBegan:Connect(function(input)
+    local dragStart, startPos
+    trackConn(TopBar.InputBegan:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
             dragging = true
             dragStart = input.Position
-            startPos = PanelShell.Position
-            input.Changed:Connect(function()
-                if input.UserInputState == Enum.UserInputState.End then
-                    dragging = false
-                end
-            end)
+            startPos = MainFrame.Position
         end
     end))
-    TrackConnection(TopBar.InputChanged:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
-            dragInput = input
-        end
-    end))
-    TrackConnection(UserInputService.InputChanged:Connect(function(input)
-        if input == dragInput and dragging then
+    trackConn(UserInputService.InputChanged:Connect(function(input)
+        if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
             local delta = input.Position - dragStart
-            PanelShell.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
-        end
-    end))
-end
-
--- Interactive Bottom-Left & Bottom-Right Resize Logic
-local IsMinimized = false
-do
-    local resizingMode = nil -- "BL" or "BR"
-    local resizeInput, resizeStartMouse, startSize, startPanelPos
-
-    local function BeginResize(mode, input)
-        if IsMinimized then return end
-        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-            resizingMode = mode
-            resizeStartMouse = input.Position
-            startSize = PanelShell.AbsoluteSize
-            startPanelPos = PanelShell.Position
-            input.Changed:Connect(function()
-                if input.UserInputState == Enum.UserInputState.End then
-                    resizingMode = nil
-                end
-            end)
-        end
-    end
-
-    TrackConnection(ResizeGripBL.InputBegan:Connect(function(input) BeginResize("BL", input) end))
-    TrackConnection(ResizeGripBR.InputBegan:Connect(function(input) BeginResize("BR", input) end))
-
-    TrackConnection(ResizeGripBL.InputChanged:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
-            resizeInput = input
-        end
-    end))
-    TrackConnection(ResizeGripBR.InputChanged:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
-            resizeInput = input
-        end
-    end))
-
-    TrackConnection(UserInputService.InputChanged:Connect(function(input)
-        if not resizingMode or input ~= resizeInput then return end
-        local scale = (UiScaleObj and UiScaleObj.Scale > 0) and UiScaleObj.Scale or 1
-        local deltaX = (input.Position.X - resizeStartMouse.X) / scale
-        local deltaY = (input.Position.Y - resizeStartMouse.Y) / scale
-        local baseW = startSize.X / scale
-        local baseH = startSize.Y / scale
-
-        if resizingMode == "BR" then
-            local newW = math.clamp(math.floor(baseW + deltaX), MIN_PANEL_WIDTH, MAX_PANEL_WIDTH)
-            local newH = math.clamp(math.floor(baseH + deltaY), MIN_PANEL_HEIGHT, MAX_PANEL_HEIGHT)
-            CurrentPanelWidth = newW
-            CurrentPanelHeight = newH
-            PanelShell.Size = UDim2.new(0, newW, 0, newH)
-        elseif resizingMode == "BL" then
-            local newW = math.clamp(math.floor(baseW - deltaX), MIN_PANEL_WIDTH, MAX_PANEL_WIDTH)
-            local newH = math.clamp(math.floor(baseH + deltaY), MIN_PANEL_HEIGHT, MAX_PANEL_HEIGHT)
-            local actualDeltaW = newW - baseW
-            CurrentPanelWidth = newW
-            CurrentPanelHeight = newH
-            PanelShell.Size = UDim2.new(0, newW, 0, newH)
-            PanelShell.Position = UDim2.new(
-                startPanelPos.X.Scale,
-                startPanelPos.X.Offset - math.floor(actualDeltaW * scale),
-                startPanelPos.Y.Scale,
-                startPanelPos.Y.Offset
+            MainFrame.Position = UDim2.new(
+                startPos.X.Scale,
+                startPos.X.Offset + delta.X,
+                startPos.Y.Scale,
+                startPos.Y.Offset + delta.Y
             )
         end
     end))
-end
-
--- Smart Title-Fitted Minimize (-) / Restore (+)
-local function ComputeCompactTitleWidth()
-    local titleW = HubTitleLabel.TextBounds.X
-    local verW = VersionBadge.AbsoluteSize.X
-    if titleW <= 0 then
-        titleW = #tostring(SCRIPT_META.HubName) * 9
-    end
-    if verW <= 0 then
-        verW = 48
-    end
-    -- Left Snowman (56) + Title + Gap (8) + Version + Action Buttons (88)
-    return math.clamp(math.ceil(56 + titleW + 8 + verW + 88), 270, 440)
-end
-
-TrackConnection(MinimizeBtn.MouseButton1Click:Connect(function()
-    IsMinimized = not IsMinimized
-    if IsMinimized then
-        local compactW = ComputeCompactTitleWidth()
-        HubSubtitleLabel.Visible = false
-        HeartbeatBadge.Visible = false
-        ResizeGripBL.Visible = false
-        ResizeGripBR.Visible = false
-        CornerBL.Visible = false
-        CornerBR.Visible = false
-        TitleRowContainer.Size = UDim2.new(1, -144, 0, 22)
-        TitleRowContainer.Position = UDim2.new(0, 56, 0.5, -11)
-        PanelShell.Size = UDim2.new(0, compactW, 0, HEADER_HEIGHT)
-        MinimizeBtn.Text = "+"
-    else
-        HubSubtitleLabel.Visible = true
-        HeartbeatBadge.Visible = true
-        ResizeGripBL.Visible = true
-        ResizeGripBR.Visible = true
-        CornerBL.Visible = true
-        CornerBR.Visible = true
-        TitleRowContainer.Size = UDim2.new(1, -315, 0, 22)
-        TitleRowContainer.Position = UDim2.new(0, 56, 0, 7)
-        PanelShell.Size = UDim2.new(0, CurrentPanelWidth, 0, CurrentPanelHeight)
-        MinimizeBtn.Text = "-"
-    end
-end))
-
--- Floating Toggle Click & Smooth Drag Logic
-local function ToggleMainPanelVisibility()
-    local nextVis = not PanelShell.Visible
-    PanelShell.Visible = nextVis
-    FloatingStateTag.Text = nextVis and "OPEN" or "MENU"
-    FloatingStateTag.TextColor3 = nextVis and Colors.Success or Colors.Accent
-end
-
-do
-    local fDragging = false
-    local fMoved = false
-    local fDragInput, fDragStart, fStartPos
-
-    TrackConnection(FloatingToggleBtn.InputBegan:Connect(function(input)
+    trackConn(UserInputService.InputEnded:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-            fDragging = true
-            fMoved = false
-            fDragStart = input.Position
-            fStartPos = FloatingToggleBtn.Position
-            input.Changed:Connect(function()
-                if input.UserInputState == Enum.UserInputState.End then
-                    fDragging = false
-                    if not fMoved then
-                        ToggleMainPanelVisibility()
-                    end
-                end
-            end)
-        end
-    end))
-
-    TrackConnection(FloatingToggleBtn.InputChanged:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
-            fDragInput = input
-        end
-    end))
-
-    TrackConnection(UserInputService.InputChanged:Connect(function(input)
-        if input == fDragInput and fDragging then
-            local delta = input.Position - fDragStart
-            if delta.Magnitude > 5 then
-                fMoved = true
-            end
-            if fMoved then
-                FloatingToggleBtn.Position = UDim2.new(fStartPos.X.Scale, fStartPos.X.Offset + delta.X, fStartPos.Y.Scale, fStartPos.Y.Offset + delta.Y)
-            end
+            dragging = false
         end
     end))
 end
 
--- Smooth 3D Snowman (☃️) Gentle Sway, 3D Parallax & Shimmer Loop
-local SnowmanAnimTime = 0
-TrackConnection(RunService.RenderStepped:Connect(function(dt)
-    SnowmanAnimTime = SnowmanAnimTime + dt
-    for _, item in ipairs(Animated3DSnowmen) do
-        if item.Holder and item.Holder.Parent then
-            local t = (SnowmanAnimTime * 2.1) + item.Phase
-            local swayRot = math.sin(t) * 9.5
-            local bobY = math.cos(t * 1.4) * 1.4
-            local pulseScale = 1 + (math.sin(t * 1.8) * 0.055)
+-- Left Sidebar Navigation
+local Sidebar = Instance.new("Frame")
+Sidebar.Size = UDim2.new(0, 154, 1, -50)
+Sidebar.Position = UDim2.new(0, 0, 0, 50)
+Sidebar.BackgroundColor3 = Color3.fromRGB(16, 19, 27)
+Sidebar.BorderSizePixel = 0
+Sidebar.Parent = MainFrame
 
-            item.Front.Rotation = swayRot
-            item.Front.Position = UDim2.new(0.5, 0, 0.5, -1 + bobY)
-            item.Depth.Rotation = swayRot * 0.85
-            item.Depth.Position = UDim2.new(0.5, 1.5 - (math.sin(t) * 1.2), 0.5, 2 + bobY)
-            item.Scale.Scale = pulseScale
-            item.Gradient.Rotation = (SnowmanAnimTime * 42 + (item.Phase * 45)) % 360
-        end
-    end
-end))
+local SideList = Instance.new("UIListLayout")
+SideList.Padding = UDim.new(0, 6)
+SideList.SortOrder = Enum.SortOrder.LayoutOrder
+SideList.HorizontalAlignment = Enum.HorizontalAlignment.Center
+SideList.Parent = Sidebar
 
--- Structured Category-Grouped Navigation Sidebar
-local Sidebar = CreateElement("ScrollingFrame", {
-    Size = UDim2.new(0, 168, 1, -HEADER_HEIGHT),
-    Position = UDim2.new(0, 0, 0, HEADER_HEIGHT),
-    BackgroundColor3 = Colors.BgSidebar,
-    BorderSizePixel = 0,
-    ScrollBarThickness = 2,
-    ScrollBarImageColor3 = Colors.Accent,
-    CanvasSize = UDim2.new(0, 0, 0, 0),
-    AutomaticCanvasSize = Enum.AutomaticSize.Y
-}, MainFrame)
-CreateElement("UIListLayout", {
-    Padding = UDim.new(0, 4),
-    SortOrder = Enum.SortOrder.LayoutOrder
-}, Sidebar)
-CreateElement("UIPadding", {
-    PaddingTop = UDim.new(0, 8),
-    PaddingBottom = UDim.new(0, 10),
-    PaddingLeft = UDim.new(0, 8),
-    PaddingRight = UDim.new(0, 8)
-}, Sidebar)
+local SidePad = Instance.new("UIPadding")
+SidePad.PaddingTop = UDim.new(0, 12)
+SidePad.Parent = Sidebar
 
-local ContentArea = CreateElement("Frame", {
-    Size = UDim2.new(1, -168, 1, -HEADER_HEIGHT),
-    Position = UDim2.new(0, 168, 0, HEADER_HEIGHT),
-    BackgroundTransparency = 1
-}, MainFrame)
+-- Right Content Container
+local ContentArea = Instance.new("Frame")
+ContentArea.Size = UDim2.new(1, -162, 1, -58)
+ContentArea.Position = UDim2.new(0, 158, 0, 54)
+ContentArea.BackgroundTransparency = 1
+ContentArea.Parent = MainFrame
 
 local Pages = {}
 local TabButtons = {}
 
-local function SwitchTab(tabKey)
+local function createPage(tabKey: string): ScrollingFrame
+    local page = Instance.new("ScrollingFrame")
+    page.Name = tabKey .. "Page"
+    page.Size = UDim2.new(1, 0, 1, 0)
+    page.BackgroundTransparency = 1
+    page.BorderSizePixel = 0
+    page.ScrollBarThickness = 4
+    page.ScrollBarImageColor3 = Color3.fromRGB(85, 78, 52)
+    page.CanvasSize = UDim2.new(0, 0, 0, 0)
+    page.AutomaticCanvasSize = Enum.AutomaticSize.Y
+    page.Visible = (tabKey == State.ActiveTab)
+    page.Parent = ContentArea
+
+    local layout = Instance.new("UIListLayout")
+    layout.Padding = UDim.new(0, 8)
+    layout.SortOrder = Enum.SortOrder.LayoutOrder
+    layout.Parent = page
+
+    local pad = Instance.new("UIPadding")
+    pad.PaddingTop = UDim.new(0, 4)
+    pad.PaddingRight = UDim.new(0, 6)
+    pad.PaddingBottom = UDim.new(0, 10)
+    pad.Parent = page
+
+    Pages[tabKey] = page
+    return page
+end
+
+local function switchTab(tabKey: string)
+    State.ActiveTab = tabKey
     for key, page in pairs(Pages) do
         page.Visible = (key == tabKey)
     end
     for key, btn in pairs(TabButtons) do
-        if key == tabKey then
-            btn.BackgroundColor3 = Colors.AccentDark
-            btn.TextColor3 = Colors.TextPrimary
-        else
-            btn.BackgroundColor3 = Colors.BgCard
-            btn.TextColor3 = Colors.TextMuted
-        end
+        local isSel = (key == tabKey)
+        btn.BackgroundColor3 = isSel and Color3.fromRGB(44, 38, 24) or Color3.fromRGB(22, 26, 36)
+        btn.TextColor3 = isSel and Color3.fromRGB(255, 220, 105) or Color3.fromRGB(168, 178, 195)
     end
 end
 
-local function CreateSidebarCategoryLabel(titleText, order)
-    local catLbl = CreateElement("TextLabel", {
-        Size = UDim2.new(1, 0, 0, 16),
-        BackgroundTransparency = 1,
-        Text = "  " .. string.upper(titleText),
-        TextColor3 = Colors.Accent,
-        Font = Enum.Font.GothamBlack,
-        TextSize = 9,
-        TextXAlignment = Enum.TextXAlignment.Left,
-        LayoutOrder = order
-    }, Sidebar)
-    return catLbl
-end
-
-local function CreateTab(key, labelText, order)
-    local btn = CreateElement("TextButton", {
-        Size = UDim2.new(1, 0, 0, 30),
-        BackgroundColor3 = Colors.BgCard,
-        Text = "  " .. labelText,
-        TextColor3 = Colors.TextMuted,
-        Font = Enum.Font.GothamSemibold,
-        TextSize = 11,
-        TextXAlignment = Enum.TextXAlignment.Left,
-        LayoutOrder = order
-    }, Sidebar)
-    CreateElement("UICorner", { CornerRadius = UDim.new(0, 6) }, btn)
-
-    local page = CreateElement("ScrollingFrame", {
-        Size = UDim2.new(1, -16, 1, -16),
-        Position = UDim2.new(0, 8, 0, 8),
-        BackgroundTransparency = 1,
-        BorderSizePixel = 0,
-        ScrollBarThickness = 4,
-        ScrollBarImageColor3 = Colors.Accent,
-        CanvasSize = UDim2.new(0, 0, 0, 0),
-        AutomaticCanvasSize = Enum.AutomaticSize.Y,
-        Visible = false
-    }, ContentArea)
-    CreateElement("UIListLayout", {
-        Padding = UDim.new(0, 8),
-        SortOrder = Enum.SortOrder.LayoutOrder
-    }, page)
-    CreateElement("UIPadding", {
-        PaddingBottom = UDim.new(0, 12)
-    }, page)
-
-    TabButtons[key] = btn
-    Pages[key] = page
-
-    TrackConnection(btn.MouseButton1Click:Connect(function()
-        SwitchTab(key)
+local function addTabButton(tabKey: string, label: string, order: number)
+    local btn = Instance.new("TextButton")
+    btn.LayoutOrder = order
+    btn.Size = UDim2.new(0, 136, 0, 34)
+    btn.BackgroundColor3 = (tabKey == State.ActiveTab) and Color3.fromRGB(44, 38, 24) or Color3.fromRGB(22, 26, 36)
+    btn.Font = Enum.Font.GothamSemibold
+    btn.Text = label
+    btn.TextColor3 = (tabKey == State.ActiveTab) and Color3.fromRGB(255, 220, 105) or Color3.fromRGB(168, 178, 195)
+    btn.TextSize = 12
+    btn.Parent = Sidebar
+    Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 8)
+    TabButtons[tabKey] = btn
+    trackConn(btn.MouseButton1Click:Connect(function()
+        switchTab(tabKey)
     end))
-
-    return page
 end
 
--- Structured Navigation Categories Grouped by Purpose
-CreateSidebarCategoryLabel("☃️ Map & Remote Tools", 1)
-local PageExport   = CreateTab("Export",      "1. 4-Pass Map Copy",    2)
-local PageRemotes  = CreateTab("Remotes",     "2. Remote Copy & Spy",  3)
+addTabButton("RemoteCopy", "👑 Remote-Copy", 1)
+addTabButton("AIScripts", "🤖 AI Script Unlocker", 2)
+addTabButton("Scope", "🗂️ Studio Scope", 3)
+addTabButton("Stealth", "👻 Ghost Anti-Detect", 4)
+addTabButton("Logs", "📄 Log & Studio File", 5)
 
-CreateSidebarCategoryLabel("☃️ Player & Visuals", 4)
-local PageMovement = CreateTab("Movement",    "3. Fly & WalkSpeed",    5)
-local PageVisuals  = CreateTab("WorldVisual", "4. Teleport & ESP",     6)
+local PageMain = createPage("RemoteCopy")
+local PageAI = createPage("AIScripts")
+local PageScope = createPage("Scope")
+local PageStealth = createPage("Stealth")
+local PageLogs = createPage("Logs")
 
-CreateSidebarCategoryLabel("☃️ System & Developer", 7)
-local PageTuning   = CreateTab("Tuning",      "5. Scope & Anti-Freeze", 8)
-local PageSecurity = CreateTab("Security",    "6. Anti-Detect Shields", 9)
-local PageLogs     = CreateTab("Logs",        "7. Logs & JSON Config",  10)
-local PageInfo     = CreateTab("Info",        "8. Info & Support Dev",  11)
-
-local function CreateSectionBanner(parent, titleText, subtitleText, order)
-    local box = CreateElement("Frame", {
-        Size = UDim2.new(1, 0, 0, 38),
-        BackgroundColor3 = Colors.BgSidebar,
-        LayoutOrder = order
-    }, parent)
-    CreateElement("UICorner", { CornerRadius = UDim.new(0, 7) }, box)
-    CreateElement("UIStroke", { Color = Colors.AccentDark, Thickness = 1 }, box)
-
-    local bar = CreateElement("Frame", {
-        Size = UDim2.new(0, 3, 0, 22),
-        Position = UDim2.new(0, 8, 0.5, -11),
-        BackgroundColor3 = Colors.Accent,
-        BorderSizePixel = 0
-    }, box)
-    CreateElement("UICorner", { CornerRadius = UDim.new(0, 2) }, bar)
-
-    CreateElement("TextLabel", {
-        Size = UDim2.new(1, -22, 0, 18),
-        Position = UDim2.new(0, 16, 0, 3),
-        BackgroundTransparency = 1,
-        Text = titleText,
-        TextColor3 = Colors.TextPrimary,
-        Font = Enum.Font.GothamBold,
-        TextSize = 12,
-        TextXAlignment = Enum.TextXAlignment.Left
-    }, box)
-
-    CreateElement("TextLabel", {
-        Size = UDim2.new(1, -22, 0, 14),
-        Position = UDim2.new(0, 16, 0, 20),
-        BackgroundTransparency = 1,
-        Text = subtitleText,
-        TextColor3 = Colors.TextMuted,
-        Font = Enum.Font.Gotham,
-        TextSize = 10,
-        TextXAlignment = Enum.TextXAlignment.Left
-    }, box)
-    return box
-end
-
-local function CreateToggleRow(parent, labelText, initialState, order, onChanged)
-    local row = CreateElement("Frame", {
-        Size = UDim2.new(1, 0, 0, 34),
-        BackgroundColor3 = Colors.BgCard,
-        LayoutOrder = order
-    }, parent)
-    CreateElement("UICorner", { CornerRadius = UDim.new(0, 7) }, row)
-
-    CreateElement("TextLabel", {
-        Size = UDim2.new(1, -80, 1, 0),
-        Position = UDim2.new(0, 12, 0, 0),
-        BackgroundTransparency = 1,
-        Text = labelText,
-        TextColor3 = Colors.TextPrimary,
-        Font = Enum.Font.Gotham,
-        TextSize = 12,
-        TextXAlignment = Enum.TextXAlignment.Left
-    }, row)
-
-    local stateVal = (initialState == true)
-    local pill = CreateElement("TextButton", {
-        Size = UDim2.new(0, 56, 0, 22),
-        Position = UDim2.new(1, -66, 0.5, -11),
-        BackgroundColor3 = stateVal and Colors.Success or Colors.Border,
-        Text = stateVal and "ON" or "OFF",
-        TextColor3 = Colors.TextPrimary,
-        Font = Enum.Font.GothamBold,
-        TextSize = 11
-    }, row)
-    CreateElement("UICorner", { CornerRadius = UDim.new(0, 11) }, pill)
-
-    local function SetVisualState(newState)
-        stateVal = (newState == true)
-        pill.BackgroundColor3 = stateVal and Colors.Success or Colors.Border
-        pill.Text = stateVal and "ON" or "OFF"
-    end
-
-    TrackConnection(pill.MouseButton1Click:Connect(function()
-        SetVisualState(not stateVal)
-        SafeCall(onChanged, stateVal)
-    end))
-
-    return row, SetVisualState
-end
-
-local function CreateStepperSlider(parent, labelText, minVal, maxVal, stepVal, initialVal, suffix, order, onChanged)
-    local card = CreateElement("Frame", {
-        Size = UDim2.new(1, 0, 0, 42),
-        BackgroundColor3 = Colors.BgCard,
-        LayoutOrder = order
-    }, parent)
-    CreateElement("UICorner", { CornerRadius = UDim.new(0, 7) }, card)
-
-    local currentVal = initialVal
-    local lbl = CreateElement("TextLabel", {
-        Size = UDim2.new(1, -110, 1, 0),
-        Position = UDim2.new(0, 12, 0, 0),
-        BackgroundTransparency = 1,
-        Text = string.format("%s: %s%s", labelText, tostring(currentVal), suffix or ""),
-        TextColor3 = Colors.TextPrimary,
-        Font = Enum.Font.GothamSemibold,
-        TextSize = 12,
-        TextXAlignment = Enum.TextXAlignment.Left
-    }, card)
-
-    local minusBtn = CreateElement("TextButton", {
-        Size = UDim2.new(0, 32, 0, 26),
-        Position = UDim2.new(1, -78, 0.5, -13),
-        BackgroundColor3 = Colors.BgCardHover,
-        Text = "-",
-        TextColor3 = Colors.TextPrimary,
-        Font = Enum.Font.GothamBold,
-        TextSize = 14
-    }, card)
-    CreateElement("UICorner", { CornerRadius = UDim.new(0, 6) }, minusBtn)
-
-    local plusBtn = CreateElement("TextButton", {
-        Size = UDim2.new(0, 32, 0, 26),
-        Position = UDim2.new(1, -40, 0.5, -13),
-        BackgroundColor3 = Colors.AccentDark,
-        Text = "+",
-        TextColor3 = Colors.TextPrimary,
-        Font = Enum.Font.GothamBold,
-        TextSize = 14
-    }, card)
-    CreateElement("UICorner", { CornerRadius = UDim.new(0, 6) }, plusBtn)
-
-    local function ApplyDelta(delta)
-        local raw = currentVal + delta
-        raw = math.clamp(math.floor((raw / stepVal) + 0.5) * stepVal, minVal, maxVal)
-        raw = tonumber(string.format("%.2f", raw)) or raw
-        currentVal = raw
-        lbl.Text = string.format("%s: %s%s", labelText, tostring(currentVal), suffix or "")
-        SafeCall(onChanged, currentVal)
-    end
-
-    TrackConnection(minusBtn.MouseButton1Click:Connect(function() ApplyDelta(-stepVal) end))
-    TrackConnection(plusBtn.MouseButton1Click:Connect(function() ApplyDelta(stepVal) end))
+local function addSectionCard(parent: Instance, height: number): Frame
+    local card = Instance.new("Frame")
+    card.Size = UDim2.new(1, 0, 0, height)
+    card.BackgroundColor3 = Color3.fromRGB(20, 24, 33)
+    card.BorderSizePixel = 0
+    card.Parent = parent
+    Instance.new("UICorner", card).CornerRadius = UDim.new(0, 9)
+    local st = Instance.new("UIStroke")
+    st.Color = Color3.fromRGB(42, 46, 58)
+    st.Thickness = 1
+    st.Parent = card
     return card
 end
 
--- ============================================================================
--- TAB 1: 4-PASS FULL-MAP EXPORT & REMOTE COPY DASHBOARD
--- ============================================================================
-CreateSectionBanner(PageExport, "4-PASS MAP ARCHITECT & XML EXPORTER", "Decompile Script, Mapping Remote API, AI Server Synth & Export .rbxlx", 1)
+local function addToggleRow(parent: Instance, title: string, desc: string, configKey: string, onChanged: ((boolean) -> ())?)
+    local card = addSectionCard(parent, 48)
+    local lbl = Instance.new("TextLabel")
+    lbl.Size = UDim2.new(1, -72, 0, 20)
+    lbl.Position = UDim2.new(0, 12, 0, 6)
+    lbl.BackgroundTransparency = 1
+    lbl.Font = Enum.Font.GothamSemibold
+    lbl.Text = title
+    lbl.TextColor3 = Color3.fromRGB(235, 240, 250)
+    lbl.TextSize = 12
+    lbl.TextXAlignment = Enum.TextXAlignment.Left
+    lbl.Parent = card
 
-local ControlsRow = CreateElement("Frame", {
-    Size = UDim2.new(1, 0, 0, 36),
-    BackgroundTransparency = 1,
-    LayoutOrder = 2
-}, PageExport)
-CreateElement("UIListLayout", {
-    FillDirection = Enum.FillDirection.Horizontal,
-    Padding = UDim.new(0, 6),
-    SortOrder = Enum.SortOrder.LayoutOrder
-}, ControlsRow)
+    local sub = Instance.new("TextLabel")
+    sub.Size = UDim2.new(1, -72, 0, 16)
+    sub.Position = UDim2.new(0, 12, 0, 26)
+    sub.BackgroundTransparency = 1
+    sub.Font = Enum.Font.Gotham
+    sub.Text = desc
+    sub.TextColor3 = Color3.fromRGB(136, 148, 168)
+    sub.TextSize = 10
+    sub.TextXAlignment = Enum.TextXAlignment.Left
+    sub.Parent = card
 
-local StartFullBtn = CreateElement("TextButton", {
-    Size = UDim2.new(0.42, -4, 1, 0),
-    BackgroundColor3 = Colors.AccentDark,
-    Text = "START FULL 4-PASS COPY",
-    TextColor3 = Colors.TextPrimary,
-    Font = Enum.Font.GothamBold,
-    TextSize = 11,
-    LayoutOrder = 1
-}, ControlsRow)
-CreateElement("UICorner", { CornerRadius = UDim.new(0, 7) }, StartFullBtn)
+    local pill = Instance.new("TextButton")
+    pill.Size = UDim2.new(0, 46, 0, 24)
+    pill.Position = UDim2.new(1, -58, 0.5, -12)
+    pill.Text = ""
+    pill.Parent = card
+    Instance.new("UICorner", pill).CornerRadius = UDim.new(1, 0)
 
-local StartRemoteCopyBtn = CreateElement("TextButton", {
-    Size = UDim2.new(0.32, -4, 1, 0),
-    BackgroundColor3 = Color3.fromRGB(45, 95, 165),
-    Text = "PASS 2+3 REMOTE COPY",
-    TextColor3 = Colors.TextPrimary,
-    Font = Enum.Font.GothamBold,
-    TextSize = 10,
-    LayoutOrder = 2
-}, ControlsRow)
-CreateElement("UICorner", { CornerRadius = UDim.new(0, 7) }, StartRemoteCopyBtn)
+    local knob = Instance.new("Frame")
+    knob.Size = UDim2.new(0, 18, 0, 18)
+    knob.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+    knob.BorderSizePixel = 0
+    knob.Parent = pill
+    Instance.new("UICorner", knob).CornerRadius = UDim.new(1, 0)
 
-local PauseBtn = CreateElement("TextButton", {
-    Size = UDim2.new(0.13, -3, 1, 0),
-    BackgroundColor3 = Colors.Warning,
-    Text = "PAUSE",
-    TextColor3 = Colors.BgMain,
-    Font = Enum.Font.GothamBold,
-    TextSize = 10,
-    LayoutOrder = 3
-}, ControlsRow)
-CreateElement("UICorner", { CornerRadius = UDim.new(0, 7) }, PauseBtn)
+    local function render()
+        local active = Config[configKey] == true
+        pill.BackgroundColor3 = active and Color3.fromRGB(215, 165, 38) or Color3.fromRGB(48, 56, 72)
+        knob.Position = active and UDim2.new(1, -21, 0.5, -9) or UDim2.new(0, 3, 0.5, -9)
+    end
+    render()
 
-local CancelBtn = CreateElement("TextButton", {
-    Size = UDim2.new(0.13, -3, 1, 0),
-    BackgroundColor3 = Colors.Danger,
-    Text = "STOP",
-    TextColor3 = Colors.TextPrimary,
-    Font = Enum.Font.GothamBold,
-    TextSize = 10,
-    LayoutOrder = 4
-}, ControlsRow)
-CreateElement("UICorner", { CornerRadius = UDim.new(0, 7) }, CancelBtn)
-
-TrackConnection(StartFullBtn.MouseButton1Click:Connect(function()
-    StartPipeline("FULL_4_PASS")
-end))
-
-TrackConnection(StartRemoteCopyBtn.MouseButton1Click:Connect(function()
-    StartPipeline("REMOTE_COPY_ONLY")
-end))
-
-TrackConnection(PauseBtn.MouseButton1Click:Connect(function()
-    if not State.IsRunning then return end
-    State.IsPaused = not State.IsPaused
-    PauseBtn.Text = State.IsPaused and "RESUME" or "PAUSE"
-    AddLog("INFO", State.IsPaused and "Pipeline paused safely." or "Pipeline resumed.")
-end))
-
-TrackConnection(CancelBtn.MouseButton1Click:Connect(function()
-    if not State.IsRunning then return end
-    State.IsCancelled = true
-    State.IsPaused = false
-    PauseBtn.Text = "PAUSE"
-    AddLog("WARN", "Cancellation requested; stopping at next checkpoint...")
-end))
-
-local PassUiCards = {}
-for p = 1, 4 do
-    local card = CreateElement("Frame", {
-        Size = UDim2.new(1, 0, 0, 56),
-        BackgroundColor3 = Colors.BgCard,
-        LayoutOrder = p + 2
-    }, PageExport)
-    CreateElement("UICorner", { CornerRadius = UDim.new(0, 7) }, card)
-
-    local titleLbl = CreateElement("TextLabel", {
-        Size = UDim2.new(0.72, 0, 0, 20),
-        Position = UDim2.new(0, 10, 0, 4),
-        BackgroundTransparency = 1,
-        Text = State.PassStatus[p].Name,
-        TextColor3 = Colors.TextPrimary,
-        Font = Enum.Font.GothamBold,
-        TextSize = 12,
-        TextXAlignment = Enum.TextXAlignment.Left
-    }, card)
-
-    local badgeLbl = CreateElement("TextLabel", {
-        Size = UDim2.new(0.25, -10, 0, 18),
-        Position = UDim2.new(0.75, 0, 0, 5),
-        BackgroundColor3 = Colors.BgSidebar,
-        Text = "IDLE 0%",
-        TextColor3 = Colors.TextMuted,
-        Font = Enum.Font.GothamBold,
-        TextSize = 10
-    }, card)
-    CreateElement("UICorner", { CornerRadius = UDim.new(0, 5) }, badgeLbl)
-
-    local detailLbl = CreateElement("TextLabel", {
-        Size = UDim2.new(1, -20, 0, 16),
-        Position = UDim2.new(0, 10, 0, 23),
-        BackgroundTransparency = 1,
-        Text = "Waiting to start...",
-        TextColor3 = Colors.TextMuted,
-        Font = Enum.Font.Gotham,
-        TextSize = 11,
-        TextXAlignment = Enum.TextXAlignment.Left,
-        TextTruncate = Enum.TextTruncate.AtEnd
-    }, card)
-
-    local barBg = CreateElement("Frame", {
-        Size = UDim2.new(1, -20, 0, 6),
-        Position = UDim2.new(0, 10, 1, -11),
-        BackgroundColor3 = Colors.BgSidebar,
-        BorderSizePixel = 0
-    }, card)
-    CreateElement("UICorner", { CornerRadius = UDim.new(0, 3) }, barBg)
-
-    local barFill = CreateElement("Frame", {
-        Size = UDim2.new(0, 0, 1, 0),
-        BackgroundColor3 = Colors.Accent,
-        BorderSizePixel = 0
-    }, barBg)
-    CreateElement("UICorner", { CornerRadius = UDim.new(0, 3) }, barFill)
-
-    PassUiCards[p] = {
-        Title = titleLbl,
-        Badge = badgeLbl,
-        Detail = detailLbl,
-        Fill = barFill
-    }
+    trackConn(pill.MouseButton1Click:Connect(function()
+        local newVal = not (Config[configKey] == true)
+        Config[configKey] = newVal
+        render()
+        saveConfig()
+        if onChanged then
+            onChanged(newVal)
+        end
+    end))
 end
 
-local SummaryCard = CreateElement("TextLabel", {
-    Size = UDim2.new(1, 0, 0, 54),
-    BackgroundColor3 = Colors.BgCard,
-    Text = "Summary: Scripts: 0 | Remotes: 0 | Traps Quarantined: 0 | AI Synth: 0",
-    TextColor3 = Colors.TextPrimary,
-    Font = Enum.Font.GothamSemibold,
-    TextSize = 11,
-    TextWrapped = true,
-    LayoutOrder = 7
-}, PageExport)
-CreateElement("UICorner", { CornerRadius = UDim.new(0, 7) }, SummaryCard)
+local logHistory = {}
+local LogBox: TextLabel
+local function appendLog(msg: string)
+    local stamp = tostring(os.date("%H:%M:%S"))
+    table.insert(logHistory, string.format("[%s] %s", stamp, msg))
+    if #logHistory > 15 then
+        table.remove(logHistory, 1)
+    end
+    if LogBox then
+        LogBox.Text = table.concat(logHistory, "\n")
+    end
+end
 
-OnProgressUpdated = function(passNum, pState, spinner)
-    for p = 1, 4 do
-        local st = State.PassStatus[p]
-        local ui = PassUiCards[p]
-        if st and ui then
-            local pct = math.floor((st.Progress or 0) * 100)
-            ui.Fill.Size = UDim2.new(st.Progress or 0, 0, 1, 0)
-            ui.Detail.Text = st.Detail or ""
+-- ================================================================================
+-- TAB 1: FULL STUDIO REMOTE-COPY DASHBOARD
+-- ================================================================================
+local placeId, placeName = getPlaceInfo()
 
-            if st.Status == "Running" then
-                ui.Badge.Text = string.format("[%s] %d%%", spinner or "*", pct)
-                ui.Badge.TextColor3 = Colors.Accent
-                ui.Fill.BackgroundColor3 = Colors.Accent
-            elseif st.Status == "Completed" then
-                ui.Badge.Text = "DONE 100%"
-                ui.Badge.TextColor3 = Colors.Success
-                ui.Fill.BackgroundColor3 = Colors.Success
-            elseif st.Status == "Skipped" then
-                ui.Badge.Text = "SKIPPED"
-                ui.Badge.TextColor3 = Colors.Warning
-            else
-                ui.Badge.Text = "IDLE 0%"
-                ui.Badge.TextColor3 = Colors.TextMuted
-            end
+local InfoCard = addSectionCard(PageMain, 74)
+createCrownedSkullLogo3D(InfoCard, 56, UDim2.new(0, 10, 0.5, -28))
+
+local PlaceHeader = Instance.new("TextLabel")
+PlaceHeader.Size = UDim2.new(1, -82, 0, 22)
+PlaceHeader.Position = UDim2.new(0, 74, 0, 8)
+PlaceHeader.BackgroundTransparency = 1
+PlaceHeader.Font = Enum.Font.GothamBold
+PlaceHeader.Text = string.format("Target Map: %s (ID: %d)", placeName, placeId)
+PlaceHeader.TextColor3 = Color3.fromRGB(255, 225, 115)
+PlaceHeader.TextSize = 13
+PlaceHeader.TextXAlignment = Enum.TextXAlignment.Left
+PlaceHeader.Parent = InfoCard
+
+local StatusSub = Instance.new("TextLabel")
+StatusSub.Size = UDim2.new(1, -82, 0, 34)
+StatusSub.Position = UDim2.new(0, 74, 0, 30)
+StatusSub.BackgroundTransparency = 1
+StatusSub.Font = Enum.Font.Gotham
+StatusSub.Text = "Menyalin map 3D utuh, Referent/Weld, Attributes, Tags & membongkar seluruh script terkunci ke file .rbxlx siap Roblox Studio."
+StatusSub.TextColor3 = Color3.fromRGB(168, 182, 204)
+StatusSub.TextSize = 10
+StatusSub.TextWrapped = true
+StatusSub.TextXAlignment = Enum.TextXAlignment.Left
+StatusSub.Parent = InfoCard
+
+local ProgCard = addSectionCard(PageMain, 86)
+local ProgLabel = Instance.new("TextLabel")
+ProgLabel.Size = UDim2.new(1, -24, 0, 20)
+ProgLabel.Position = UDim2.new(0, 12, 0, 8)
+ProgLabel.BackgroundTransparency = 1
+ProgLabel.Font = Enum.Font.GothamSemibold
+ProgLabel.Text = "Status: Siap Eksekusi (0%)"
+ProgLabel.TextColor3 = Color3.fromRGB(238, 244, 252)
+ProgLabel.TextSize = 12
+ProgLabel.TextXAlignment = Enum.TextXAlignment.Left
+ProgLabel.Parent = ProgCard
+
+local ProgBg = Instance.new("Frame")
+ProgBg.Size = UDim2.new(1, -24, 0, 12)
+ProgBg.Position = UDim2.new(0, 12, 0, 34)
+ProgBg.BackgroundColor3 = Color3.fromRGB(30, 36, 48)
+ProgBg.BorderSizePixel = 0
+ProgBg.Parent = ProgCard
+Instance.new("UICorner", ProgBg).CornerRadius = UDim.new(1, 0)
+
+local ProgFill = Instance.new("Frame")
+ProgFill.Size = UDim2.new(0, 0, 1, 0)
+ProgFill.BackgroundColor3 = Color3.fromRGB(255, 202, 56)
+ProgFill.BorderSizePixel = 0
+ProgFill.Parent = ProgBg
+Instance.new("UICorner", ProgFill).CornerRadius = UDim.new(1, 0)
+
+local StatsRow = Instance.new("TextLabel")
+StatsRow.Size = UDim2.new(1, -24, 0, 20)
+StatsRow.Position = UDim2.new(0, 12, 0, 54)
+StatsRow.BackgroundTransparency = 1
+StatsRow.Font = Enum.Font.Gotham
+StatsRow.Text = "Instances: 0  |  Parts: 0  |  Models: 0  |  Scripts: 0  |  Ukuran: 0 KB"
+StatsRow.TextColor3 = Color3.fromRGB(148, 165, 188)
+StatsRow.TextSize = 10
+StatsRow.TextXAlignment = Enum.TextXAlignment.Left
+StatsRow.Parent = ProgCard
+
+local ActionRow = Instance.new("Frame")
+ActionRow.Size = UDim2.new(1, 0, 0, 42)
+ActionRow.BackgroundTransparency = 1
+ActionRow.Parent = PageMain
+
+local StartBtn = Instance.new("TextButton")
+StartBtn.Size = UDim2.new(0.72, -4, 1, 0)
+StartBtn.BackgroundColor3 = Color3.fromRGB(205, 152, 28)
+StartBtn.Font = Enum.Font.GothamBold
+StartBtn.Text = "👑 COPY FULL MAP + BONGKAR SEMUA SCRIPT (.RBXLX)"
+StartBtn.TextColor3 = Color3.fromRGB(18, 20, 26)
+StartBtn.TextSize = 11
+StartBtn.Parent = ActionRow
+Instance.new("UICorner", StartBtn).CornerRadius = UDim.new(0, 8)
+
+local StopBtn = Instance.new("TextButton")
+StopBtn.Size = UDim2.new(0.28, -4, 1, 0)
+StopBtn.Position = UDim2.new(0.72, 8, 0, 0)
+StopBtn.BackgroundColor3 = Color3.fromRGB(68, 34, 40)
+StopBtn.Font = Enum.Font.GothamBold
+StopBtn.Text = "■ STOP"
+StopBtn.TextColor3 = Color3.fromRGB(255, 130, 140)
+StopBtn.TextSize = 12
+StopBtn.Parent = ActionRow
+Instance.new("UICorner", StopBtn).CornerRadius = UDim.new(0, 8)
+
+addToggleRow(
+    PageMain,
+    "Auto-Copy Otomatis Saat Masuk Map",
+    "Langsung menyalin map utuh & seluruh script begitu masuk ke server baru",
+    "AutoCopyOnJoin"
+)
+
+addToggleRow(
+    PageMain,
+    "Auto-Requeue Saat Teleport / Pindah Server",
+    "Otomatis memuat ulang Hub jika file AIO disimpan di folder workspace/autoexec",
+    "AutoRequeueTeleport",
+    function(active)
+        if active then
+            registerTeleportPersistence()
+            appendLog("Auto-Requeue Teleport diaktifkan.")
+        end
+    end
+)
+
+-- ================================================================================
+-- TAB 2: AI PINTAR CERDAS PROFESIONAL (6-STAGE SCRIPT UNLOCKER)
+-- ================================================================================
+local AIHeaderCard = addSectionCard(PageAI, 88)
+local AITitle = Instance.new("TextLabel")
+AITitle.Size = UDim2.new(1, -24, 0, 20)
+AITitle.Position = UDim2.new(0, 12, 0, 6)
+AITitle.BackgroundTransparency = 1
+AITitle.Font = Enum.Font.GothamBold
+AITitle.Text = "🤖 BimSakSin AI Core — Pembobol & Pembaca Seluruh Script Map"
+AITitle.TextColor3 = Color3.fromRGB(255, 222, 105)
+AITitle.TextSize = 12
+AITitle.TextXAlignment = Enum.TextXAlignment.Left
+AITitle.Parent = AIHeaderCard
+
+local AIScanBtn = Instance.new("TextButton")
+AIScanBtn.Size = UDim2.new(0.35, -8, 0, 30)
+AIScanBtn.Position = UDim2.new(0, 12, 0, 32)
+AIScanBtn.BackgroundColor3 = Color3.fromRGB(36, 98, 168)
+AIScanBtn.Font = Enum.Font.GothamBold
+AIScanBtn.Text = "🔍 Scan Map + GC"
+AIScanBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+AIScanBtn.TextSize = 10
+AIScanBtn.Parent = AIHeaderCard
+Instance.new("UICorner", AIScanBtn).CornerRadius = UDim.new(0, 7)
+
+local AIUnlockAllBtn = Instance.new("TextButton")
+AIUnlockAllBtn.Size = UDim2.new(0.33, -6, 0, 30)
+AIUnlockAllBtn.Position = UDim2.new(0.35, 8, 0, 32)
+AIUnlockAllBtn.BackgroundColor3 = Color3.fromRGB(185, 132, 24)
+AIUnlockAllBtn.Font = Enum.Font.GothamBold
+AIUnlockAllBtn.Text = "⚡ Bongkar Semua"
+AIUnlockAllBtn.TextColor3 = Color3.fromRGB(18, 20, 26)
+AIUnlockAllBtn.TextSize = 10
+AIUnlockAllBtn.Parent = AIHeaderCard
+Instance.new("UICorner", AIUnlockAllBtn).CornerRadius = UDim.new(0, 7)
+
+local SearchBox = Instance.new("TextBox")
+SearchBox.Size = UDim2.new(0.32, -14, 0, 30)
+SearchBox.Position = UDim2.new(0.68, 6, 0, 32)
+SearchBox.BackgroundColor3 = Color3.fromRGB(28, 34, 46)
+SearchBox.Font = Enum.Font.Gotham
+SearchBox.PlaceholderText = "Cari script..."
+SearchBox.PlaceholderColor3 = Color3.fromRGB(120, 132, 152)
+SearchBox.Text = ""
+SearchBox.TextColor3 = Color3.fromRGB(235, 242, 252)
+SearchBox.TextSize = 11
+SearchBox.ClearTextOnFocus = false
+SearchBox.Parent = AIHeaderCard
+Instance.new("UICorner", SearchBox).CornerRadius = UDim.new(0, 7)
+
+local AICountLabel = Instance.new("TextLabel")
+AICountLabel.Size = UDim2.new(1, -24, 0, 16)
+AICountLabel.Position = UDim2.new(0, 12, 0, 67)
+AICountLabel.BackgroundTransparency = 1
+AICountLabel.Font = Enum.Font.Gotham
+AICountLabel.Text = "Total Script Terdeteksi: 0 (Services + Nil-Parent + Garbage Collector Closures)"
+AICountLabel.TextColor3 = Color3.fromRGB(155, 175, 200)
+AICountLabel.TextSize = 10
+AICountLabel.TextXAlignment = Enum.TextXAlignment.Left
+AICountLabel.Parent = AIHeaderCard
+
+local ScriptListCard = addSectionCard(PageAI, 126)
+local ScriptScroll = Instance.new("ScrollingFrame")
+ScriptScroll.Size = UDim2.new(1, -12, 1, -12)
+ScriptScroll.Position = UDim2.new(0, 6, 0, 6)
+ScriptScroll.BackgroundTransparency = 1
+ScriptScroll.BorderSizePixel = 0
+ScriptScroll.ScrollBarThickness = 4
+ScriptScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+ScriptScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+ScriptScroll.Parent = ScriptListCard
+
+local ScriptListLayout = Instance.new("UIListLayout")
+ScriptListLayout.Padding = UDim.new(0, 4)
+ScriptListLayout.SortOrder = Enum.SortOrder.LayoutOrder
+ScriptListLayout.Parent = ScriptScroll
+
+local AIViewerCard = addSectionCard(PageAI, 218)
+local AIReportBox = Instance.new("TextLabel")
+AIReportBox.Size = UDim2.new(1, -20, 0, 74)
+AIReportBox.Position = UDim2.new(0, 10, 0, 6)
+AIReportBox.BackgroundColor3 = Color3.fromRGB(15, 20, 30)
+AIReportBox.Font = Enum.Font.Gotham
+AIReportBox.Text = "🤖 AI Diagnostic: Klik script mana pun di daftar untuk dibongkar, didekompilasi, dan dianalisis."
+AIReportBox.TextColor3 = Color3.fromRGB(130, 235, 190)
+AIReportBox.TextSize = 10
+AIReportBox.TextWrapped = true
+AIReportBox.TextXAlignment = Enum.TextXAlignment.Left
+AIReportBox.TextYAlignment = Enum.TextYAlignment.Top
+AIReportBox.Parent = AIViewerCard
+Instance.new("UICorner", AIReportBox).CornerRadius = UDim.new(0, 6)
+
+local CodeScroll = Instance.new("ScrollingFrame")
+CodeScroll.Size = UDim2.new(1, -20, 0, 94)
+CodeScroll.Position = UDim2.new(0, 10, 0, 84)
+CodeScroll.BackgroundColor3 = Color3.fromRGB(10, 13, 19)
+CodeScroll.BorderSizePixel = 0
+CodeScroll.ScrollBarThickness = 4
+CodeScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+CodeScroll.AutomaticCanvasSize = Enum.AutomaticSize.XY
+CodeScroll.Parent = AIViewerCard
+Instance.new("UICorner", CodeScroll).CornerRadius = UDim.new(0, 6)
+
+local CodeViewerText = Instance.new("TextBox")
+CodeViewerText.Size = UDim2.new(1, 0, 0, 94)
+CodeViewerText.AutomaticSize = Enum.AutomaticSize.XY
+CodeViewerText.BackgroundTransparency = 1
+CodeViewerText.Font = Enum.Font.Code
+CodeViewerText.MultiLine = true
+CodeViewerText.TextWrapped = false
+CodeViewerText.TextEditable = false
+CodeViewerText.ClearTextOnFocus = false
+CodeViewerText.Text = "-- Hasil pembongkaran kode sumber script akan tampil lengkap di sini..."
+CodeViewerText.TextColor3 = Color3.fromRGB(224, 236, 250)
+CodeViewerText.TextSize = 11
+CodeViewerText.TextXAlignment = Enum.TextXAlignment.Left
+CodeViewerText.TextYAlignment = Enum.TextYAlignment.Top
+CodeViewerText.Parent = CodeScroll
+
+local CopyScriptBtn = Instance.new("TextButton")
+CopyScriptBtn.Size = UDim2.new(0.48, -6, 0, 26)
+CopyScriptBtn.Position = UDim2.new(0, 10, 1, -32)
+CopyScriptBtn.BackgroundColor3 = Color3.fromRGB(36, 56, 84)
+CopyScriptBtn.Font = Enum.Font.GothamSemibold
+CopyScriptBtn.Text = "📋 Copy Isi Script"
+CopyScriptBtn.TextColor3 = Color3.fromRGB(145, 215, 255)
+CopyScriptBtn.TextSize = 11
+CopyScriptBtn.Parent = AIViewerCard
+Instance.new("UICorner", CopyScriptBtn).CornerRadius = UDim.new(0, 6)
+
+local SaveSingleScriptBtn = Instance.new("TextButton")
+SaveSingleScriptBtn.Size = UDim2.new(0.52, -14, 0, 26)
+SaveSingleScriptBtn.Position = UDim2.new(0.48, 4, 1, -32)
+SaveSingleScriptBtn.BackgroundColor3 = Color3.fromRGB(34, 128, 92)
+SaveSingleScriptBtn.Font = Enum.Font.GothamSemibold
+SaveSingleScriptBtn.Text = "💾 Export Script ke .Lua"
+SaveSingleScriptBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+SaveSingleScriptBtn.TextSize = 11
+SaveSingleScriptBtn.Parent = AIViewerCard
+Instance.new("UICorner", SaveSingleScriptBtn).CornerRadius = UDim.new(0, 6)
+
+addToggleRow(PageAI, "AI Deep Garbage Collector (getgc) Script Harvester", "Menemukan script yang sudah dihapus/hancur namun masih aktif di memori Lua", "AIDeepGCScan")
+addToggleRow(PageAI, "AI VM Closure, Upvalue & Bytecode Reconstructor", "Membongkar isi script terkunci dari constants, upvalues & bytecode biner", "AIBytecodeReconstruction")
+addToggleRow(PageAI, "AI Smart Deobfuscator & Auto-Format Luau", "Terjemahkan string hex/desimal tersembunyi & rapikan kode satu baris", "AIAutoDeobfuscate")
+
+local function renderScriptCatalog()
+    for _, child in ipairs(ScriptScroll:GetChildren()) do
+        if child:IsA("TextButton") then
+            child:Destroy()
         end
     end
 
-    SummaryCard.Text = string.format(
-        "Scripts: %d (Brain Unlocked: %d) | Remotes: %d (Traps: %d) | Cloned Behaviors: %d | Instances: %d | File: %s",
-        State.Stats.ScriptsDecompiled,
-        State.Stats.ScriptsUnlockedByBrain,
-        State.Stats.RemotesMapped,
-        State.Stats.HoneypotsQuarantined,
-        State.Stats.BehaviorsReplicated,
-        State.Stats.InstancesExported,
-        State.Stats.LastExportFile
+    local q = SearchBox.Text:lower()
+    local shown = 0
+    for idx, entry in ipairs(State.ScriptCatalog) do
+        local matchQuery = (#q == 0)
+            or entry.Name:lower():find(q, 1, true)
+            or entry.FullPath:lower():find(q, 1, true)
+            or entry.ClassName:lower():find(q, 1, true)
+            or entry.OriginCategory:lower():find(q, 1, true)
+
+        if matchQuery then
+            shown += 1
+            if shown <= 140 then
+                local rowBtn = Instance.new("TextButton")
+                rowBtn.LayoutOrder = idx
+                rowBtn.Size = UDim2.new(1, -6, 0, 26)
+                rowBtn.BackgroundColor3 = (State.SelectedScriptEntry == entry)
+                    and Color3.fromRGB(48, 44, 28)
+                    or Color3.fromRGB(25, 30, 41)
+                rowBtn.Font = Enum.Font.Gotham
+                local statusBadge = entry.CachedSource and "✓" or "•"
+                local tag = entry.IsNilParented and "[NIL/GC]" or ("[" .. entry.ClassName .. "]")
+                rowBtn.Text = string.format("  %s %s %s  —  %s", statusBadge, tag, entry.Name, entry.FullPath)
+                rowBtn.TextColor3 = entry.IsNilParented
+                    and Color3.fromRGB(255, 200, 105)
+                    or Color3.fromRGB(220, 230, 246)
+                rowBtn.TextSize = 10
+                rowBtn.TextXAlignment = Enum.TextXAlignment.Left
+                rowBtn.TextTruncate = Enum.TextTruncate.AtEnd
+                rowBtn.Parent = ScriptScroll
+                Instance.new("UICorner", rowBtn).CornerRadius = UDim.new(0, 5)
+
+                trackConn(rowBtn.MouseButton1Click:Connect(function()
+                    State.SelectedScriptEntry = entry
+                    AIReportBox.Text = "⏳ AI sedang membongkar, mendekripsi & menganalisis: " .. entry.FullPath .. "..."
+                    task.spawn(function()
+                        local code, report, method = AICore.OpenScript(entry)
+                        AIReportBox.Text = report
+                        CodeViewerText.Text = code
+                        appendLog(string.format("AI membuka '%s' via %s", entry.Name, method))
+                        renderScriptCatalog()
+                    end)
+                end))
+            end
+        end
+    end
+    AICountLabel.Text = string.format("Total Script Map: %d | Ditampilkan: %d (Klik script untuk dibuka AI)", #State.ScriptCatalog, shown)
+end
+
+trackConn(AIScanBtn.MouseButton1Click:Connect(function()
+    if State.IsScanningScripts then return end
+    State.IsScanningScripts = true
+    AIScanBtn.Text = "⏳ Memindai..."
+    task.spawn(function()
+        local list = scanAllScriptsInMap(function(_, status)
+            AICountLabel.Text = status
+        end)
+        State.TotalScripts = #list
+        renderScriptCatalog()
+        appendLog(string.format("AI Scanner mendeteksi %d script (termasuk Nil & GC)!", #list))
+        AIScanBtn.Text = "🔍 Scan Map + GC"
+        State.IsScanningScripts = false
+    end)
+end))
+
+trackConn(AIUnlockAllBtn.MouseButton1Click:Connect(function()
+    if State.IsScanningScripts then return end
+    State.IsScanningScripts = true
+    AIUnlockAllBtn.Text = "⏳ Membongkar..."
+    task.spawn(function()
+        if #State.ScriptCatalog == 0 then
+            scanAllScriptsInMap()
+        end
+        ensureFolders()
+        local _, pName = getPlaceInfo()
+        local outDir = string.format("%s/%s_Unlocked_%s", AI_EXPORT_FOLDER, pName, tostring(os.date("%H%M%S")))
+        if Env.makefolder and Env.isfolder then
+            pcall(function()
+                if not Env.isfolder(outDir) then Env.makefolder(outDir) end
+            end)
+        end
+
+        for i, entry in ipairs(State.ScriptCatalog) do
+            local code, report = AICore.OpenScript(entry)
+            if Env.writefile then
+                local fname = string.format("%03d_%s_%s.lua", i, entry.ClassName, sanitizeFileName(entry.Name))
+                pcall(Env.writefile, outDir .. "/" .. fname, string.format("--[[\n%s\nPath: %s\n]]\n\n%s", report, entry.FullPath, code))
+            end
+            if i % 6 == 0 then
+                AICountLabel.Text = string.format("AI Membongkar & Mengekspor Script: %d / %d", i, #State.ScriptCatalog)
+                task.wait()
+            end
+        end
+        renderScriptCatalog()
+        State.LastSavedFile = outDir
+        appendLog(string.format("SELESAI: %d script dibongkar ke %s", #State.ScriptCatalog, outDir))
+        AIUnlockAllBtn.Text = "⚡ Bongkar Semua"
+        State.IsScanningScripts = false
+    end)
+end))
+
+trackConn(SearchBox:GetPropertyChangedSignal("Text"):Connect(function()
+    renderScriptCatalog()
+end))
+
+trackConn(CopyScriptBtn.MouseButton1Click:Connect(function()
+    if Env.setclipboard and #CodeViewerText.Text > 0 then
+        pcall(Env.setclipboard, CodeViewerText.Text)
+        appendLog("Isi script disalin ke clipboard!")
+    end
+end))
+
+trackConn(SaveSingleScriptBtn.MouseButton1Click:Connect(function()
+    local entry = State.SelectedScriptEntry
+    if not entry then
+        appendLog("Pilih script terlebih dahulu untuk diekspor.")
+        return
+    end
+    ensureFolders()
+    local code = AICore.OpenScript(entry)
+    local outPath = string.format("%s/%s_%s.lua", AI_EXPORT_FOLDER, entry.ClassName, sanitizeFileName(entry.Name))
+    if Env.writefile then
+        local ok = pcall(Env.writefile, outPath, code)
+        if ok then
+            State.LastSavedFile = outPath
+            appendLog("Script diekspor ke: " .. outPath)
+        end
+    end
+end))
+
+-- ================================================================================
+-- TAB 3: ROBLOX STUDIO SCOPE & FIDELITY SETTINGS
+-- ================================================================================
+addToggleRow(PageScope, "Salin Workspace 3D, Referent & Welds", "Menyalin Models, PrimaryPart, Parts, MeshParts, Welds, Beams & Particles", "IncludeWorkspace")
+addToggleRow(PageScope, "Salin Terrain & Properti Air", "Menyalin WaterColor, WaterWaveSize, WaterReflectance & Decoration Terrain", "IncludeTerrain")
+addToggleRow(PageScope, "Salin Lighting, Sky & Post-Processing", "Menyalin Atmosphere, Sky, SunRays, Bloom, ColorCorrection & pencahayaan", "IncludeLighting")
+addToggleRow(PageScope, "Salin ReplicatedStorage & ReplicatedFirst", "Menyalin seluruh folder aset, Remotes & ModuleScript original", "IncludeReplicatedStorage")
+addToggleRow(PageScope, "Salin StarterGui, StarterPack & StarterPlayer", "Menyalin antarmuka UI lengkap, Tools & StarterScripts tertata rapi", "IncludeStarterGui")
+addToggleRow(PageScope, "Sertakan Studio Attributes & CollectionService Tags", "Menyimpan seluruh Custom Attributes & Tags ke format biner Roblox Studio", "SerializeAttributesAndTags")
+addToggleRow(PageScope, "Sertakan Nil-Parent & GC Scripts di ServerStorage", "Menempatkan script tersembunyi ke folder rapi di dalam file .rbxlx", "IncludePlayerAndNilScripts")
+
+-- ================================================================================
+-- TAB 4: GHOST ANTI-DETECT & ANTI-FREEZE PROTECTION
+-- ================================================================================
+addToggleRow(PageStealth, "Ghost Stealth Container (gethui + Random GUID)", "Menyembunyikan UI & session token dari pemindaian _G dan CoreGui", "StealthMode")
+addToggleRow(PageStealth, "Hybrid Native saveinstance() Mode", "Gunakan fungsi native executor jika diinginkan, atau Studio Serializer v6", "PreferNativeSaveInstance")
+
+local PerfCard = addSectionCard(PageStealth, 102)
+local PerfTitle = Instance.new("TextLabel")
+PerfTitle.Size = UDim2.new(1, -24, 0, 20)
+PerfTitle.Position = UDim2.new(0, 12, 0, 8)
+PerfTitle.BackgroundTransparency = 1
+PerfTitle.Font = Enum.Font.GothamSemibold
+PerfTitle.Text = "Arsitektur Keamanan Ghost Stealth & All-in-One v6.1:"
+PerfTitle.TextColor3 = Color3.fromRGB(255, 220, 105)
+PerfTitle.TextSize = 12
+PerfTitle.TextXAlignment = Enum.TextXAlignment.Left
+PerfTitle.Parent = PerfCard
+
+local PerfDesc = Instance.new("TextLabel")
+PerfDesc.Size = UDim2.new(1, -24, 0, 68)
+PerfDesc.Position = UDim2.new(0, 12, 0, 28)
+PerfDesc.BackgroundTransparency = 1
+PerfDesc.Font = Enum.Font.Gotham
+PerfDesc.Text = "• Single-File All-in-One: Auto-Loader, Teleport Re-Queue, 3D Skull & AI Core dalam 1 file.\n• Zero _G / shared Leak: Tidak meninggalkan jejak variabel global yang bisa dipindai pemilik map.\n• Zero Console & Error Leak: Tanpa print/warn dan 100% pcall-isolated dari ScriptContext.Error.\n• 6ms Frame-Budget Engine: Menjaga FPS tetap 60 FPS agar detektor lag-spike tidak pernah aktif."
+PerfDesc.TextColor3 = Color3.fromRGB(168, 182, 204)
+PerfDesc.TextSize = 10
+PerfDesc.TextWrapped = true
+PerfDesc.TextXAlignment = Enum.TextXAlignment.Left
+PerfDesc.Parent = PerfCard
+
+-- ================================================================================
+-- TAB 5: LOG & ROBLOX STUDIO FILE PATH
+-- ================================================================================
+local LogCard = addSectionCard(PageLogs, 250)
+LogBox = Instance.new("TextLabel")
+LogBox.Size = UDim2.new(1, -20, 1, -20)
+LogBox.Position = UDim2.new(0, 10, 0, 10)
+LogBox.BackgroundTransparency = 1
+LogBox.Font = Enum.Font.Code
+LogBox.Text = "[BimSakSin Hub AIO v6.1] Siap. Tekan RightShift untuk sembunyikan/tampilkan panel."
+LogBox.TextColor3 = Color3.fromRGB(215, 232, 210)
+LogBox.TextSize = 11
+LogBox.TextWrapped = true
+LogBox.TextXAlignment = Enum.TextXAlignment.Left
+LogBox.TextYAlignment = Enum.TextYAlignment.Top
+LogBox.Parent = LogCard
+
+local CopyPathBtn = Instance.new("TextButton")
+CopyPathBtn.Size = UDim2.new(1, 0, 0, 34)
+CopyPathBtn.BackgroundColor3 = Color3.fromRGB(44, 38, 24)
+CopyPathBtn.Font = Enum.Font.GothamSemibold
+CopyPathBtn.Text = "📋 Salin Lokasi File .RBXLX Studio ke Clipboard"
+CopyPathBtn.TextColor3 = Color3.fromRGB(255, 220, 105)
+CopyPathBtn.TextSize = 12
+CopyPathBtn.Parent = PageLogs
+Instance.new("UICorner", CopyPathBtn).CornerRadius = UDim.new(0, 8)
+
+trackConn(CopyPathBtn.MouseButton1Click:Connect(function()
+    if Env.setclipboard then
+        pcall(Env.setclipboard, State.LastSavedFile)
+        appendLog("Path file Studio disalin: " .. State.LastSavedFile)
+    else
+        appendLog("Lokasi file: " .. State.LastSavedFile)
+    end
+end))
+
+-- ================================================================================
+-- 9. CORE TWO-PASS STUDIO .RBXLX & WHOLE-MAP SCRIPT ENGINE
+-- ================================================================================
+local function updateDashboard(pct: number, statusText: string)
+    local clamped = math.clamp(pct, 0, 1)
+    ProgLabel.Text = string.format("Status: %s (%d%%)", statusText, math.floor(clamped * 100))
+    ProgFill.Size = UDim2.new(clamped, 0, 1, 0)
+    StatsRow.Text = string.format(
+        "Instances: %d  |  Parts: %d  |  Models: %d  |  Scripts: %d  |  Ukuran: %.1f KB",
+        State.TotalScanned,
+        State.TotalParts,
+        State.TotalModels,
+        State.TotalScripts,
+        State.TotalBytes / 1024
     )
 end
 
--- ============================================================================
--- TAB 2: REMOTE COPY & LIVE SPY EXPLORER (MANUAL START + HONEYPOT-SAFE)
--- ============================================================================
-CreateSectionBanner(PageRemotes, "REMOTE COPY & LIVE TRAFFIC SPY", "Standby otomatis saat masuk map — klik tombol di bawah untuk mulai merekam", 1)
+local function serializeSingleInstanceProperties(
+    xmlBuf: {string},
+    inst: Instance,
+    refMap: {[Instance]: string},
+    scriptLookup: {[Instance]: ScriptEntry}
+)
+    table.insert(xmlBuf, string.format('<string name="Name">%s</string>', escapeXml(inst.Name)))
 
-local ToggleRemoteCaptureBtn = CreateElement("TextButton", {
-    Size = UDim2.new(1, 0, 0, 36),
-    BackgroundColor3 = Color3.fromRGB(24, 154, 84),
-    Text = "▶ MULAI REMOTE COPY (STANDBY - TIDAK OTOMATIS)",
-    TextColor3 = Colors.TextPrimary,
-    Font = Enum.Font.GothamBold,
-    TextSize = 12,
-    LayoutOrder = 2
-}, PageRemotes)
-CreateElement("UICorner", { CornerRadius = UDim.new(0, 7) }, ToggleRemoteCaptureBtn)
-
-local SetRemoteSpyToggleVisual = nil
-
-local function RefreshRemoteCopyControls()
-    local isActive = (State.IsRemoteCopyActive == true)
-    Config.LiveRemoteSpy = isActive
-
-    if isActive then
-        ToggleRemoteCaptureBtn.BackgroundColor3 = Colors.Danger
-        ToggleRemoteCaptureBtn.Text = "⏹ STOP REMOTE COPY (SEDANG MEREMOTE)"
-        HeartbeatBadge.Text = string.format("REMOTE: AKTIF [%dms]", Config.FrameBudgetMs)
-        HeartbeatBadge.TextColor3 = Colors.Success
-    else
-        ToggleRemoteCaptureBtn.BackgroundColor3 = Color3.fromRGB(24, 154, 84)
-        ToggleRemoteCaptureBtn.Text = "▶ MULAI REMOTE COPY (STANDBY - TIDAK OTOMATIS)"
-        HeartbeatBadge.Text = string.format("REMOTE: STANDBY [%dms]", Config.FrameBudgetMs)
-        HeartbeatBadge.TextColor3 = Colors.Warning
-    end
-
-    if type(SetRemoteSpyToggleVisual) == "function" then
-        SetRemoteSpyToggleVisual(isActive)
-    end
-end
-
-local function SetRemoteCopyActive(enableState)
-    local nextState = (enableState == true)
-    if State.IsRemoteCopyActive == nextState then
-        RefreshRemoteCopyControls()
-        return
-    end
-    State.IsRemoteCopyActive = nextState
-    Config.LiveRemoteSpy = nextState
-    RefreshRemoteCopyControls()
-    if nextState then
-        if Config.ZeroMetamethodMode then
-            InstallDirectRemoteMethodHooks()
-        else
-            InstallSecurityAndRemoteHooks()
+    -- Serialize Custom Attributes & CollectionService Tags for authentic Roblox Studio fidelity
+    if Config.SerializeAttributesAndTags then
+        local attrB64 = serializeAttributesBinary(inst)
+        if attrB64 then
+            table.insert(xmlBuf, string.format('<BinaryString name="AttributesSerialize">%s</BinaryString>', attrB64))
         end
-        AddLog("INFO", "[Remote Copy] Live Remote Capture + Smart Brain Auto-Reader DIMULAI!")
-        if Config.AutoRunFullCopyOnRemoteStart and not State.IsRunning then
-            AddLog("INFO", "[Smart Brain] Membaca keseluruhan map, part, property & membuka/meniru script ke .rbxlx...")
-            StartPipeline("REMOTE_COPY_ONLY")
-        end
-    else
-        AddLog("INFO", "[Remote Copy] Live Remote Capture DIHENTIKAN (Standby).")
-    end
-end
-
-TrackConnection(ToggleRemoteCaptureBtn.MouseButton1Click:Connect(function()
-    SetRemoteCopyActive(not State.IsRemoteCopyActive)
-end))
-
-local _, setSpyToggle = CreateToggleRow(PageRemotes, "Status Live Remote Spy (Manual Start Only)", Config.LiveRemoteSpy, 3, function(v)
-    SetRemoteCopyActive(v)
-end)
-SetRemoteSpyToggleVisual = setSpyToggle
-
-CreateToggleRow(PageRemotes, "Skills Otak Pintar Otomatis (Buka & Tiru Script Terkunci)", Config.SmartBrainAutoUnlock, 4, function(v)
-    Config.SmartBrainAutoUnlock = v
-    Config.SmartBrainBehaviorClone = v
-end)
-
-CreateToggleRow(PageRemotes, "Auto Full-Map & Script Copy (.rbxlx) Saat Mulai Remote Copy", Config.AutoRunFullCopyOnRemoteStart, 5, function(v)
-    Config.AutoRunFullCopyOnRemoteStart = v
-end)
-
-local RemoteTopActions = CreateElement("Frame", {
-    Size = UDim2.new(1, 0, 0, 32),
-    BackgroundTransparency = 1,
-    LayoutOrder = 6
-}, PageRemotes)
-CreateElement("UIListLayout", {
-    FillDirection = Enum.FillDirection.Horizontal,
-    Padding = UDim.new(0, 6)
-}, RemoteTopActions)
-
-local CopyAllRemotesBtn = CreateElement("TextButton", {
-    Size = UDim2.new(0.5, -3, 1, 0),
-    BackgroundColor3 = Colors.AccentDark,
-    Text = "COPY SAFE REMOTES (TRAPS EXCLUDED)",
-    TextColor3 = Colors.TextPrimary,
-    Font = Enum.Font.GothamBold,
-    TextSize = 10
-}, RemoteTopActions)
-CreateElement("UICorner", { CornerRadius = UDim.new(0, 6) }, CopyAllRemotesBtn)
-
-local ClearRemotesBtn = CreateElement("TextButton", {
-    Size = UDim2.new(0.5, -3, 1, 0),
-    BackgroundColor3 = Colors.BgCardHover,
-    Text = "CLEAR SPY BUFFER",
-    TextColor3 = Colors.TextPrimary,
-    Font = Enum.Font.GothamBold,
-    TextSize = 11
-}, RemoteTopActions)
-CreateElement("UICorner", { CornerRadius = UDim.new(0, 6) }, ClearRemotesBtn)
-
-local RemoteListBox = CreateElement("ScrollingFrame", {
-    Size = UDim2.new(1, 0, 0, 190),
-    BackgroundColor3 = Colors.BgCard,
-    BorderSizePixel = 0,
-    ScrollBarThickness = 4,
-    CanvasSize = UDim2.new(0, 0, 0, 0),
-    AutomaticCanvasSize = Enum.AutomaticSize.Y,
-    LayoutOrder = 7
-}, PageRemotes)
-CreateElement("UICorner", { CornerRadius = UDim.new(0, 7) }, RemoteListBox)
-CreateElement("UIListLayout", { Padding = UDim.new(0, 4) }, RemoteListBox)
-CreateElement("UIPadding", { PaddingTop = UDim.new(0, 6), PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 6) }, RemoteListBox)
-
-OnRemoteAdded = function(entry)
-    local children = RemoteListBox:GetChildren()
-    local rowCount = 0
-    local oldestRow = nil
-    for _, ch in ipairs(children) do
-        if ch:IsA("TextButton") then
-            rowCount = rowCount + 1
-            if not oldestRow then oldestRow = ch end
+        local tagsB64 = serializeTagsBinary(inst)
+        if tagsB64 then
+            table.insert(xmlBuf, string.format('<BinaryString name="Tags">%s</BinaryString>', tagsB64))
         end
     end
-    if rowCount >= 60 and oldestRow then
-        oldestRow:Destroy()
-    end
 
-    local labelPrefix = entry.IsHoneypot and "[TRAP-WARN] " or ""
-    local rowBtn = CreateElement("TextButton", {
-        Size = UDim2.new(1, 0, 0, 28),
-        BackgroundColor3 = entry.IsHoneypot and Color3.fromRGB(65, 28, 35) or Colors.BgSidebar,
-        Text = string.format(" %s[%s] %s (%s) -> Click to Copy", labelPrefix, entry.Time, entry.Name, entry.Method),
-        TextColor3 = entry.IsHoneypot and Colors.Warning or Colors.TextPrimary,
-        Font = Enum.Font.Code,
-        TextSize = 11,
-        TextXAlignment = Enum.TextXAlignment.Left,
-        TextTruncate = Enum.TextTruncate.AtEnd
-    }, RemoteListBox)
-    CreateElement("UICorner", { CornerRadius = UDim.new(0, 5) }, rowBtn)
-
-    TrackConnection(rowBtn.MouseButton1Click:Connect(function()
-        if type(SafeEnv.setclipboard) == "function" then
-            SafeEnv.setclipboard(entry.CallCode)
-            AddLog("INFO", "Copied remote call: " .. entry.CallCode)
-        else
-            AddLog("INFO", "Remote call: " .. entry.CallCode)
-        end
-    end))
-end
-
-TrackConnection(CopyAllRemotesBtn.MouseButton1Click:Connect(function()
-    local dump = {}
-    local skippedTraps = 0
-    for _, r in ipairs(State.MappedRemotes) do
-        if r.IsHoneypot then
-            skippedTraps = skippedTraps + 1
-            table.insert(dump, string.format("-- [QUARANTINED ANTI-CHEAT TRAP: %s] %s (Skipped for safety)", tostring(r.TrapReason), r.Path))
-        else
-            local sample = (r.PayloadMeta and r.PayloadMeta.SampleSnippet) or ("game." .. r.Path .. ":FireServer()")
-            table.insert(dump, string.format("-- [%s] %s\n%s", r.ClassName, r.Path, sample))
-        end
-    end
-    local text = (#dump > 0) and table.concat(dump, "\n\n") or "-- No remotes mapped yet. Run Pass 2 or Full 4-Pass first."
-    if type(SafeEnv.setclipboard) == "function" then
-        SafeEnv.setclipboard(text)
-        AddLog("INFO", string.format("Copied %d remotes (%d traps neutralized).", #dump, skippedTraps))
-    else
-        AddLog("WARN", "setclipboard unavailable on this executor.")
-    end
-end))
-
-TrackConnection(ClearRemotesBtn.MouseButton1Click:Connect(function()
-    State.RemoteLogs = {}
-    for _, ch in ipairs(RemoteListBox:GetChildren()) do
-        if ch:IsA("TextButton") then
-            ch:Destroy()
-        end
-    end
-    AddLog("INFO", "Cleared live Remote Spy buffer.")
-end))
-
--- ============================================================================
--- TAB 5: MAP SCOPE & ANTI-FREEZE FRAME TUNING
--- ============================================================================
-CreateSectionBanner(PageTuning, "ENGINE PERFORMANCE & ANTI-FREEZE TUNING", "Atur batas kerja CPU per frame, timeout watchdog & skala tampilan", 1)
-
-CreateStepperSlider(PageTuning, "Frame Budget (Lower = Smoother FPS)", 3, 20, 1, Config.FrameBudgetMs, "ms", 2, function(val)
-    Config.FrameBudgetMs = val
-    RefreshRemoteCopyControls()
-end)
-
-CreateStepperSlider(PageTuning, "Watchdog Skip Timeout (Per Item)", 0.5, 4.0, 0.25, Config.WatchdogTimeout, "s", 3, function(val)
-    Config.WatchdogTimeout = val
-end)
-
-CreateStepperSlider(PageTuning, "UI Scale", 0.75, 1.35, 0.05, Config.UiScale, "x", 4, function(val)
-    Config.UiScale = val
-    UiScaleObj.Scale = val
-end)
-
-CreateSectionBanner(PageTuning, "PIPELINE PASS & SERVICE SCOPE FILTERS", "Pilih tahapan Pass dan service Roblox yang ikut dipindai", 5)
-
-CreateToggleRow(PageTuning, "Enable Pass 1 (Decompile Client & Module Scripts)", Config.EnablePass1, 6, function(v) Config.EnablePass1 = v end)
-CreateToggleRow(PageTuning, "Enable Pass 2 (Remote Copy & API Mapping)", Config.EnablePass2, 7, function(v) Config.EnablePass2 = v end)
-CreateToggleRow(PageTuning, "Enable Pass 3 (Smart AI Server Script Synth)", Config.SmartAISynth, 8, function(v)
-    Config.SmartAISynth = v
-    Config.EnablePass3 = v
-end)
-CreateToggleRow(PageTuning, "Enable Pass 4 (Full-Map .rbxlx XML Export)", Config.EnablePass4, 9, function(v) Config.EnablePass4 = v end)
-
-local orderCounter = 10
-for svcName, enabled in pairs(Config.Services) do
-    CreateToggleRow(PageTuning, "Service Scope: " .. svcName, enabled, orderCounter, function(v)
-        Config.Services[svcName] = v
-    end)
-    orderCounter = orderCounter + 1
-end
-
--- ============================================================================
--- TAB 6: MULTI-LAYER ANTI-DETECT & PER-MAP ANTI-SECURITY GUARDS
--- ============================================================================
-CreateSectionBanner(PageSecurity, "ANTI-DETECT & STEALTH PROTECTION SHIELDS", "Perlindungan otomatis terhadap detektor __namecall, honeypot & scan GUI", 1)
-
-CreateToggleRow(PageSecurity, "Zero-Metamethod Mode (Bypass namecallInstance Detector)", Config.ZeroMetamethodMode, 2, function(v)
-    Config.ZeroMetamethodMode = v
-    if v then
-        AddLog("INFO", "[Anti-Detect] Zero-Metamethod Mode ON (re-execute jika sebelumnya __namecall sempat terpasang).")
-    else
-        InstallSecurityAndRemoteHooks()
-    end
-end)
-CreateToggleRow(PageSecurity, "Remote Honeypot & Anti-Cheat Trap Quarantine", Config.HoneypotFilter, 3, function(v)
-    Config.HoneypotFilter = v
-end)
-CreateToggleRow(PageSecurity, "cloneref Weak-Table Reference Isolation", Config.UseCloneRef, 4, function(v)
-    Config.UseCloneRef = v
-end)
-CreateToggleRow(PageSecurity, "Stealth GUI Mounting (gethui + Opaque Random Name)", Config.StealthGui, 5, function(v)
-    Config.StealthGui = v
-end)
-CreateToggleRow(PageSecurity, "Legacy __namecall Kick Guard (Off by default - Risky)", Config.AntiKick, 6, function(v)
-    Config.AntiKick = v
-end)
-CreateToggleRow(PageSecurity, "Legacy __namecall Teleport Guard (Off by default - Risky)", Config.BlockForcedTeleport, 7, function(v)
-    Config.BlockForcedTeleport = v
-end)
-
-local DiagCard = CreateElement("TextLabel", {
-    Size = UDim2.new(1, 0, 0, 145),
-    AutomaticSize = Enum.AutomaticSize.Y,
-    BackgroundColor3 = Colors.BgCard,
-    Text = string.format(
-        "%s (%s) — Security Status:\n• Zero-Metamethod Bypass (namecallInstance Safe): %s\n• __namecall Hook Status: DISABLED (Native Instance)\n• cloneref Isolation: %s | gethui: %s\n• Opaque GUI Name: %s\n• hookfunction: %s | decompile: %s | writefile: %s",
-        SCRIPT_META.HubName,
-        GetFormattedScriptVersion(),
-        tostring(Config.ZeroMetamethodMode),
-        tostring(type(SafeEnv.cloneref) == "function"),
-        tostring(type(SafeEnv.gethui) == "function"),
-        StealthGuiName,
-        tostring(type(SafeEnv.hookfunction) == "function"),
-        tostring(type(SafeEnv.decompile) == "function"),
-        tostring(type(SafeEnv.writefile) == "function")
-    ),
-    TextColor3 = Colors.TextPrimary,
-    Font = Enum.Font.Code,
-    TextSize = 11,
-    TextWrapped = true,
-    TextXAlignment = Enum.TextXAlignment.Left,
-    TextYAlignment = Enum.TextYAlignment.Top,
-    LayoutOrder = 8
-}, PageSecurity)
-CreateElement("UICorner", { CornerRadius = UDim.new(0, 7) }, DiagCard)
-CreateElement("UIPadding", { PaddingTop = UDim.new(0, 10), PaddingBottom = UDim.new(0, 10), PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12) }, DiagCard)
-
--- ============================================================================
--- TAB 7: ERROR CONSOLE & JSON CONFIG PERSISTENCE
--- ============================================================================
-CreateSectionBanner(PageLogs, "CONSOLE DIAGNOSTICS & JSON CONFIG", "Simpan pengaturan ke JSON, salin riwayat log & pantau status sistem", 1)
-
-local ConfigBtnRow = CreateElement("Frame", {
-    Size = UDim2.new(1, 0, 0, 34),
-    BackgroundTransparency = 1,
-    LayoutOrder = 2
-}, PageLogs)
-CreateElement("UIListLayout", {
-    FillDirection = Enum.FillDirection.Horizontal,
-    Padding = UDim.new(0, 6)
-}, ConfigBtnRow)
-
-local SaveCfgBtn = CreateElement("TextButton", {
-    Size = UDim2.new(0.34, -4, 1, 0),
-    BackgroundColor3 = Colors.AccentDark,
-    Text = "SAVE JSON CONFIG",
-    TextColor3 = Colors.TextPrimary,
-    Font = Enum.Font.GothamBold,
-    TextSize = 11
-}, ConfigBtnRow)
-CreateElement("UICorner", { CornerRadius = UDim.new(0, 6) }, SaveCfgBtn)
-
-local CopyLogsBtn = CreateElement("TextButton", {
-    Size = UDim2.new(0.33, -4, 1, 0),
-    BackgroundColor3 = Colors.BgCardHover,
-    Text = "COPY LOGS",
-    TextColor3 = Colors.TextPrimary,
-    Font = Enum.Font.GothamBold,
-    TextSize = 11
-}, ConfigBtnRow)
-CreateElement("UICorner", { CornerRadius = UDim.new(0, 6) }, CopyLogsBtn)
-
-local ClearLogsBtn = CreateElement("TextButton", {
-    Size = UDim2.new(0.33, -4, 1, 0),
-    BackgroundColor3 = Colors.Danger,
-    Text = "CLEAR LOGS",
-    TextColor3 = Colors.TextPrimary,
-    Font = Enum.Font.GothamBold,
-    TextSize = 11
-}, ConfigBtnRow)
-CreateElement("UICorner", { CornerRadius = UDim.new(0, 6) }, ClearLogsBtn)
-
-local LogConsole = CreateElement("ScrollingFrame", {
-    Size = UDim2.new(1, 0, 0, 280),
-    BackgroundColor3 = Colors.BgCard,
-    BorderSizePixel = 0,
-    ScrollBarThickness = 4,
-    CanvasSize = UDim2.new(0, 0, 0, 0),
-    AutomaticCanvasSize = Enum.AutomaticSize.Y,
-    LayoutOrder = 3
-}, PageLogs)
-CreateElement("UICorner", { CornerRadius = UDim.new(0, 7) }, LogConsole)
-CreateElement("UIListLayout", { Padding = UDim.new(0, 3) }, LogConsole)
-CreateElement("UIPadding", { PaddingTop = UDim.new(0, 6), PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8) }, LogConsole)
-
-OnLogAdded = function(entry)
-    local existing = 0
-    local oldest = nil
-    for _, ch in ipairs(LogConsole:GetChildren()) do
-        if ch:IsA("TextLabel") then
-            existing = existing + 1
-            if not oldest then oldest = ch end
-        end
-    end
-    if existing >= MAX_LOGS and oldest then
-        oldest:Destroy()
-    end
-
-    local color = Colors.TextPrimary
-    if entry.Level == "WARN" then color = Colors.Warning end
-    if entry.Level == "ERROR" then color = Colors.Danger end
-
-    local lbl = CreateElement("TextLabel", {
-        Size = UDim2.new(1, 0, 0, 18),
-        BackgroundTransparency = 1,
-        Text = string.format("[%s][%s] %s", entry.Time, entry.Level, entry.Message),
-        TextColor3 = color,
-        Font = Enum.Font.Code,
-        TextSize = 11,
-        TextXAlignment = Enum.TextXAlignment.Left,
-        TextWrapped = true,
-        AutomaticSize = Enum.AutomaticSize.Y
-    }, LogConsole)
-    return lbl
-end
-
-TrackConnection(SaveCfgBtn.MouseButton1Click:Connect(SaveConfig))
-
-TrackConnection(CopyLogsBtn.MouseButton1Click:Connect(function()
-    local lines = {}
-    for _, l in ipairs(State.Logs) do
-        table.insert(lines, string.format("[%s][%s] %s", l.Time, l.Level, l.Message))
-    end
-    if type(SafeEnv.setclipboard) == "function" then
-        SafeEnv.setclipboard(table.concat(lines, "\n"))
-        AddLog("INFO", "Copied console logs to clipboard.")
-    end
-end))
-
-TrackConnection(ClearLogsBtn.MouseButton1Click:Connect(function()
-    State.Logs = {}
-    for _, ch in ipairs(LogConsole:GetChildren()) do
-        if ch:IsA("TextLabel") then ch:Destroy() end
-    end
-end))
-
-TrackConnection(UserInputService.InputBegan:Connect(function(input, gp)
-    if not gp and input.KeyCode == Enum.KeyCode.RightShift then
-        ToggleMainPanelVisibility()
-    end
-end))
-
--- ============================================================================
--- TAB 8: PROFESSIONAL DEVELOPER INFORMATION & DONATION SUPPORT
--- ============================================================================
-CreateSectionBanner(PageInfo, "INFORMASI DEVELOPER & DUKUNGAN DONASI", "Portal resmi komunitas, pembaruan script & dukungan kreator BimSakSin Hub", 1)
-
-local CreatorOverviewCard = CreateElement("Frame", {
-    Size = UDim2.new(1, 0, 0, 78),
-    BackgroundColor3 = Colors.BgCard,
-    LayoutOrder = 2
-}, PageInfo)
-CreateElement("UICorner", { CornerRadius = UDim.new(0, 8) }, CreatorOverviewCard)
-CreateElement("UIStroke", { Color = Colors.Border, Thickness = 1.2 }, CreatorOverviewCard)
-
-CreateElement("TextLabel", {
-    Size = UDim2.new(1, -24, 0, 20),
-    Position = UDim2.new(0, 12, 0, 8),
-    BackgroundTransparency = 1,
-    Text = string.format("☃️  %s %s — Official Developer Portal", SCRIPT_META.HubName, GetFormattedScriptVersion()),
-    TextColor3 = Colors.Accent,
-    Font = Enum.Font.GothamBold,
-    TextSize = 12,
-    TextXAlignment = Enum.TextXAlignment.Left
-}, CreatorOverviewCard)
-
-CreateElement("TextLabel", {
-    Size = UDim2.new(1, -24, 0, 42),
-    Position = UDim2.new(0, 12, 0, 28),
-    BackgroundTransparency = 1,
-    Text = "Terima kasih telah menggunakan BimSakSin Hub. Bergabunglah di komunitas resmi untuk mendapatkan update script terbaru, melaporkan bug, atau memberikan dukungan donasi agar developer semakin semangat berkarya.",
-    TextColor3 = Colors.TextPrimary,
-    Font = Enum.Font.Gotham,
-    TextSize = 10,
-    TextWrapped = true,
-    TextXAlignment = Enum.TextXAlignment.Left,
-    TextYAlignment = Enum.TextYAlignment.Top
-}, CreatorOverviewCard)
-
-local function CreateProfessionalLinkCard(parent, badgeTag, titleText, descText, urlText, btnLabel, accentColor, order)
-    local card = CreateElement("Frame", {
-        Size = UDim2.new(1, 0, 0, 74),
-        BackgroundColor3 = Colors.BgCard,
-        LayoutOrder = order
-    }, parent)
-    CreateElement("UICorner", { CornerRadius = UDim.new(0, 8) }, card)
-    CreateElement("UIStroke", { Color = Color3.fromRGB(95, 68, 42), Thickness = 1 }, card)
-
-    local leftStripe = CreateElement("Frame", {
-        Size = UDim2.new(0, 4, 1, -16),
-        Position = UDim2.new(0, 8, 0, 8),
-        BackgroundColor3 = accentColor,
-        BorderSizePixel = 0
-    }, card)
-    CreateElement("UICorner", { CornerRadius = UDim.new(0, 2) }, leftStripe)
-
-    local tagPill = CreateElement("TextLabel", {
-        Size = UDim2.new(0, 76, 0, 18),
-        Position = UDim2.new(0, 20, 0, 8),
-        BackgroundColor3 = Colors.BgSidebar,
-        Text = badgeTag,
-        TextColor3 = accentColor,
-        Font = Enum.Font.GothamBlack,
-        TextSize = 9
-    }, card)
-    CreateElement("UICorner", { CornerRadius = UDim.new(0, 4) }, tagPill)
-
-    CreateElement("TextLabel", {
-        Size = UDim2.new(1, -210, 0, 18),
-        Position = UDim2.new(0, 102, 0, 8),
-        BackgroundTransparency = 1,
-        Text = titleText,
-        TextColor3 = Colors.TextPrimary,
-        Font = Enum.Font.GothamBold,
-        TextSize = 12,
-        TextXAlignment = Enum.TextXAlignment.Left,
-        TextTruncate = Enum.TextTruncate.AtEnd
-    }, card)
-
-    CreateElement("TextLabel", {
-        Size = UDim2.new(1, -135, 0, 16),
-        Position = UDim2.new(0, 20, 0, 29),
-        BackgroundTransparency = 1,
-        Text = descText,
-        TextColor3 = Colors.TextMuted,
-        Font = Enum.Font.Gotham,
-        TextSize = 10,
-        TextXAlignment = Enum.TextXAlignment.Left,
-        TextTruncate = Enum.TextTruncate.AtEnd
-    }, card)
-
-    local urlBox = CreateElement("TextBox", {
-        Size = UDim2.new(1, -135, 0, 20),
-        Position = UDim2.new(0, 20, 0, 47),
-        BackgroundColor3 = Colors.BgSidebar,
-        Text = urlText,
-        TextColor3 = Colors.Accent,
-        Font = Enum.Font.Code,
-        TextSize = 10,
-        TextXAlignment = Enum.TextXAlignment.Left,
-        TextEditable = false,
-        ClearTextOnFocus = false
-    }, card)
-    CreateElement("UICorner", { CornerRadius = UDim.new(0, 4) }, urlBox)
-    CreateElement("UIPadding", { PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 6) }, urlBox)
-
-    local copyBtn = CreateElement("TextButton", {
-        Size = UDim2.new(0, 102, 0, 32),
-        Position = UDim2.new(1, -112, 0.5, -16),
-        BackgroundColor3 = accentColor,
-        Text = btnLabel,
-        TextColor3 = Colors.TextPrimary,
-        Font = Enum.Font.GothamBold,
-        TextSize = 10
-    }, card)
-    CreateElement("UICorner", { CornerRadius = UDim.new(0, 6) }, copyBtn)
-
-    TrackConnection(copyBtn.MouseButton1Click:Connect(function()
-        if type(SafeEnv.setclipboard) == "function" then
-            SafeEnv.setclipboard(urlText)
-            AddLog("INFO", string.format("[Info Dev] Link %s disalin ke clipboard: %s", badgeTag, urlText))
-            copyBtn.Text = "✓ TERSALIN!"
-            copyBtn.BackgroundColor3 = Colors.Success
-            task.delay(1.8, function()
-                if copyBtn and copyBtn.Parent then
-                    copyBtn.Text = btnLabel
-                    copyBtn.BackgroundColor3 = accentColor
-                end
-            end)
-        else
+    pcall(function()
+        if inst:IsA("Workspace") then
+            table.insert(xmlBuf, string.format("<float name=\"Gravity\">%s</float>", formatFloat(inst.Gravity)))
+            table.insert(xmlBuf, string.format("<float name=\"FallenPartsDestroyHeight\">%s</float>", formatFloat(inst.FallenPartsDestroyHeight)))
+            table.insert(xmlBuf, string.format("<bool name=\"StreamingEnabled\">%s</bool>", tostring(inst.StreamingEnabled)))
+        elseif inst:IsA("Terrain") and Config.IncludeTerrain then
+            serializeColor3(xmlBuf, "WaterColor", inst.WaterColor)
+            table.insert(xmlBuf, string.format("<float name=\"WaterReflectance\">%s</float>", formatFloat(inst.WaterReflectance)))
+            table.insert(xmlBuf, string.format("<float name=\"WaterTransparency\">%s</float>", formatFloat(inst.WaterTransparency)))
+            table.insert(xmlBuf, string.format("<float name=\"WaterWaveSize\">%s</float>", formatFloat(inst.WaterWaveSize)))
+            table.insert(xmlBuf, string.format("<float name=\"WaterWaveSpeed\">%s</float>", formatFloat(inst.WaterWaveSpeed)))
             pcall(function()
-                urlBox:CaptureFocus()
-                urlBox.SelectionStart = 1
-                urlBox.CursorPosition = #urlText + 1
+                table.insert(xmlBuf, string.format("<bool name=\"Decoration\">%s</bool>", tostring((inst :: any).Decoration)))
             end)
-            AddLog("INFO", string.format("[Info Dev] %s: %s", badgeTag, urlText))
-        end
-    end))
-
-    return card
-end
-
-CreateProfessionalLinkCard(
-    PageInfo,
-    "DISCORD",
-    "Official Discord Server",
-    "Komunitas diskusi, pengumuman update script & bantuan teknis",
-    DEV_INFO.Discord,
-    "SALIN DISCORD",
-    Color3.fromRGB(88, 101, 242),
-    3
-)
-
-CreateProfessionalLinkCard(
-    PageInfo,
-    "DONASI DEV",
-    "Linktr.ee — Dukungan Kreator",
-    "Dukung pengembangan script melalui donasi agar terus update",
-    DEV_INFO.Linktree,
-    "SALIN LINKTR.EE",
-    Color3.fromRGB(34, 158, 92),
-    4
-)
-
-CreateProfessionalLinkCard(
-    PageInfo,
-    "TELEGRAM",
-    "Telegram Official Contact & Info",
-    "Kanal informasi resmi, kontak developer & layanan wiisshop",
-    DEV_INFO.Telegram,
-    "SALIN TELEGRAM",
-    Color3.fromRGB(36, 152, 214),
-    5
-)
-
-local CopyAllLinksBtn = CreateElement("TextButton", {
-    Size = UDim2.new(1, 0, 0, 32),
-    BackgroundColor3 = Colors.AccentDark,
-    Text = "📋 SALIN SEMUA KONTAK & LINK DONASI DEVELOPER",
-    TextColor3 = Colors.TextPrimary,
-    Font = Enum.Font.GothamBold,
-    TextSize = 11,
-    LayoutOrder = 6
-}, PageInfo)
-CreateElement("UICorner", { CornerRadius = UDim.new(0, 7) }, CopyAllLinksBtn)
-CreateElement("UIStroke", { Color = Colors.Border, Thickness = 1 }, CopyAllLinksBtn)
-
-TrackConnection(CopyAllLinksBtn.MouseButton1Click:Connect(function()
-    local bundleText = table.concat({
-        string.format("=== %s (%s) — Official Links ===", SCRIPT_META.HubName, GetFormattedScriptVersion()),
-        "Discord  : " .. DEV_INFO.Discord,
-        "Linktr.ee: " .. DEV_INFO.Linktree,
-        "Telegram : " .. DEV_INFO.Telegram
-    }, "\n")
-    if type(SafeEnv.setclipboard) == "function" then
-        SafeEnv.setclipboard(bundleText)
-        AddLog("INFO", "[Info Dev] Semua link resmi & donasi developer disalin ke clipboard.")
-        CopyAllLinksBtn.Text = "✓ SEMUA LINK RESMI BERHASIL DISALIN!"
-        CopyAllLinksBtn.BackgroundColor3 = Colors.Success
-        task.delay(2.0, function()
-            if CopyAllLinksBtn and CopyAllLinksBtn.Parent then
-                CopyAllLinksBtn.Text = "📋 SALIN SEMUA KONTAK & LINK DONASI DEVELOPER"
-                CopyAllLinksBtn.BackgroundColor3 = Colors.AccentDark
+        elseif inst:IsA("Camera") then
+            serializeCFrame(xmlBuf, "CFrame", inst.CFrame)
+            serializeCFrame(xmlBuf, "Focus", inst.Focus)
+            table.insert(xmlBuf, string.format("<float name=\"FieldOfView\">%s</float>", formatFloat(inst.FieldOfView)))
+        elseif inst:IsA("Model") then
+            State.TotalModels += 1
+            local pivotOk, pivotCf = pcall(function() return inst:GetPivot() end)
+            if pivotOk and typeof(pivotCf) == "CFrame" then
+                serializeCFrame(xmlBuf, "WorldPivot", pivotCf)
             end
-        end)
-    else
-        AddLog("INFO", bundleText)
-    end
-end))
-
--- ============================================================================
--- 13. ADMIN SMOOTH FLY, UNLIMITED SPEED, CROSS-REALM TP & CUSTOM ESP ENGINE
--- ============================================================================
-local FeatureRuntime = {
-    -- 1. Admin Smooth Camera-Analog Fly
-    Fly = {
-        Active = false,
-        CurrentVel = Vector3.zero,
-        BodyGyro = nil,
-        BodyVelocity = nil,
-        RenderConn = nil,
-        NoClipConn = nil,
-        AscendHeld = false,
-        DescendHeld = false,
-    },
-    -- 2. Unlimited WalkSpeed
-    Speed = {
-        Active = false,
-        HeartbeatConn = nil,
-        CharAddedConn = nil,
-    },
-    -- 3. Cross-Realm / Multi-World Player Teleport
-    Teleport = {
-        SelectedPlayer = nil,
-        LoopFollowActive = false,
-        LoopConn = nil,
-        PlayerRows = {},
-    },
-    -- 4. Custom Unlimited-Distance ESP
-    Esp = {
-        Active = false,
-        Entries = {}, -- [Player] = { Gui, Highlight, NameFrame, NameLabel, DistLabel, BorderGradient, Conns }
-        CharAddedConns = {}, -- [Player] = RBXScriptConnection (prevents duplicate listeners on toggle)
-        RenderConn = nil,
-        PlayerAddedConn = nil,
-        PlayerRemovingConn = nil,
-    }
-}
-
-local function GetLocalCharacterAndParts()
-    local lp = Players and Players.LocalPlayer
-    if not lp then return nil, nil, nil end
-    local char = lp.Character
-    if not char then return nil, nil, nil end
-    local hum = char:FindFirstChildOfClass("Humanoid")
-    local root = char:FindFirstChild("HumanoidRootPart") or char.PrimaryPart or char:FindFirstChildWhichIsA("BasePart")
-    return char, hum, root
-end
-
-local function CreateUnlimitedSpeedInputCard(parent, labelText, initialVal, presets, order, onValueApplied)
-    local card = CreateElement("Frame", {
-        Size = UDim2.new(1, 0, 0, 68),
-        BackgroundColor3 = Colors.BgCard,
-        LayoutOrder = order
-    }, parent)
-    CreateElement("UICorner", { CornerRadius = UDim.new(0, 7) }, card)
-
-    local statusLbl = CreateElement("TextLabel", {
-        Size = UDim2.new(1, -185, 0, 26),
-        Position = UDim2.new(0, 12, 0, 6),
-        BackgroundTransparency = 1,
-        Text = string.format("%s: %s (Tanpa Batas)", labelText, tostring(initialVal)),
-        TextColor3 = Colors.TextPrimary,
-        Font = Enum.Font.GothamSemibold,
-        TextSize = 12,
-        TextXAlignment = Enum.TextXAlignment.Left
-    }, card)
-
-    local inputBox = CreateElement("TextBox", {
-        Size = UDim2.new(0, 96, 0, 24),
-        Position = UDim2.new(1, -172, 0, 7),
-        BackgroundColor3 = Colors.BgSidebar,
-        PlaceholderText = "Bebas angka...",
-        PlaceholderColor3 = Colors.TextMuted,
-        Text = tostring(initialVal),
-        TextColor3 = Colors.Accent,
-        Font = Enum.Font.GothamBold,
-        TextSize = 12,
-        ClearTextOnFocus = false
-    }, card)
-    CreateElement("UICorner", { CornerRadius = UDim.new(0, 5) }, inputBox)
-    CreateElement("UIStroke", { Color = Colors.Border, Thickness = 1 }, inputBox)
-
-    local applyBtn = CreateElement("TextButton", {
-        Size = UDim2.new(0, 64, 0, 24),
-        Position = UDim2.new(1, -72, 0, 7),
-        BackgroundColor3 = Colors.AccentDark,
-        Text = "TERAPKAN",
-        TextColor3 = Colors.TextPrimary,
-        Font = Enum.Font.GothamBold,
-        TextSize = 10
-    }, card)
-    CreateElement("UICorner", { CornerRadius = UDim.new(0, 5) }, applyBtn)
-
-    local presetRow = CreateElement("Frame", {
-        Size = UDim2.new(1, -24, 0, 24),
-        Position = UDim2.new(0, 12, 0, 37),
-        BackgroundTransparency = 1
-    }, card)
-    CreateElement("UIListLayout", {
-        FillDirection = Enum.FillDirection.Horizontal,
-        Padding = UDim.new(0, 5),
-        SortOrder = Enum.SortOrder.LayoutOrder
-    }, presetRow)
-
-    local function CommitNumber(num)
-        local parsed = tonumber(num)
-        if not parsed or parsed ~= parsed or parsed == math.huge or parsed == -math.huge then
-            AddLog("WARN", "Masukkan angka valid untuk " .. labelText)
-            return
-        end
-        if parsed < 0 then parsed = math.abs(parsed) end
-        inputBox.Text = tostring(parsed)
-        statusLbl.Text = string.format("%s: %s (Tanpa Batas)", labelText, tostring(parsed))
-        SafeCall(onValueApplied, parsed)
-    end
-
-    TrackConnection(applyBtn.MouseButton1Click:Connect(function()
-        CommitNumber(inputBox.Text)
-    end))
-
-    TrackConnection(inputBox.FocusLost:Connect(function()
-        CommitNumber(inputBox.Text)
-    end))
-
-    for idx, pVal in ipairs(presets) do
-        local pBtn = CreateElement("TextButton", {
-            Size = UDim2.new(0, 58, 1, 0),
-            BackgroundColor3 = Colors.BgCardHover,
-            Text = tostring(pVal),
-            TextColor3 = Colors.TextPrimary,
-            Font = Enum.Font.GothamSemibold,
-            TextSize = 10,
-            LayoutOrder = idx
-        }, presetRow)
-        CreateElement("UICorner", { CornerRadius = UDim.new(0, 5) }, pBtn)
-        TrackConnection(pBtn.MouseButton1Click:Connect(function()
-            CommitNumber(pVal)
-        end))
-    end
-
-    return card, CommitNumber
-end
-
--- ----------------------------------------------------------------------------
--- MODULE 1: ADMIN SMOOTH CAMERA-ANALOG FLY (UNLIMITED SPEED + NO-CLIP)
--- ----------------------------------------------------------------------------
-local function CleanupFlyInstances()
-    if FeatureRuntime.Fly.RenderConn then
-        pcall(function() FeatureRuntime.Fly.RenderConn:Disconnect() end)
-        FeatureRuntime.Fly.RenderConn = nil
-    end
-    if FeatureRuntime.Fly.NoClipConn then
-        pcall(function() FeatureRuntime.Fly.NoClipConn:Disconnect() end)
-        FeatureRuntime.Fly.NoClipConn = nil
-    end
-    if FeatureRuntime.Fly.BodyGyro then
-        pcall(function() FeatureRuntime.Fly.BodyGyro:Destroy() end)
-        FeatureRuntime.Fly.BodyGyro = nil
-    end
-    if FeatureRuntime.Fly.BodyVelocity then
-        pcall(function() FeatureRuntime.Fly.BodyVelocity:Destroy() end)
-        FeatureRuntime.Fly.BodyVelocity = nil
-    end
-    FeatureRuntime.Fly.CurrentVel = Vector3.zero
-    local _, hum, _ = GetLocalCharacterAndParts()
-    if hum then
-        pcall(function() hum.PlatformStand = false end)
-    end
-end
-
-local function SetAdminFlyEnabled(enableState)
-    local nextState = (enableState == true)
-    Config.FlyEnabled = nextState
-    FeatureRuntime.Fly.Active = nextState
-
-    CleanupFlyInstances()
-    if not nextState then
-        AddLog("INFO", "[Admin Fly] Dimatikan.")
-        return
-    end
-
-    local char, hum, root = GetLocalCharacterAndParts()
-    if not char or not root then
-        AddLog("WARN", "[Admin Fly] Karakter belum siap, menunggu spawn...")
-    end
-
-    -- Smooth NoClip loop if enabled
-    FeatureRuntime.Fly.NoClipConn = TrackConnection(RunService.Stepped:Connect(function()
-        if not FeatureRuntime.Fly.Active or not Config.FlyNoClip then return end
-        local c = Players and Players.LocalPlayer and Players.LocalPlayer.Character
-        if not c then return end
-        for _, part in ipairs(c:GetDescendants()) do
-            if part:IsA("BasePart") and part.CanCollide then
-                part.CanCollide = false
+            serializeRef(xmlBuf, "PrimaryPart", inst.PrimaryPart, refMap)
+        elseif inst:IsA("BasePart") then
+            State.TotalParts += 1
+            table.insert(xmlBuf, string.format("<bool name=\"Anchored\">%s</bool>", tostring(inst.Anchored)))
+            table.insert(xmlBuf, string.format("<bool name=\"CanCollide\">%s</bool>", tostring(inst.CanCollide)))
+            table.insert(xmlBuf, string.format("<bool name=\"CanTouch\">%s</bool>", tostring(inst.CanTouch)))
+            table.insert(xmlBuf, string.format("<bool name=\"CanQuery\">%s</bool>", tostring(inst.CanQuery)))
+            table.insert(xmlBuf, string.format("<bool name=\"CastShadow\">%s</bool>", tostring(inst.CastShadow)))
+            table.insert(xmlBuf, string.format("<bool name=\"Massless\">%s</bool>", tostring(inst.Massless)))
+            table.insert(xmlBuf, string.format("<int name=\"RootPriority\">%d</int>", inst.RootPriority))
+            serializeColor3(xmlBuf, "Color3", inst.Color)
+            table.insert(xmlBuf, string.format("<token name=\"Material\">%d</token>", inst.Material.Value))
+            if #inst.MaterialVariant > 0 then
+                table.insert(xmlBuf, string.format('<string name="MaterialVariant">%s</string>', escapeXml(inst.MaterialVariant)))
             end
-        end
-    end))
+            serializeCFrame(xmlBuf, "CFrame", inst.CFrame)
+            serializeVector3(xmlBuf, "size", inst.Size)
+            table.insert(xmlBuf, string.format("<float name=\"Transparency\">%s</float>", formatFloat(inst.Transparency)))
+            table.insert(xmlBuf, string.format("<float name=\"Reflectance\">%s</float>", formatFloat(inst.Reflectance)))
+            table.insert(xmlBuf, string.format("<token name=\"TopSurface\">%d</token>", inst.TopSurface.Value))
+            table.insert(xmlBuf, string.format("<token name=\"BottomSurface\">%d</token>", inst.BottomSurface.Value))
 
-    -- Camera-Analog Smooth RenderStepped Flight Controller
-    FeatureRuntime.Fly.RenderConn = TrackConnection(RunService.RenderStepped:Connect(function(dt)
-        if not FeatureRuntime.Fly.Active then return end
-        local c, h, r = GetLocalCharacterAndParts()
-        if not c or not r then return end
-
-        if not FeatureRuntime.Fly.BodyGyro or FeatureRuntime.Fly.BodyGyro.Parent ~= r then
-            if FeatureRuntime.Fly.BodyGyro then pcall(function() FeatureRuntime.Fly.BodyGyro:Destroy() end) end
-            local bg = Instance.new("BodyGyro")
-            bg.P = 9e4
-            bg.MaxTorque = Vector3.new(9e9, 9e9, 9e9)
-            bg.CFrame = r.CFrame
-            bg.Parent = r
-            FeatureRuntime.Fly.BodyGyro = bg
-        end
-
-        if not FeatureRuntime.Fly.BodyVelocity or FeatureRuntime.Fly.BodyVelocity.Parent ~= r then
-            if FeatureRuntime.Fly.BodyVelocity then pcall(function() FeatureRuntime.Fly.BodyVelocity:Destroy() end) end
-            local bv = Instance.new("BodyVelocity")
-            bv.MaxForce = Vector3.new(9e9, 9e9, 9e9)
-            bv.Velocity = Vector3.zero
-            bv.Parent = r
-            FeatureRuntime.Fly.BodyVelocity = bv
-        end
-
-        if h then
-            h.PlatformStand = true
-        end
-
-        local cam = workspace.CurrentCamera
-        if not cam then return end
-
-        local moveDir = Vector3.zero
-        local forward = cam.CFrame.LookVector
-        local right = cam.CFrame.RightVector
-        local up = Vector3.new(0, 1, 0)
-
-        -- 1. Keyboard WASD + Space / LeftControl / E / Q
-        if not UserInputService:GetFocusedTextBox() then
-            if UserInputService:IsKeyDown(Enum.KeyCode.W) then moveDir = moveDir + forward end
-            if UserInputService:IsKeyDown(Enum.KeyCode.S) then moveDir = moveDir - forward end
-            if UserInputService:IsKeyDown(Enum.KeyCode.D) then moveDir = moveDir + right end
-            if UserInputService:IsKeyDown(Enum.KeyCode.A) then moveDir = moveDir - right end
-            if UserInputService:IsKeyDown(Enum.KeyCode.Space) or UserInputService:IsKeyDown(Enum.KeyCode.E) then
-                moveDir = moveDir + up
+            if inst:IsA("Part") then
+                table.insert(xmlBuf, string.format("<token name=\"Shape\">%d</token>", inst.Shape.Value))
+            elseif inst:IsA("MeshPart") then
+                table.insert(xmlBuf, string.format('<Content name="MeshId"><url>%s</url></Content>', escapeXml(inst.MeshId)))
+                table.insert(xmlBuf, string.format('<Content name="TextureID"><url>%s</url></Content>', escapeXml(inst.TextureID)))
+                table.insert(xmlBuf, string.format("<bool name=\"DoubleSided\">%s</bool>", tostring(inst.DoubleSided)))
+                table.insert(xmlBuf, string.format("<token name=\"CollisionFidelity\">%d</token>", inst.CollisionFidelity.Value))
+                table.insert(xmlBuf, string.format("<token name=\"RenderFidelity\">%d</token>", inst.RenderFidelity.Value))
+            elseif inst:IsA("SpawnLocation") then
+                table.insert(xmlBuf, string.format("<bool name=\"Neutral\">%s</bool>", tostring(inst.Neutral)))
+                table.insert(xmlBuf, string.format("<int name=\"TeamColor\">%d</int>", inst.TeamColor.Number))
+                table.insert(xmlBuf, string.format("<float name=\"Duration\">%s</float>", formatFloat(inst.Duration)))
+            elseif inst:IsA("VehicleSeat") then
+                table.insert(xmlBuf, string.format("<float name=\"MaxSpeed\">%s</float>", formatFloat(inst.MaxSpeed)))
+                table.insert(xmlBuf, string.format("<float name=\"Torque\">%s</float>", formatFloat(inst.Torque)))
+                table.insert(xmlBuf, string.format("<float name=\"TurnSpeed\">%s</float>", formatFloat(inst.TurnSpeed)))
             end
-            if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) or UserInputService:IsKeyDown(Enum.KeyCode.Q) then
-                moveDir = moveDir - up
+        elseif inst:IsA("SpecialMesh") then
+            table.insert(xmlBuf, string.format('<Content name="MeshId"><url>%s</url></Content>', escapeXml(inst.MeshId)))
+            table.insert(xmlBuf, string.format('<Content name="TextureId"><url>%s</url></Content>', escapeXml(inst.TextureId)))
+            serializeVector3(xmlBuf, "Scale", inst.Scale)
+            serializeVector3(xmlBuf, "Offset", inst.Offset)
+            table.insert(xmlBuf, string.format("<token name=\"MeshType\">%d</token>", inst.MeshType.Value))
+        elseif inst:IsA("SurfaceAppearance") then
+            table.insert(xmlBuf, string.format('<Content name="ColorMap"><url>%s</url></Content>', escapeXml(inst.ColorMap)))
+            table.insert(xmlBuf, string.format('<Content name="MetalnessMap"><url>%s</url></Content>', escapeXml(inst.MetalnessMap)))
+            table.insert(xmlBuf, string.format('<Content name="NormalMap"><url>%s</url></Content>', escapeXml(inst.NormalMap)))
+            table.insert(xmlBuf, string.format('<Content name="RoughnessMap"><url>%s</url></Content>', escapeXml(inst.RoughnessMap)))
+            table.insert(xmlBuf, string.format("<token name=\"AlphaMode\">%d</token>", inst.AlphaMode.Value))
+        elseif inst:IsA("Decal") or inst:IsA("Texture") then
+            table.insert(xmlBuf, string.format('<Content name="Texture"><url>%s</url></Content>', escapeXml(inst.Texture)))
+            table.insert(xmlBuf, string.format("<float name=\"Transparency\">%s</float>", formatFloat(inst.Transparency)))
+            table.insert(xmlBuf, string.format("<token name=\"Face\">%d</token>", inst.Face.Value))
+            serializeColor3(xmlBuf, "Color3", inst.Color3)
+            if inst:IsA("Texture") then
+                table.insert(xmlBuf, string.format("<float name=\"StudsPerTileU\">%s</float>", formatFloat(inst.StudsPerTileU)))
+                table.insert(xmlBuf, string.format("<float name=\"StudsPerTileV\">%s</float>", formatFloat(inst.StudsPerTileV)))
+                table.insert(xmlBuf, string.format("<float name=\"OffsetStudsU\">%s</float>", formatFloat(inst.OffsetStudsU)))
+                table.insert(xmlBuf, string.format("<float name=\"OffsetStudsV\">%s</float>", formatFloat(inst.OffsetStudsV)))
             end
-        end
-
-        -- 2. Mobile / Analog Thumbstick Integration (Humanoid.MoveDirection mapped to 3D Camera LookVector)
-        if moveDir.Magnitude < 0.01 and h and h.MoveDirection.Magnitude > 0.01 then
-            local md = h.MoveDirection
-            local camFlatForward = Vector3.new(forward.X, 0, forward.Z)
-            local camFlatRight = Vector3.new(right.X, 0, right.Z)
-            if camFlatForward.Magnitude > 0.001 then camFlatForward = camFlatForward.Unit end
-            if camFlatRight.Magnitude > 0.001 then camFlatRight = camFlatRight.Unit end
-
-            local forwardWeight = md:Dot(camFlatForward)
-            local rightWeight = md:Dot(camFlatRight)
-            moveDir = (forward * forwardWeight) + (right * rightWeight)
-        end
-
-        if FeatureRuntime.Fly.AscendHeld then
-            moveDir = moveDir + up
-        end
-        if FeatureRuntime.Fly.DescendHeld then
-            moveDir = moveDir - up
-        end
-
-        if moveDir.Magnitude > 1 then
-            moveDir = moveDir.Unit
-        end
-
-        local speed = tonumber(Config.FlySpeed) or 65
-        local targetVel = moveDir * speed
-        local smoothFactor = math.clamp((tonumber(Config.FlySmoothness) or 0.18) * (dt * 60), 0.04, 1.0)
-        FeatureRuntime.Fly.CurrentVel = FeatureRuntime.Fly.CurrentVel:Lerp(targetVel, smoothFactor)
-
-        FeatureRuntime.Fly.BodyVelocity.Velocity = FeatureRuntime.Fly.CurrentVel
-        FeatureRuntime.Fly.BodyGyro.CFrame = FeatureRuntime.Fly.BodyGyro.CFrame:Lerp(cam.CFrame, math.clamp(smoothFactor * 1.35, 0.08, 1.0))
-    end))
-
-    AddLog("INFO", string.format("[Admin Fly] Aktif! Speed: %s (Analog Kamera Halus).", tostring(Config.FlySpeed)))
-end
-
--- ----------------------------------------------------------------------------
--- MODULE 2: UNLIMITED WALKSPEED / SPEED HACK
--- ----------------------------------------------------------------------------
-local function ApplyWalkSpeedNow()
-    local _, hum, _ = GetLocalCharacterAndParts()
-    if hum then
-        pcall(function()
-            hum.WalkSpeed = tonumber(Config.WalkSpeedValue) or 16
-        end)
-    end
-end
-
-local function SetUnlimitedWalkSpeedEnabled(enableState)
-    local nextState = (enableState == true)
-    Config.WalkSpeedEnabled = nextState
-    FeatureRuntime.Speed.Active = nextState
-
-    if FeatureRuntime.Speed.HeartbeatConn then
-        pcall(function() FeatureRuntime.Speed.HeartbeatConn:Disconnect() end)
-        FeatureRuntime.Speed.HeartbeatConn = nil
-    end
-    if FeatureRuntime.Speed.CharAddedConn then
-        pcall(function() FeatureRuntime.Speed.CharAddedConn:Disconnect() end)
-        FeatureRuntime.Speed.CharAddedConn = nil
-    end
-
-    if nextState then
-        ApplyWalkSpeedNow()
-        FeatureRuntime.Speed.HeartbeatConn = TrackConnection(RunService.Heartbeat:Connect(function()
-            if not FeatureRuntime.Speed.Active then return end
-            local _, hum, _ = GetLocalCharacterAndParts()
-            if hum and hum.WalkSpeed ~= Config.WalkSpeedValue then
-                pcall(function()
-                    hum.WalkSpeed = tonumber(Config.WalkSpeedValue) or 16
-                end)
+        elseif inst:IsA("Attachment") then
+            serializeCFrame(xmlBuf, "CFrame", inst.CFrame)
+            table.insert(xmlBuf, string.format("<bool name=\"Visible\">%s</bool>", tostring(inst.Visible)))
+        elseif inst:IsA("WeldConstraint") then
+            serializeRef(xmlBuf, "Part0", inst.Part0, refMap)
+            serializeRef(xmlBuf, "Part1", inst.Part1, refMap)
+            table.insert(xmlBuf, string.format("<bool name=\"Enabled\">%s</bool>", tostring(inst.Enabled)))
+        elseif inst:IsA("JointInstance") then
+            serializeRef(xmlBuf, "Part0", inst.Part0, refMap)
+            serializeRef(xmlBuf, "Part1", inst.Part1, refMap)
+            serializeCFrame(xmlBuf, "C0", inst.C0)
+            serializeCFrame(xmlBuf, "C1", inst.C1)
+        elseif inst:IsA("Beam") or inst:IsA("Trail") then
+            serializeRef(xmlBuf, "Attachment0", inst.Attachment0, refMap)
+            serializeRef(xmlBuf, "Attachment1", inst.Attachment1, refMap)
+            table.insert(xmlBuf, string.format("<bool name=\"Enabled\">%s</bool>", tostring(inst.Enabled)))
+            table.insert(xmlBuf, string.format('<Content name="Texture"><url>%s</url></Content>', escapeXml(inst.Texture)))
+            table.insert(xmlBuf, string.format("<float name=\"LightEmission\">%s</float>", formatFloat(inst.LightEmission)))
+        elseif inst:IsA("ParticleEmitter") then
+            table.insert(xmlBuf, string.format('<Content name="Texture"><url>%s</url></Content>', escapeXml(inst.Texture)))
+            table.insert(xmlBuf, string.format("<bool name=\"Enabled\">%s</bool>", tostring(inst.Enabled)))
+            table.insert(xmlBuf, string.format("<float name=\"Rate\">%s</float>", formatFloat(inst.Rate)))
+            table.insert(xmlBuf, string.format("<float name=\"LightEmission\">%s</float>", formatFloat(inst.LightEmission)))
+            table.insert(xmlBuf, string.format("<float name=\"ZOffset\">%s</float>", formatFloat(inst.ZOffset)))
+        elseif inst:IsA("Highlight") then
+            serializeRef(xmlBuf, "Adornee", inst.Adornee, refMap)
+            table.insert(xmlBuf, string.format("<bool name=\"Enabled\">%s</bool>", tostring(inst.Enabled)))
+            serializeColor3(xmlBuf, "FillColor", inst.FillColor)
+            table.insert(xmlBuf, string.format("<float name=\"FillTransparency\">%s</float>", formatFloat(inst.FillTransparency)))
+            serializeColor3(xmlBuf, "OutlineColor", inst.OutlineColor)
+            table.insert(xmlBuf, string.format("<float name=\"OutlineTransparency\">%s</float>", formatFloat(inst.OutlineTransparency)))
+        elseif inst:IsA("Light") then
+            table.insert(xmlBuf, string.format("<float name=\"Brightness\">%s</float>", formatFloat(inst.Brightness)))
+            serializeColor3(xmlBuf, "Color", inst.Color)
+            table.insert(xmlBuf, string.format("<bool name=\"Enabled\">%s</bool>", tostring(inst.Enabled)))
+            table.insert(xmlBuf, string.format("<bool name=\"Shadows\">%s</bool>", tostring(inst.Shadows)))
+            if inst:IsA("PointLight") or inst:IsA("SpotLight") then
+                table.insert(xmlBuf, string.format("<float name=\"Range\">%s</float>", formatFloat(inst.Range)))
             end
-        end))
-        if LocalPlayer then
-            FeatureRuntime.Speed.CharAddedConn = TrackConnection(LocalPlayer.CharacterAdded:Connect(function()
-                task.wait(0.15)
-                if FeatureRuntime.Speed.Active then
-                    ApplyWalkSpeedNow()
-                end
-            end))
-        end
-        AddLog("INFO", string.format("[WalkSpeed] Aktif pada kecepatan %s (Tanpa Batas).", tostring(Config.WalkSpeedValue)))
-    else
-        local _, hum, _ = GetLocalCharacterAndParts()
-        if hum then
-            pcall(function() hum.WalkSpeed = 16 end)
-        end
-        AddLog("INFO", "[WalkSpeed] Dikembalikan ke normal (16).")
-    end
-end
-
--- ----------------------------------------------------------------------------
--- MODULE 3: CROSS-REALM / MULTI-WORLD UNLIMITED-RANGE PLAYER TELEPORT
--- ----------------------------------------------------------------------------
-local function ResolveTargetPlayerWorldCFrame(targetPlayer)
-    if not targetPlayer or not targetPlayer.Parent then
-        return nil, "Player sudah keluar dari server"
-    end
-
-    -- 1. Check active Character in Workspace (works across any sub-world/dimension inside the same Place/Instance)
-    local char = targetPlayer.Character
-    if char then
-        local hrp = char:FindFirstChild("HumanoidRootPart")
-        if hrp and hrp:IsA("BasePart") then
-            return hrp.CFrame, "Character.HumanoidRootPart"
-        end
-        local head = char:FindFirstChild("Head")
-        if head and head:IsA("BasePart") then
-            return head.CFrame, "Character.Head"
-        end
-        local primary = char.PrimaryPart or char:FindFirstChildWhichIsA("BasePart", true)
-        if primary then
-            return primary.CFrame, "Character.Part"
-        end
-    end
-
-    -- 2. Fallback: Search Workspace descendants for a model matching player.Name (for custom avatar/sub-world rigs)
-    local modelInWs = workspace:FindFirstChild(targetPlayer.Name, true)
-    if modelInWs and modelInWs:IsA("Model") then
-        local part = modelInWs:FindFirstChild("HumanoidRootPart") or modelInWs.PrimaryPart or modelInWs:FindFirstChildWhichIsA("BasePart", true)
-        if part then
-            return part.CFrame, "WorkspaceModel." .. modelInWs.Name
-        end
-    end
-
-    return nil, "Karakter pemain belum dimuat di dunia ini"
-end
-
-local function TeleportToPlayerUnlimited(targetPlayer)
-    if not targetPlayer then
-        AddLog("WARN", "[Teleport] Pilih pemain tujuan terlebih dahulu.")
-        return false
-    end
-
-    local _, _, myRoot = GetLocalCharacterAndParts()
-    if not myRoot then
-        AddLog("WARN", "[Teleport] Karakter Anda belum siap.")
-        return false
-    end
-
-    local targetCf, sourceInfo = ResolveTargetPlayerWorldCFrame(targetPlayer)
-    if not targetCf then
-        AddLog("WARN", string.format("[Teleport] Gagal ke %s: %s", targetPlayer.Name, tostring(sourceInfo)))
-        return false
-    end
-
-    -- Pre-stream destination chunk if StreamingEnabled is active on multi-world maps (0 distance limit)
-    pcall(function()
-        if workspace.StreamingEnabled and LocalPlayer and LocalPlayer.RequestStreamAroundAsync then
-            LocalPlayer:RequestStreamAroundAsync(targetCf.Position)
-        end
-    end)
-
-    -- Zero velocity & CFrame pivot across any distance / sub-world coordinate
-    pcall(function()
-        myRoot.AssemblyLinearVelocity = Vector3.zero
-        myRoot.AssemblyAngularVelocity = Vector3.zero
-        local myChar = myRoot.Parent
-        local destCf = targetCf * CFrame.new(0, 3, 2.5)
-        if myChar and myChar:IsA("Model") then
-            myChar:PivotTo(destCf)
-        else
-            myRoot.CFrame = destCf
-        end
-    end)
-
-    AddLog("INFO", string.format("[Teleport] Berhasil teleport ke %s (%s) via %s!", targetPlayer.DisplayName, targetPlayer.Name, sourceInfo))
-    return true
-end
-
-local function SetLoopTeleportFollow(enableState)
-    local nextState = (enableState == true)
-    FeatureRuntime.Teleport.LoopFollowActive = nextState
-    if FeatureRuntime.Teleport.LoopConn then
-        pcall(function() FeatureRuntime.Teleport.LoopConn:Disconnect() end)
-        FeatureRuntime.Teleport.LoopConn = nil
-    end
-    if nextState then
-        FeatureRuntime.Teleport.LoopConn = TrackConnection(RunService.Heartbeat:Connect(function()
-            if not FeatureRuntime.Teleport.LoopFollowActive then return end
-            local target = FeatureRuntime.Teleport.SelectedPlayer
-            if not target or not target.Parent then return end
-            local _, _, myRoot = GetLocalCharacterAndParts()
-            local targetCf = ResolveTargetPlayerWorldCFrame(target)
-            if myRoot and targetCf then
-                pcall(function()
-                    myRoot.AssemblyLinearVelocity = Vector3.zero
-                    myRoot.CFrame = targetCf * CFrame.new(0, 2.5, 3)
-                end)
+        elseif inst:IsA("ProximityPrompt") then
+            table.insert(xmlBuf, string.format('<string name="ActionText">%s</string>', escapeXml(inst.ActionText)))
+            table.insert(xmlBuf, string.format('<string name="ObjectText">%s</string>', escapeXml(inst.ObjectText)))
+            table.insert(xmlBuf, string.format("<float name=\"HoldDuration\">%s</float>", formatFloat(inst.HoldDuration)))
+            table.insert(xmlBuf, string.format("<float name=\"MaxActivationDistance\">%s</float>", formatFloat(inst.MaxActivationDistance)))
+            table.insert(xmlBuf, string.format("<bool name=\"Enabled\">%s</bool>", tostring(inst.Enabled)))
+        elseif inst:IsA("Sound") then
+            table.insert(xmlBuf, string.format('<Content name="SoundId"><url>%s</url></Content>', escapeXml(inst.SoundId)))
+            table.insert(xmlBuf, string.format("<float name=\"Volume\">%s</float>", formatFloat(inst.Volume)))
+            table.insert(xmlBuf, string.format("<float name=\"PlaybackSpeed\">%s</float>", formatFloat(inst.PlaybackSpeed)))
+            table.insert(xmlBuf, string.format("<bool name=\"Looped\">%s</bool>", tostring(inst.Looped)))
+            table.insert(xmlBuf, string.format("<bool name=\"Playing\">%s</bool>", tostring(inst.Playing)))
+        elseif inst:IsA("ScreenGui") then
+            table.insert(xmlBuf, string.format("<bool name=\"Enabled\">%s</bool>", tostring(inst.Enabled)))
+            table.insert(xmlBuf, string.format("<bool name=\"ResetOnSpawn\">%s</bool>", tostring(inst.ResetOnSpawn)))
+            table.insert(xmlBuf, string.format("<bool name=\"IgnoreGuiInset\">%s</bool>", tostring(inst.IgnoreGuiInset)))
+            table.insert(xmlBuf, string.format("<int name=\"DisplayOrder\">%d</int>", inst.DisplayOrder))
+        elseif inst:IsA("BillboardGui") or inst:IsA("SurfaceGui") then
+            serializeRef(xmlBuf, "Adornee", inst.Adornee, refMap)
+            table.insert(xmlBuf, string.format("<bool name=\"Enabled\">%s</bool>", tostring(inst.Enabled)))
+            table.insert(xmlBuf, string.format("<bool name=\"AlwaysOnTop\">%s</bool>", tostring(inst.AlwaysOnTop)))
+            if inst:IsA("BillboardGui") then
+                serializeUDim2(xmlBuf, "Size", inst.Size)
+                serializeVector3(xmlBuf, "StudsOffset", inst.StudsOffset)
+                table.insert(xmlBuf, string.format("<float name=\"MaxDistance\">%s</float>", formatFloat(inst.MaxDistance)))
             end
-        end))
-        AddLog("INFO", "[Teleport] Loop Follow / Tempel Pemain AKTIF.")
-    else
-        AddLog("INFO", "[Teleport] Loop Follow dimatikan.")
-    end
-end
-
--- ----------------------------------------------------------------------------
--- MODULE 4: UNLIMITED-DISTANCE CUSTOM ESP (RED NAME + MATTE BLACK/WHITE TRACE + YELLOW DISTANCE + RED BODY)
--- ----------------------------------------------------------------------------
-local function DestroyPlayerEsp(plr)
-    local record = FeatureRuntime.Esp.Entries[plr]
-    if not record then return end
-    if record.Conns then
-        for _, c in ipairs(record.Conns) do
-            pcall(function() c:Disconnect() end)
-        end
-    end
-    if record.Gui then
-        pcall(function() record.Gui:Destroy() end)
-    end
-    if record.Highlight then
-        pcall(function() record.Highlight:Destroy() end)
-    end
-    FeatureRuntime.Esp.Entries[plr] = nil
-end
-
-local function ClearAllEsp()
-    if FeatureRuntime.Esp.RenderConn then
-        pcall(function() FeatureRuntime.Esp.RenderConn:Disconnect() end)
-        FeatureRuntime.Esp.RenderConn = nil
-    end
-    if FeatureRuntime.Esp.PlayerAddedConn then
-        pcall(function() FeatureRuntime.Esp.PlayerAddedConn:Disconnect() end)
-        FeatureRuntime.Esp.PlayerAddedConn = nil
-    end
-    if FeatureRuntime.Esp.PlayerRemovingConn then
-        pcall(function() FeatureRuntime.Esp.PlayerRemovingConn:Disconnect() end)
-        FeatureRuntime.Esp.PlayerRemovingConn = nil
-    end
-    for plr, conn in pairs(FeatureRuntime.Esp.CharAddedConns) do
-        pcall(function() conn:Disconnect() end)
-        FeatureRuntime.Esp.CharAddedConns[plr] = nil
-    end
-    for plr, _ in pairs(FeatureRuntime.Esp.Entries) do
-        DestroyPlayerEsp(plr)
-    end
-    FeatureRuntime.Esp.Entries = {}
-end
-
-local function AttachEspToCharacter(plr, char)
-    if not FeatureRuntime.Esp.Active or not plr or plr == LocalPlayer or not char then return end
-    DestroyPlayerEsp(plr)
-
-    local head = char:WaitForChild("Head", 5) or char:FindFirstChild("HumanoidRootPart") or char:FindFirstChildWhichIsA("BasePart")
-    if not head or not FeatureRuntime.Esp.Active then return end
-
-    local espParent = (type(SafeEnv.gethui) == "function" and SafeEnv.gethui()) or CoreGui or (LocalPlayer and LocalPlayer:FindFirstChildOfClass("PlayerGui"))
-    if not espParent then return end
-
-    -- 1. Red Body Highlight (Visible through walls & across unlimited distance)
-    local highlight = Instance.new("Highlight")
-    highlight.Name = GenerateOpaqueName(8)
-    highlight.Adornee = char
-    highlight.FillColor = Color3.fromRGB(255, 35, 35)       -- Merah solid terang
-    highlight.FillTransparency = 0.42
-    highlight.OutlineColor = Color3.fromRGB(255, 80, 80)
-    highlight.OutlineTransparency = 0.05
-    highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
-    highlight.Enabled = (Config.EspShowBody == true)
-    highlight.Parent = espParent
-
-    -- 2. BillboardGui with MaxDistance = math.huge (Unlimited visibility at any range, natural world perspective)
-    local billboard = Instance.new("BillboardGui")
-    billboard.Name = GenerateOpaqueName(8)
-    billboard.Adornee = head
-    billboard.AlwaysOnTop = true
-    billboard.MaxDistance = math.huge -- Tanpa batas jarak sama sekali
-    billboard.Size = UDim2.new(0, 220, 0, 44)
-    billboard.StudsOffset = Vector3.new(0, 2.6, 0)
-    billboard.LightInfluence = 0
-    billboard.ResetOnSpawn = false
-    billboard.Parent = espParent
-
-    local container = Instance.new("Frame")
-    container.Size = UDim2.new(1, 0, 1, 0)
-    container.BackgroundTransparency = 1
-    container.Parent = billboard
-
-    local listLayout = Instance.new("UIListLayout")
-    listLayout.FillDirection = Enum.FillDirection.Vertical
-    listLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
-    listLayout.VerticalAlignment = Enum.VerticalAlignment.Center
-    listLayout.Padding = UDim.new(0, 2)
-    listLayout.SortOrder = Enum.SortOrder.LayoutOrder
-    listLayout.Parent = container
-
-    -- 3. Tight Text-Hugging Name Tag ONLY (No wide banner! Strictly wraps the name letters)
-    local nameWrap = Instance.new("Frame")
-    nameWrap.AutomaticSize = Enum.AutomaticSize.XY
-    nameWrap.Size = UDim2.new(0, 0, 0, 0)
-    nameWrap.BackgroundColor3 = Color3.fromRGB(14, 14, 16) -- Hitam Doff (Matte Black)
-    nameWrap.BackgroundTransparency = 0.12
-    nameWrap.BorderSizePixel = 0
-    nameWrap.Visible = (Config.EspShowName == true)
-    nameWrap.LayoutOrder = 1
-    nameWrap.Parent = container
-
-    local nameCorner = Instance.new("UICorner")
-    nameCorner.CornerRadius = UDim.new(0, 4)
-    nameCorner.Parent = nameWrap
-
-    local namePad = Instance.new("UIPadding")
-    namePad.PaddingLeft = UDim.new(0, 5)
-    namePad.PaddingRight = UDim.new(0, 5)
-    namePad.PaddingTop = UDim.new(0, 1)
-    namePad.PaddingBottom = UDim.new(0, 1)
-    namePad.Parent = nameWrap
-
-    -- Animated White & Matte-Black Smooth Moving Border strictly hugging the name text
-    local nameStroke = Instance.new("UIStroke")
-    nameStroke.Thickness = 1.3
-    nameStroke.Color = Color3.fromRGB(255, 255, 255)
-    nameStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-    nameStroke.Parent = nameWrap
-
-    local borderGradient = Instance.new("UIGradient")
-    borderGradient.Color = ColorSequence.new({
-        ColorSequenceKeypoint.new(0.00, Color3.fromRGB(255, 255, 255)), -- Putih terang
-        ColorSequenceKeypoint.new(0.35, Color3.fromRGB(24, 24, 28)),    -- Hitam doff
-        ColorSequenceKeypoint.new(0.65, Color3.fromRGB(255, 255, 255)), -- Putih terang
-        ColorSequenceKeypoint.new(1.00, Color3.fromRGB(24, 24, 28)),    -- Hitam doff
-    })
-    borderGradient.Rotation = 0
-    borderGradient.Parent = nameStroke
-
-    local displayText = (plr.DisplayName ~= plr.Name)
-        and string.format("%s (@%s)", plr.DisplayName, plr.Name)
-        or plr.Name
-
-    local nameLabel = Instance.new("TextLabel")
-    nameLabel.AutomaticSize = Enum.AutomaticSize.XY
-    nameLabel.Size = UDim2.new(0, 0, 0, 0)
-    nameLabel.BackgroundTransparency = 1
-    nameLabel.Text = displayText
-    nameLabel.TextColor3 = Color3.fromRGB(255, 48, 48) -- Merah ESP Nama
-    nameLabel.Font = Enum.Font.GothamMedium            -- Tidak terlalu tebal & tidak terlalu tipis
-    nameLabel.TextSize = 13                            -- Ukuran pas (tidak terlalu besar/kecil)
-    nameLabel.TextStrokeColor3 = Color3.fromRGB(10, 10, 12)
-    nameLabel.TextStrokeTransparency = 0.25
-    nameLabel.Parent = nameWrap
-
-    -- 4. Yellow Distance Label (No banner, clean readable yellow font with matte shadow)
-    local distLabel = Instance.new("TextLabel")
-    distLabel.AutomaticSize = Enum.AutomaticSize.XY
-    distLabel.Size = UDim2.new(0, 0, 0, 0)
-    distLabel.BackgroundTransparency = 1
-    distLabel.Text = "[0m]"
-    distLabel.TextColor3 = Color3.fromRGB(255, 225, 45) -- Kuning Jarak
-    distLabel.Font = Enum.Font.GothamMedium
-    distLabel.TextSize = 12
-    distLabel.TextStrokeColor3 = Color3.fromRGB(12, 12, 14)
-    distLabel.TextStrokeTransparency = 0.15
-    distLabel.Visible = (Config.EspShowDistance == true)
-    distLabel.LayoutOrder = 2
-    distLabel.Parent = container
-
-    local entry = {
-        Player = plr,
-        Character = char,
-        Head = head,
-        Gui = billboard,
-        Highlight = highlight,
-        NameWrap = nameWrap,
-        NameLabel = nameLabel,
-        DistLabel = distLabel,
-        BorderGradient = borderGradient,
-        Conns = {}
-    }
-
-    local ancestryConn = char.AncestryChanged:Connect(function(_, parent)
-        if not parent then
-            DestroyPlayerEsp(plr)
-        end
-    end)
-    table.insert(entry.Conns, ancestryConn)
-
-    FeatureRuntime.Esp.Entries[plr] = entry
-end
-
-local function SetupPlayerEspTracking(plr)
-    if not plr or plr == LocalPlayer then return end
-    if FeatureRuntime.Esp.CharAddedConns[plr] then
-        pcall(function() FeatureRuntime.Esp.CharAddedConns[plr]:Disconnect() end)
-        FeatureRuntime.Esp.CharAddedConns[plr] = nil
-    end
-    if plr.Character then
-        task.spawn(AttachEspToCharacter, plr, plr.Character)
-    end
-    FeatureRuntime.Esp.CharAddedConns[plr] = TrackConnection(plr.CharacterAdded:Connect(function(newChar)
-        if FeatureRuntime.Esp.Active then
-            task.wait(0.15)
-            AttachEspToCharacter(plr, newChar)
-        end
-    end))
-end
-
-local function SetCustomEspEnabled(enableState)
-    local nextState = (enableState == true)
-    Config.EspEnabled = nextState
-    FeatureRuntime.Esp.Active = nextState
-
-    ClearAllEsp()
-    if not nextState then
-        AddLog("INFO", "[ESP] Dimatikan.")
-        return
-    end
-
-    if Players then
-        for _, plr in ipairs(Players:GetPlayers()) do
-            if plr ~= LocalPlayer then
-                SetupPlayerEspTracking(plr)
+        elseif inst:IsA("GuiObject") then
+            serializeVector2(xmlBuf, "AnchorPoint", inst.AnchorPoint)
+            serializeUDim2(xmlBuf, "Position", inst.Position)
+            serializeUDim2(xmlBuf, "Size", inst.Size)
+            table.insert(xmlBuf, string.format("<float name=\"Rotation\">%s</float>", formatFloat(inst.Rotation)))
+            table.insert(xmlBuf, string.format("<bool name=\"Visible\">%s</bool>", tostring(inst.Visible)))
+            table.insert(xmlBuf, string.format("<int name=\"ZIndex\">%d</int>", inst.ZIndex))
+            table.insert(xmlBuf, string.format("<int name=\"LayoutOrder\">%d</int>", inst.LayoutOrder))
+            serializeColor3(xmlBuf, "BackgroundColor3", inst.BackgroundColor3)
+            table.insert(xmlBuf, string.format("<float name=\"BackgroundTransparency\">%s</float>", formatFloat(inst.BackgroundTransparency)))
+            table.insert(xmlBuf, string.format("<int name=\"BorderSizePixel\">%d</int>", inst.BorderSizePixel))
+            if inst:IsA("TextLabel") or inst:IsA("TextButton") or inst:IsA("TextBox") then
+                table.insert(xmlBuf, string.format('<string name="Text">%s</string>', escapeXml(inst.Text)))
+                serializeColor3(xmlBuf, "TextColor3", inst.TextColor3)
+                table.insert(xmlBuf, string.format("<float name=\"TextSize\">%s</float>", formatFloat(inst.TextSize)))
+                table.insert(xmlBuf, string.format("<bool name=\"TextScaled\">%s</bool>", tostring(inst.TextScaled)))
+                table.insert(xmlBuf, string.format("<bool name=\"TextWrapped\">%s</bool>", tostring(inst.TextWrapped)))
+                table.insert(xmlBuf, string.format("<token name=\"TextXAlignment\">%d</token>", inst.TextXAlignment.Value))
+                table.insert(xmlBuf, string.format("<token name=\"TextYAlignment\">%d</token>", inst.TextYAlignment.Value))
+            elseif inst:IsA("ImageLabel") or inst:IsA("ImageButton") then
+                table.insert(xmlBuf, string.format('<Content name="Image"><url>%s</url></Content>', escapeXml(inst.Image)))
+                serializeColor3(xmlBuf, "ImageColor3", inst.ImageColor3)
+                table.insert(xmlBuf, string.format("<float name=\"ImageTransparency\">%s</float>", formatFloat(inst.ImageTransparency)))
+                table.insert(xmlBuf, string.format("<token name=\"ScaleType\">%d</token>", inst.ScaleType.Value))
             end
-        end
-        FeatureRuntime.Esp.PlayerAddedConn = TrackConnection(Players.PlayerAdded:Connect(function(plr)
-            if FeatureRuntime.Esp.Active then
-                SetupPlayerEspTracking(plr)
-            end
-        end))
-        FeatureRuntime.Esp.PlayerRemovingConn = TrackConnection(Players.PlayerRemoving:Connect(function(plr)
-            if FeatureRuntime.Esp.CharAddedConns[plr] then
-                pcall(function() FeatureRuntime.Esp.CharAddedConns[plr]:Disconnect() end)
-                FeatureRuntime.Esp.CharAddedConns[plr] = nil
-            end
-            DestroyPlayerEsp(plr)
-        end))
-    end
-
-    -- Smooth 60fps updater for distance calculation + rotating white/matte-black border around name text
-    local rotAngle = 0
-    FeatureRuntime.Esp.RenderConn = TrackConnection(RunService.RenderStepped:Connect(function(dt)
-        if not FeatureRuntime.Esp.Active then return end
-        rotAngle = (rotAngle + (dt * 140)) % 360
-
-        local _, _, myRoot = GetLocalCharacterAndParts()
-        local myPos = myRoot and myRoot.Position
-
-        for plr, entry in pairs(FeatureRuntime.Esp.Entries) do
-            if not plr or not plr.Parent or not entry.Character or not entry.Character.Parent then
-                DestroyPlayerEsp(plr)
+        elseif inst:IsA("UICorner") then
+            serializeUDim(xmlBuf, "CornerRadius", inst.CornerRadius)
+        elseif inst:IsA("UIStroke") then
+            serializeColor3(xmlBuf, "Color", inst.Color)
+            table.insert(xmlBuf, string.format("<float name=\"Thickness\">%s</float>", formatFloat(inst.Thickness)))
+            table.insert(xmlBuf, string.format("<float name=\"Transparency\">%s</float>", formatFloat(inst.Transparency)))
+        elseif inst:IsA("UIPadding") then
+            serializeUDim(xmlBuf, "PaddingTop", inst.PaddingTop)
+            serializeUDim(xmlBuf, "PaddingBottom", inst.PaddingBottom)
+            serializeUDim(xmlBuf, "PaddingLeft", inst.PaddingLeft)
+            serializeUDim(xmlBuf, "PaddingRight", inst.PaddingRight)
+        elseif inst:IsA("UIListLayout") then
+            serializeUDim(xmlBuf, "Padding", inst.Padding)
+            table.insert(xmlBuf, string.format("<token name=\"FillDirection\">%d</token>", inst.FillDirection.Value))
+            table.insert(xmlBuf, string.format("<token name=\"HorizontalAlignment\">%d</token>", inst.HorizontalAlignment.Value))
+            table.insert(xmlBuf, string.format("<token name=\"VerticalAlignment\">%d</token>", inst.VerticalAlignment.Value))
+        elseif inst:IsA("Lighting") then
+            table.insert(xmlBuf, string.format("<float name=\"Brightness\">%s</float>", formatFloat(inst.Brightness)))
+            table.insert(xmlBuf, string.format("<float name=\"ClockTime\">%s</float>", formatFloat(inst.ClockTime)))
+            table.insert(xmlBuf, string.format("<float name=\"GeographicLatitude\">%s</float>", formatFloat(inst.GeographicLatitude)))
+            serializeColor3(xmlBuf, "Ambient", inst.Ambient)
+            serializeColor3(xmlBuf, "OutdoorAmbient", inst.OutdoorAmbient)
+            serializeColor3(xmlBuf, "FogColor", inst.FogColor)
+            table.insert(xmlBuf, string.format("<float name=\"FogStart\">%s</float>", formatFloat(inst.FogStart)))
+            table.insert(xmlBuf, string.format("<float name=\"FogEnd\">%s</float>", formatFloat(inst.FogEnd)))
+            table.insert(xmlBuf, string.format("<bool name=\"GlobalShadows\">%s</bool>", tostring(inst.GlobalShadows)))
+        elseif inst:IsA("Sky") then
+            table.insert(xmlBuf, string.format('<Content name="SkyboxBk"><url>%s</url></Content>', escapeXml(inst.SkyboxBk)))
+            table.insert(xmlBuf, string.format('<Content name="SkyboxDn"><url>%s</url></Content>', escapeXml(inst.SkyboxDn)))
+            table.insert(xmlBuf, string.format('<Content name="SkyboxFt"><url>%s</url></Content>', escapeXml(inst.SkyboxFt)))
+            table.insert(xmlBuf, string.format('<Content name="SkyboxLf"><url>%s</url></Content>', escapeXml(inst.SkyboxLf)))
+            table.insert(xmlBuf, string.format('<Content name="SkyboxRt"><url>%s</url></Content>', escapeXml(inst.SkyboxRt)))
+            table.insert(xmlBuf, string.format('<Content name="SkyboxUp"><url>%s</url></Content>', escapeXml(inst.SkyboxUp)))
+            table.insert(xmlBuf, string.format("<int name=\"StarCount\">%d</int>", inst.StarCount))
+        elseif inst:IsA("Atmosphere") then
+            table.insert(xmlBuf, string.format("<float name=\"Density\">%s</float>", formatFloat(inst.Density)))
+            table.insert(xmlBuf, string.format("<float name=\"Offset\">%s</float>", formatFloat(inst.Offset)))
+            serializeColor3(xmlBuf, "Color", inst.Color)
+            serializeColor3(xmlBuf, "Decay", inst.Decay)
+            table.insert(xmlBuf, string.format("<float name=\"Glare\">%s</float>", formatFloat(inst.Glare)))
+            table.insert(xmlBuf, string.format("<float name=\"Haze\">%s</float>", formatFloat(inst.Haze)))
+        elseif inst:IsA("BloomEffect") then
+            table.insert(xmlBuf, string.format("<bool name=\"Enabled\">%s</bool>", tostring(inst.Enabled)))
+            table.insert(xmlBuf, string.format("<float name=\"Intensity\">%s</float>", formatFloat(inst.Intensity)))
+            table.insert(xmlBuf, string.format("<float name=\"Size\">%s</float>", formatFloat(inst.Size)))
+            table.insert(xmlBuf, string.format("<float name=\"Threshold\">%s</float>", formatFloat(inst.Threshold)))
+        elseif inst:IsA("ColorCorrectionEffect") then
+            table.insert(xmlBuf, string.format("<bool name=\"Enabled\">%s</bool>", tostring(inst.Enabled)))
+            table.insert(xmlBuf, string.format("<float name=\"Brightness\">%s</float>", formatFloat(inst.Brightness)))
+            table.insert(xmlBuf, string.format("<float name=\"Contrast\">%s</float>", formatFloat(inst.Contrast)))
+            table.insert(xmlBuf, string.format("<float name=\"Saturation\">%s</float>", formatFloat(inst.Saturation)))
+            serializeColor3(xmlBuf, "TintColor", inst.TintColor)
+        elseif inst:IsA("SunRaysEffect") then
+            table.insert(xmlBuf, string.format("<bool name=\"Enabled\">%s</bool>", tostring(inst.Enabled)))
+            table.insert(xmlBuf, string.format("<float name=\"Intensity\">%s</float>", formatFloat(inst.Intensity)))
+            table.insert(xmlBuf, string.format("<float name=\"Spread\">%s</float>", formatFloat(inst.Spread)))
+        elseif inst:IsA("Team") then
+            table.insert(xmlBuf, string.format("<bool name=\"AutoAssignable\">%s</bool>", tostring(inst.AutoAssignable)))
+            table.insert(xmlBuf, string.format("<int name=\"TeamColor\">%d</int>", inst.TeamColor.Number))
+        elseif inst:IsA("Tool") then
+            serializeCFrame(xmlBuf, "Grip", inst.Grip)
+            table.insert(xmlBuf, string.format("<bool name=\"CanBeDropped\">%s</bool>", tostring(inst.CanBeDropped)))
+            table.insert(xmlBuf, string.format("<bool name=\"RequiresHandle\">%s</bool>", tostring(inst.RequiresHandle)))
+            table.insert(xmlBuf, string.format('<string name="ToolTip">%s</string>', escapeXml(inst.ToolTip)))
+        elseif inst:IsA("ValueBase") then
+            if inst:IsA("ObjectValue") then
+                serializeRef(xmlBuf, "Value", inst.Value, refMap)
             else
-                entry.NameWrap.Visible = (Config.EspShowName == true)
-                entry.DistLabel.Visible = (Config.EspShowDistance == true)
-                entry.Highlight.Enabled = (Config.EspShowBody == true)
-
-                if entry.BorderGradient then
-                    entry.BorderGradient.Rotation = rotAngle
-                end
-
-                if Config.EspShowDistance and entry.Head and entry.Head.Parent then
-                    if myPos then
-                        local distStuds = (entry.Head.Position - myPos).Magnitude
-                        entry.DistLabel.Text = string.format("[%.0fm]", distStuds)
-                    else
-                        entry.DistLabel.Text = "[--m]"
+                local valOk, v = pcall(function() return (inst :: any).Value end)
+                if valOk then
+                    if inst:IsA("StringValue") then
+                        table.insert(xmlBuf, string.format('<string name="Value">%s</string>', escapeXml(tostring(v))))
+                    elseif inst:IsA("BoolValue") then
+                        table.insert(xmlBuf, string.format("<bool name=\"Value\">%s</bool>", tostring(v)))
+                    elseif inst:IsA("IntValue") then
+                        table.insert(xmlBuf, string.format("<int name=\"Value\">%d</int>", math.floor(tonumber(v) or 0)))
+                    elseif inst:IsA("NumberValue") then
+                        table.insert(xmlBuf, string.format("<double name=\"Value\">%s</double>", formatFloat(tonumber(v) or 0)))
+                    elseif inst:IsA("Color3Value") and typeof(v) == "Color3" then
+                        serializeColor3(xmlBuf, "Value", v)
+                    elseif inst:IsA("Vector3Value") and typeof(v) == "Vector3" then
+                        serializeVector3(xmlBuf, "Value", v)
+                    elseif inst:IsA("CFrameValue") and typeof(v) == "CFrame" then
+                        serializeCFrame(xmlBuf, "Value", v)
                     end
                 end
             end
+        elseif inst:IsA("LuaSourceContainer") and Config.ExtractScripts then
+            local srcCode = ""
+            local cached = scriptLookup[inst]
+            if cached and cached.CachedSource then
+                srcCode = cached.CachedSource
+            else
+                local fPath = inst.Name
+                pcall(function() fPath = inst:GetFullName() end)
+                local tempEntry: ScriptEntry = {
+                    Id = 0,
+                    Instance = inst :: LuaSourceContainer,
+                    Name = inst.Name,
+                    ClassName = inst.ClassName,
+                    FullPath = fPath,
+                    OriginCategory = "StudioHierarchy",
+                    IsNilParented = false,
+                }
+                srcCode = AICore.OpenScript(tempEntry)
+            end
+            if inst:IsA("BaseScript") then
+                table.insert(xmlBuf, string.format("<bool name=\"Disabled\">%s</bool>", tostring(inst.Disabled)))
+            end
+            table.insert(xmlBuf, string.format('<ProtectedString name="Source">%s</ProtectedString>', wrapCData(srcCode)))
         end
-    end))
-
-    AddLog("INFO", "[ESP] Aktif! Nama Merah (Hitam Doff + Garis Putih Bergerak), Jarak Kuning, Tubuh Merah (Tanpa Batas Jarak).")
+    end)
 end
 
--- ============================================================================
--- TAB 3 UI: PLAYER MOVEMENT (ADMIN SMOOTH FLY & UNLIMITED WALKSPEED)
--- ============================================================================
-CreateSectionBanner(PageMovement, "ADMIN SMOOTH FLY (ANALOG KAMERA HALUS)", "WASD / Analog + Space/E (Naik) + Ctrl/Q (Turun) | Tanpa Batas Speed", 1)
-
-CreateToggleRow(PageMovement, "Aktifkan Admin Smooth Fly", Config.FlyEnabled, 2, function(v)
-    SetAdminFlyEnabled(v)
-end)
-
-CreateToggleRow(PageMovement, "Fly No-Clip (Tembus Dinding & Objek Map)", Config.FlyNoClip, 3, function(v)
-    Config.FlyNoClip = v
-end)
-
-CreateUnlimitedSpeedInputCard(PageMovement, "Fly Speed", Config.FlySpeed, {50, 150, 350, 800, 2000}, 4, function(newSpeed)
-    Config.FlySpeed = newSpeed
-    AddLog("INFO", "[Admin Fly] Kecepatan Fly diatur ke: " .. tostring(newSpeed))
-end)
-
-CreateStepperSlider(PageMovement, "Kehalusan Analog Kamera (Smoothness)", 0.05, 1.0, 0.05, Config.FlySmoothness, "", 5, function(val)
-    Config.FlySmoothness = val
-end)
-
--- Mobile / Touch Vertical Altitude Controls for Fly
-local FlyAltRow = CreateElement("Frame", {
-    Size = UDim2.new(1, 0, 0, 30),
-    BackgroundTransparency = 1,
-    LayoutOrder = 6
-}, PageMovement)
-CreateElement("UIListLayout", {
-    FillDirection = Enum.FillDirection.Horizontal,
-    Padding = UDim.new(0, 6)
-}, FlyAltRow)
-
-local FlyUpBtn = CreateElement("TextButton", {
-    Size = UDim2.new(0.5, -3, 1, 0),
-    BackgroundColor3 = Colors.BgCardHover,
-    Text = "▲ TAHAN NAIK (FLY UP)",
-    TextColor3 = Colors.Accent,
-    Font = Enum.Font.GothamBold,
-    TextSize = 11
-}, FlyAltRow)
-CreateElement("UICorner", { CornerRadius = UDim.new(0, 6) }, FlyUpBtn)
-
-local FlyDownBtn = CreateElement("TextButton", {
-    Size = UDim2.new(0.5, -3, 1, 0),
-    BackgroundColor3 = Colors.BgCardHover,
-    Text = "▼ TAHAN TURUN (FLY DOWN)",
-    TextColor3 = Colors.Warning,
-    Font = Enum.Font.GothamBold,
-    TextSize = 11
-}, FlyAltRow)
-CreateElement("UICorner", { CornerRadius = UDim.new(0, 6) }, FlyDownBtn)
-
-TrackConnection(FlyUpBtn.MouseButton1Down:Connect(function() FeatureRuntime.Fly.AscendHeld = true end))
-TrackConnection(FlyUpBtn.MouseButton1Up:Connect(function() FeatureRuntime.Fly.AscendHeld = false end))
-TrackConnection(FlyUpBtn.MouseLeave:Connect(function() FeatureRuntime.Fly.AscendHeld = false end))
-
-TrackConnection(FlyDownBtn.MouseButton1Down:Connect(function() FeatureRuntime.Fly.DescendHeld = true end))
-TrackConnection(FlyDownBtn.MouseButton1Up:Connect(function() FeatureRuntime.Fly.DescendHeld = false end))
-TrackConnection(FlyDownBtn.MouseLeave:Connect(function() FeatureRuntime.Fly.DescendHeld = false end))
-
-CreateSectionBanner(PageMovement, "UNLIMITED WALKSPEED (SPEED HACK TANPA BATAS)", "Ketik angka kecepatan bebas atau pilih preset cepat", 7)
-
-CreateToggleRow(PageMovement, "Aktifkan Unlimited WalkSpeed", Config.WalkSpeedEnabled, 8, function(v)
-    SetUnlimitedWalkSpeedEnabled(v)
-end)
-
-CreateUnlimitedSpeedInputCard(PageMovement, "WalkSpeed", Config.WalkSpeedValue, {16, 50, 120, 300, 1000}, 9, function(newWalkSpeed)
-    Config.WalkSpeedValue = newWalkSpeed
-    if Config.WalkSpeedEnabled then
-        ApplyWalkSpeedNow()
+local function runRemoteCopy()
+    if State.IsRunning then
+        return
     end
-    AddLog("INFO", "[WalkSpeed] Kecepatan lari diatur ke: " .. tostring(newWalkSpeed))
-end)
+    State.IsRunning = true
+    State.CancelRequested = false
+    State.TotalScanned = 0
+    State.TotalParts = 0
+    State.TotalModels = 0
+    State.TotalScripts = 0
+    State.TotalBytes = 0
 
--- ============================================================================
--- TAB 4 UI: WORLD TELEPORT & CUSTOM UNLIMITED ESP
--- ============================================================================
-CreateSectionBanner(PageVisuals, "TELEPORT PEMAIN TANPA BATAS JARAK & DUNIA", "Menjangkau pemain di koordinat/sub-dunia manapun dalam map", 1)
+    StartBtn.BackgroundColor3 = Color3.fromRGB(70, 64, 46)
+    StartBtn.Text = "⏳ MENYALIN STUDIO MAP + MEMBONGKAR SCRIPT..."
+    StartBtn.TextColor3 = Color3.fromRGB(255, 225, 115)
 
-local SelectedPlayerLbl = CreateElement("TextLabel", {
-    Size = UDim2.new(1, 0, 0, 28),
-    BackgroundColor3 = Colors.BgCard,
-    Text = "Target Pemain: Belum dipilih (Klik nama pemain di daftar bawah)",
-    TextColor3 = Colors.Accent,
-    Font = Enum.Font.GothamSemibold,
-    TextSize = 11,
-    LayoutOrder = 2
-}, PageVisuals)
-CreateElement("UICorner", { CornerRadius = UDim.new(0, 6) }, SelectedPlayerLbl)
+    ensureFolders()
+    local pId, pName = getPlaceInfo()
+    local timestamp = tostring(os.date("%Y%m%d_%H%M%S"))
+    local baseExportName = string.format("%s_%d_%s", pName, pId, timestamp)
+    local rbxlxFilePath = string.format("%s/%s_StudioReady.rbxlx", DUMP_FOLDER, baseExportName)
+    local scriptsSubDir = string.format("%s/%s_AllScripts", DUMP_FOLDER, baseExportName)
 
-local TpActionRow = CreateElement("Frame", {
-    Size = UDim2.new(1, 0, 0, 32),
-    BackgroundTransparency = 1,
-    LayoutOrder = 3
-}, PageVisuals)
-CreateElement("UIListLayout", {
-    FillDirection = Enum.FillDirection.Horizontal,
-    Padding = UDim.new(0, 6)
-}, TpActionRow)
+    appendLog("Memulai Full Studio Clone (.rbxlx) + AI Script Unlocker: " .. pName)
+    updateDashboard(0.03, "Pass 1-5: Memindai seluruh script map & GC")
 
-local TpNowBtn = CreateElement("TextButton", {
-    Size = UDim2.new(0.42, -4, 1, 0),
-    BackgroundColor3 = Colors.AccentDark,
-    Text = "TELEPORT SEKARANG",
-    TextColor3 = Colors.TextPrimary,
-    Font = Enum.Font.GothamBold,
-    TextSize = 11
-}, TpActionRow)
-CreateElement("UICorner", { CornerRadius = UDim.new(0, 6) }, TpNowBtn)
+    if Config.PreferNativeSaveInstance and Env.saveinstance then
+        appendLog("Menjalankan hybrid native saveinstance()...")
+        pcall(Env.saveinstance, {
+            FileName = rbxlxFilePath,
+            Decompile = true,
+            NilInstances = true,
+            RemovePlayerCharacters = true,
+        })
+    end
 
-local LoopTpBtn = CreateElement("TextButton", {
-    Size = UDim2.new(0.34, -4, 1, 0),
-    BackgroundColor3 = Colors.BgCardHover,
-    Text = "LOOP FOLLOW: OFF",
-    TextColor3 = Colors.TextPrimary,
-    Font = Enum.Font.GothamBold,
-    TextSize = 10
-}, TpActionRow)
-CreateElement("UICorner", { CornerRadius = UDim.new(0, 6) }, LoopTpBtn)
+    -- Step 1: 5-Pass Omniscient Script Scan
+    local fullCatalog = scanAllScriptsInMap(function(p, msg)
+        updateDashboard(0.03 + p * 0.17, msg)
+    end)
+    renderScriptCatalog()
+    appendLog(string.format("AI mendeteksi %d script di seluruh map & memori VM.", #fullCatalog))
 
-local RefreshPlayersBtn = CreateElement("TextButton", {
-    Size = UDim2.new(0.24, -4, 1, 0),
-    BackgroundColor3 = Colors.BgCard,
-    Text = "REFRESH LIST",
-    TextColor3 = Colors.TextPrimary,
-    Font = Enum.Font.GothamBold,
-    TextSize = 10
-}, TpActionRow)
-CreateElement("UICorner", { CornerRadius = UDim.new(0, 6) }, RefreshPlayersBtn)
+    if Config.ExportStandaloneScripts and Env.makefolder and Env.isfolder then
+        pcall(function()
+            if not Env.isfolder(scriptsSubDir) then
+                Env.makefolder(scriptsSubDir)
+            end
+        end)
+    end
 
-local PlayerListScroll = CreateElement("ScrollingFrame", {
-    Size = UDim2.new(1, 0, 0, 120),
-    BackgroundColor3 = Colors.BgCard,
-    BorderSizePixel = 0,
-    ScrollBarThickness = 4,
-    CanvasSize = UDim2.new(0, 0, 0, 0),
-    AutomaticCanvasSize = Enum.AutomaticSize.Y,
-    LayoutOrder = 4
-}, PageVisuals)
-CreateElement("UICorner", { CornerRadius = UDim.new(0, 7) }, PlayerListScroll)
-CreateElement("UIListLayout", { Padding = UDim.new(0, 4) }, PlayerListScroll)
-CreateElement("UIPadding", { PaddingTop = UDim.new(0, 6), PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 6) }, PlayerListScroll)
+    -- Step 2: Unlock & Reconstruct every script via 6-Stage AI Core
+    local scriptLookup = {} :: {[Instance]: ScriptEntry}
+    local manifestLines = {
+        "-- ============================================================================",
+        "-- BimSakSin Hub (Remote-Copy) AIO v6.1 — Complete Unlocked Script Manifest",
+        string.format("-- Place: %s (ID: %d) | Total Scripts: %d", pName, pId, #fullCatalog),
+        "-- ============================================================================",
+        "",
+    }
 
-local function RebuildTeleportPlayerList()
-    for _, ch in ipairs(PlayerListScroll:GetChildren()) do
-        if ch:IsA("TextButton") then
-            ch:Destroy()
+    local lastYield = os.clock()
+    for i, entry in ipairs(fullCatalog) do
+        if State.CancelRequested then break end
+        local code, report, method = AICore.OpenScript(entry)
+        scriptLookup[entry.Instance] = entry
+        State.TotalScripts = i
+
+        table.insert(manifestLines, string.format("[%03d] [%s] %s | %s | Metode: %s", i, entry.OriginCategory, entry.ClassName, entry.FullPath, method))
+        if Config.ExportStandaloneScripts and Env.writefile then
+            local safeFile = string.format("%03d_%s_%s.lua", i, entry.ClassName, sanitizeFileName(entry.Name))
+            local fileBody = string.format("--[[\n%s\nOrigin: %s\nPath  : %s\n]]\n\n%s", report, entry.OriginCategory, entry.FullPath, code)
+            pcall(Env.writefile, scriptsSubDir .. "/" .. safeFile, fileBody)
         end
-    end
-    if not Players then return end
-
-    local _, _, myRoot = GetLocalCharacterAndParts()
-    local myPos = myRoot and myRoot.Position
-
-    local count = 0
-    for _, plr in ipairs(Players:GetPlayers()) do
-        if plr ~= LocalPlayer then
-            count = count + 1
-            local targetCf = ResolveTargetPlayerWorldCFrame(plr)
-            local distStr = (myPos and targetCf)
-                and string.format("%.0fm", (targetCf.Position - myPos).Magnitude)
-                or "Sub-Dunia / Remote"
-
-            local isSel = (FeatureRuntime.Teleport.SelectedPlayer == plr)
-            local pBtn = CreateElement("TextButton", {
-                Size = UDim2.new(1, 0, 0, 26),
-                BackgroundColor3 = isSel and Colors.AccentDark or Colors.BgSidebar,
-                Text = string.format(" %s (@%s)  |  Jarak: %s", plr.DisplayName, plr.Name, distStr),
-                TextColor3 = Colors.TextPrimary,
-                Font = Enum.Font.GothamSemibold,
-                TextSize = 11,
-                TextXAlignment = Enum.TextXAlignment.Left,
-                TextTruncate = Enum.TextTruncate.AtEnd
-            }, PlayerListScroll)
-            CreateElement("UICorner", { CornerRadius = UDim.new(0, 5) }, pBtn)
-
-            TrackConnection(pBtn.MouseButton1Click:Connect(function()
-                FeatureRuntime.Teleport.SelectedPlayer = plr
-                SelectedPlayerLbl.Text = string.format("Target Pemain: %s (@%s) — Siap Teleport", plr.DisplayName, plr.Name)
-                RebuildTeleportPlayerList()
-            end))
+        if os.clock() - lastYield > 0.006 then
+            updateDashboard(0.20 + (i / math.max(#fullCatalog, 1)) * 0.22, string.format("AI Membongkar Script (%d/%d)", i, #fullCatalog))
+            task.wait()
+            lastYield = os.clock()
         end
     end
 
-    if count == 0 then
-        local emptyLbl = CreateElement("TextButton", {
-            Size = UDim2.new(1, 0, 0, 26),
-            BackgroundColor3 = Colors.BgSidebar,
-            Text = " Tidak ada pemain lain di dalam server ini.",
-            TextColor3 = Colors.TextMuted,
-            Font = Enum.Font.Gotham,
-            TextSize = 11,
-            TextXAlignment = Enum.TextXAlignment.Left
-        }, PlayerListScroll)
-        CreateElement("UICorner", { CornerRadius = UDim.new(0, 5) }, emptyLbl)
+    if Config.ExportStandaloneScripts and Env.writefile then
+        pcall(Env.writefile, scriptsSubDir .. "/000_INDEX_MANIFEST.txt", table.concat(manifestLines, "\n"))
     end
+
+    -- Step 3: Two-Pass Studio Hierarchy Traversal & Referent Mapping
+    local servicesToScan: {Instance} = {}
+    local function tryAddService(enabled: boolean, name: string)
+        if not enabled then return end
+        local svc = safeGetService(name)
+        if svc then
+            table.insert(servicesToScan, svc)
+        end
+    end
+
+    tryAddService(Config.IncludeWorkspace, "Workspace")
+    tryAddService(Config.IncludeLighting, "Lighting")
+    tryAddService(true, "MaterialService")
+    tryAddService(Config.IncludeReplicatedFirst, "ReplicatedFirst")
+    tryAddService(Config.IncludeReplicatedStorage, "ReplicatedStorage")
+    tryAddService(Config.IncludeStarterGui, "StarterGui")
+    tryAddService(Config.IncludeStarterPack, "StarterPack")
+    tryAddService(Config.IncludeStarterPlayer, "StarterPlayer")
+    tryAddService(Config.IncludeSoundAndTeams, "SoundService")
+    tryAddService(Config.IncludeSoundAndTeams, "Teams")
+
+    local allTargets: { {inst: Instance, closing: boolean} } = {}
+    local refMap = {} :: {[Instance]: string}
+    local refCounter = 1000
+    lastYield = os.clock()
+
+    local function buildTraversal(rootInst: Instance)
+        if State.CancelRequested then return end
+        if rootInst == ScreenGui then return end
+        if rootInst:IsA("Model") and Players:GetPlayerFromCharacter(rootInst) ~= nil then
+            return
+        end
+
+        local cls = rootInst.ClassName
+        local isService = (rootInst.Parent == game)
+        if not isService and not SUPPORTED_CLASSES[cls] then
+            return
+        end
+
+        refCounter += 1
+        refMap[rootInst] = string.format("RBX%08d", refCounter)
+        table.insert(allTargets, {inst = rootInst, closing = false})
+
+        local okChildren, children = pcall(function()
+            return rootInst:GetChildren()
+        end)
+        if okChildren and type(children) == "table" then
+            for i = 1, #children do
+                buildTraversal(children[i])
+                if os.clock() - lastYield > 0.006 then
+                    task.wait()
+                    lastYield = os.clock()
+                end
+            end
+        end
+        table.insert(allTargets, {inst = rootInst, closing = true})
+    end
+
+    updateDashboard(0.44, "Memetakan Referent, Model & Hierarchy Roblox Studio")
+    for _, svc in ipairs(servicesToScan) do
+        buildTraversal(svc)
+        if State.CancelRequested then break end
+    end
+
+    -- Step 4: XML Serialization with Full Referents, Attributes, Tags & Organized Vaults
+    local totalNodes = math.max(#allTargets, 1)
+    local xmlBuf: {string} = {
+        '<?xml version="1.0" encoding="utf-8"?>',
+        '<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://www.roblox.com/roblox.xsd" version="4">',
+    }
+
+    lastYield = os.clock()
+    for idx, node in ipairs(allTargets) do
+        if State.CancelRequested then break end
+        local inst = node.inst
+        if node.closing then
+            table.insert(xmlBuf, "</Item>")
+        else
+            State.TotalScanned += 1
+            local cls = inst.ClassName
+            local rbxRef = refMap[inst] or "RBX00000000"
+            table.insert(xmlBuf, string.format('<Item class="%s" referent="%s">', cls, rbxRef))
+            table.insert(xmlBuf, "<Properties>")
+            serializeSingleInstanceProperties(xmlBuf, inst, refMap, scriptLookup)
+            table.insert(xmlBuf, "</Properties>")
+        end
+
+        if os.clock() - lastYield > 0.006 then
+            local progress = 0.48 + (idx / totalNodes) * 0.47
+            updateDashboard(progress, "Menyusun struktur .rbxlx tertata rapi untuk Studio")
+            task.wait()
+            lastYield = os.clock()
+        end
+    end
+
+    -- Step 5: Organize Recovered Nil-Parent, GC & Extra VM Scripts into clean ServerStorage Vault
+    if Config.IncludePlayerAndNilScripts and Config.ExtractScripts then
+        refCounter += 1
+        table.insert(xmlBuf, string.format('<Item class="ServerStorage" referent="RBX%08d">', refCounter))
+        table.insert(xmlBuf, '<Properties><string name="Name">ServerStorage</string></Properties>')
+
+        refCounter += 1
+        table.insert(xmlBuf, string.format('<Item class="Folder" referent="RBX%08d">', refCounter))
+        table.insert(xmlBuf, '<Properties><string name="Name">BimSakSin_RecoveredScripts_Organized</string></Properties>')
+
+        for _, entry in ipairs(fullCatalog) do
+            if not refMap[entry.Instance] and entry.CachedSource then
+                refCounter += 1
+                local safeClass = (entry.ClassName == "ModuleScript") and "ModuleScript" or "LocalScript"
+                table.insert(xmlBuf, string.format('<Item class="%s" referent="RBX%08d">', safeClass, refCounter))
+                table.insert(xmlBuf, "<Properties>")
+                table.insert(xmlBuf, string.format('<string name="Name">%s</string>', escapeXml(entry.Name)))
+                table.insert(xmlBuf, string.format('<ProtectedString name="Source">%s</ProtectedString>', wrapCData(entry.CachedSource)))
+                table.insert(xmlBuf, "</Properties></Item>")
+            end
+        end
+
+        table.insert(xmlBuf, "</Item>")
+        table.insert(xmlBuf, "</Item>")
+    end
+
+    table.insert(xmlBuf, "</roblox>")
+
+    if not State.CancelRequested then
+        updateDashboard(0.97, "Menyimpan file Studio .rbxlx lengkap ke penyimpanan")
+        task.wait()
+        local finalXml = table.concat(xmlBuf, "\n")
+        State.TotalBytes = #finalXml
+
+        if Env.writefile then
+            local writeOk, writeErr = pcall(Env.writefile, rbxlxFilePath, finalXml)
+            if writeOk then
+                State.LastSavedFile = rbxlxFilePath
+                updateDashboard(1.0, "Selesai! Siap Dibuka di Roblox Studio")
+                appendLog(string.format("SUKSES: %d Parts, %d Models, %d Scripts -> %s", State.TotalParts, State.TotalModels, #fullCatalog, rbxlxFilePath))
+            else
+                updateDashboard(1.0, "Gagal menulis file")
+                appendLog("Error writefile: " .. tostring(writeErr))
+            end
+        else
+            updateDashboard(1.0, "Selesai (Preview Mode - writefile tidak tersedia)")
+            appendLog("Simulasi selesai: " .. tostring(State.TotalScanned) .. " instances & " .. tostring(#fullCatalog) .. " scripts.")
+        end
+    else
+        updateDashboard(0, "Dibatalkan")
+        appendLog("Remote-Copy dihentikan.")
+    end
+
+    State.IsRunning = false
+    StartBtn.BackgroundColor3 = Color3.fromRGB(205, 152, 28)
+    StartBtn.Text = "👑 COPY FULL MAP + BONGKAR SEMUA SCRIPT (.RBXLX)"
+    StartBtn.TextColor3 = Color3.fromRGB(18, 20, 26)
 end
 
-TrackConnection(TpNowBtn.MouseButton1Click:Connect(function()
-    TeleportToPlayerUnlimited(FeatureRuntime.Teleport.SelectedPlayer)
+-- ================================================================================
+-- 10. BUTTON & HOTKEY EVENT WIRING
+-- ================================================================================
+trackConn(StartBtn.MouseButton1Click:Connect(function()
+    task.spawn(runRemoteCopy)
 end))
 
-TrackConnection(LoopTpBtn.MouseButton1Click:Connect(function()
-    local nextFollow = not FeatureRuntime.Teleport.LoopFollowActive
-    SetLoopTeleportFollow(nextFollow)
-    LoopTpBtn.Text = nextFollow and "LOOP FOLLOW: ON" or "LOOP FOLLOW: OFF"
-    LoopTpBtn.BackgroundColor3 = nextFollow and Colors.Success or Colors.BgCardHover
+trackConn(StopBtn.MouseButton1Click:Connect(function()
+    if State.IsRunning then
+        State.CancelRequested = true
+        appendLog("Menghentikan proses dengan aman...")
+    end
 end))
 
-TrackConnection(RefreshPlayersBtn.MouseButton1Click:Connect(RebuildTeleportPlayerList))
-if Players then
-    TrackConnection(Players.PlayerAdded:Connect(function() task.wait(0.2); RebuildTeleportPlayerList() end))
-    TrackConnection(Players.PlayerRemoving:Connect(function(plr)
-        if FeatureRuntime.Teleport.SelectedPlayer == plr then
-            FeatureRuntime.Teleport.SelectedPlayer = nil
-            SelectedPlayerLbl.Text = "Target Pemain: Keluar dari server"
-        end
-        task.wait(0.1)
-        RebuildTeleportPlayerList()
-    end))
-end
-RebuildTeleportPlayerList()
+trackConn(MinBtn.MouseButton1Click:Connect(function()
+    State.IsMinimized = not State.IsMinimized
+    local targetSize = State.IsMinimized and UDim2.new(0, 640, 0, 50) or UDim2.new(0, 640, 0, 446)
+    TweenService:Create(MainFrame, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+        Size = targetSize
+    }):Play()
+    MinBtn.Text = State.IsMinimized and "+" or "—"
+end))
 
-CreateSectionBanner(PageVisuals, "ESP PEMAIN TANPA BATAS JARAK", "Nama Merah (Hitam Doff + Garis Putih Halus), Jarak Kuning, Tubuh Merah", 5)
-
-CreateToggleRow(PageVisuals, "Aktifkan Master ESP (Tanpa Batas Jarak)", Config.EspEnabled, 6, function(v)
-    SetCustomEspEnabled(v)
-end)
-
-CreateToggleRow(PageVisuals, "Tampilkan ESP Nama Merah (Latar Hitam Doff + Border Putih Bergerak)", Config.EspShowName, 7, function(v)
-    Config.EspShowName = v
-end)
-
-CreateToggleRow(PageVisuals, "Tampilkan ESP Jarak Kuning (Meter)", Config.EspShowDistance, 8, function(v)
-    Config.EspShowDistance = v
-end)
-
-CreateToggleRow(PageVisuals, "Tampilkan Highlight Tubuh Avatar Merah", Config.EspShowBody, 9, function(v)
-    Config.EspShowBody = v
-end)
-
-local function CleanupAll()
-    State.IsCancelled = true
-    State.IsPaused = false
-    State.IsRemoteCopyActive = false
-    Config.LiveRemoteSpy = false
-    pcall(function() SetAdminFlyEnabled(false) end)
-    pcall(function() SetUnlimitedWalkSpeedEnabled(false) end)
-    pcall(function() SetLoopTeleportFollow(false) end)
-    pcall(function() ClearAllEsp() end)
-    for _, conn in ipairs(Connections) do
-        pcall(function() conn:Disconnect() end)
+local function destroyHub()
+    State.CancelRequested = true
+    for _, conn in ipairs(State.Connections) do
+        pcall(function()
+            conn:Disconnect()
+        end)
     end
-    Connections = {}
-    for _, gui in ipairs(GuiInstances) do
-        pcall(function() gui:Destroy() end)
+    table.clear(State.Connections)
+    if ScreenGui and ScreenGui.Parent then
+        pcall(function()
+            ScreenGui:Destroy()
+        end)
     end
-    GuiInstances = {}
+    StealthStore[REGISTRY_TOKEN] = nil
 end
 
-GEN_ENV[CLEANUP_KEY] = CleanupAll
-TrackConnection(CloseBtn.MouseButton1Click:Connect(CleanupAll))
+trackConn(CloseBtn.MouseButton1Click:Connect(destroyHub))
 
--- Initialize Hooks & Default View (Remote Copy starts in STANDBY / OFF until user clicks Start)
-SwitchTab("Export")
-RefreshRemoteCopyControls()
-InstallSecurityAndRemoteHooks()
-AddLog("INFO", string.format("%s %s (Christmas Edition ☃️) siap! Klik Floating Toggle ☃️ untuk membuka panel menu.", SCRIPT_META.HubName, GetFormattedScriptVersion()))
+trackConn(UserInputService.InputBegan:Connect(function(input, gameProcessed)
+    if gameProcessed then return end
+    if input.KeyCode == Enum.KeyCode.RightShift then
+        MainFrame.Visible = not MainFrame.Visible
+    end
+end))
+
+StealthStore[REGISTRY_TOKEN] = {
+    Destroy = destroyHub,
+    Start = runRemoteCopy,
+    ScanScripts = scanAllScriptsInMap,
+}
+
+-- Initial background index of map scripts + optional Auto-Copy on Join
+task.delay(0.8, function()
+    local initialScripts = scanAllScriptsInMap()
+    State.TotalScripts = #initialScripts
+    renderScriptCatalog()
+    appendLog(string.format("AI Pre-Scan selesai: %d script terdeteksi (Services + Nil + GC).", #initialScripts))
+
+    if Config.AutoCopyOnJoin and not State.IsRunning then
+        appendLog("Auto-Copy on Join AKTIF! Menyalin map & script otomatis...")
+        runRemoteCopy()
+    end
+end)

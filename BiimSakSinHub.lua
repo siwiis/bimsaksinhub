@@ -1,7 +1,6 @@
---!strict
 --[[
     ================================================================================
-    BimSakSin Hub (Remote-Copy) — ALL-IN-ONE EDITION v9.2 APEX-PRO (Zero-Error / Self-Boot / Audited & Hardened)
+    BimSakSin Hub (Remote-Copy) — ALL-IN-ONE EDITION v9.2 APEX-PRO (Fixed-v2 / Universal-Safe / Low-Register Build)
     - 100% Single-File Architecture (Built-in Auto-Loader + Teleport Re-Queue + Core)
     - Unified 60FPS Render Loop + 3D Glowing Crowned Skull Emblem + Mobile Float Pill
     - 7-Pass Omniscient Whole-Map & VM Script Breacher + Anti-Kick/Anti-Teleport Shield:
@@ -44,7 +43,7 @@ local RunService = game:GetService("RunService")
 local CoreGui = game:GetService("CoreGui")
 local TeleportService = game:GetService("TeleportService")
 
-local function safeGetService(serviceName: string): Instance?
+local function safeGetService(serviceName)
     local ok, svc = pcall(function()
         return game:GetService(serviceName)
     end)
@@ -58,6 +57,83 @@ end
 -- 1. STEALTH EXECUTOR CAPABILITY DETECTION (100% NIL-SAFE & ISOLATED FROM _G)
 -- ================================================================================
 local debugLib = (type(debug) == "table") and debug or nil
+
+-- Cross-executor compatibility shims (Luau & Legacy Lua 5.1 safe)
+local tblUnpack = (type(table) == "table" and typeof(table.unpack) == "function") and table.unpack or unpack
+local tblPack = (type(table) == "table" and typeof(table.pack) == "function") and table.pack or function(...)
+    return { n = select("#", ...), ... }
+end
+local tblClear = (type(table) == "table" and typeof(table.clear) == "function") and table.clear or function(t)
+    for k in pairs(t) do
+        t[k] = nil
+    end
+end
+local strSplit = (type(string) == "table" and typeof(string.split) == "function") and string.split or function(str, sep)
+    local out = {}
+    if sep == nil or sep == "" then
+        for i = 1, #str do
+            out[i] = string.sub(str, i, i)
+        end
+        return out
+    end
+    local startIdx = 1
+    while true do
+        local pos = string.find(str, sep, startIdx, true)
+        if not pos then
+            table.insert(out, string.sub(str, startIdx))
+            break
+        end
+        table.insert(out, string.sub(str, startIdx, pos - 1))
+        startIdx = pos + #sep
+    end
+    return out
+end
+local function safeTraceback(err)
+    if debugLib and typeof(debugLib.traceback) == "function" then
+        local okTb, tb = pcall(debugLib.traceback, tostring(err), 2)
+        if okTb and type(tb) == "string" then
+            return tb
+        end
+    end
+    return tostring(err)
+end
+local bit32Lib = (type(bit32) == "table") and bit32 or nil
+local function bitBor3(a, b, c)
+    if bit32Lib and typeof(bit32Lib.bor) == "function" and typeof(bit32Lib.lshift) == "function" then
+        return bit32Lib.bor(bit32Lib.lshift(a, 16), bit32Lib.lshift(b, 8), c)
+    end
+    return (a * 65536) + (b * 256) + c
+end
+local function bitExtract6(n, shift)
+    if bit32Lib and typeof(bit32Lib.extract) == "function" then
+        return bit32Lib.extract(n, shift, 6)
+    end
+    return math.floor(n / (2 ^ shift)) % 64
+end
+local function bitBxorSafe(a, b)
+    if bit32Lib and typeof(bit32Lib.bxor) == "function" then
+        return bit32Lib.bxor(a, b)
+    end
+    local res = 0
+    local p = 1
+    while a > 0 or b > 0 do
+        local ra = a % 2
+        local rb = b % 2
+        if ra ~= rb then
+            res = res + p
+        end
+        a = math.floor(a / 2)
+        b = math.floor(b / 2)
+        p = p * 2
+    end
+    return res
+end
+
+-- Namespace tables (keeps <main> chunk registers far below Luau's 200-local limit)
+local HubUI = {}
+local HubFns = {}
+local HubSer = {}
+local HubBin = {}
 
 local Env = {
     gethui = (typeof(gethui) == "function") and gethui or nil,
@@ -121,17 +197,6 @@ local CONFIG_PATH = ROOT_FOLDER .. "/remote_copy_config.json"
 local CONFIG_BACKUP_PATH = ROOT_FOLDER .. "/remote_copy_config_backup.json"
 
 -- Forward Declarations (Fixes Bug #1: Out-of-order local function references)
-local refreshMiniRadar: () -> ()
-local renderScriptCatalog: () -> ()
-local showToast: (msg: string, isError: boolean?) -> ()
-local exportSingleServiceRBXLX: (serviceName: string) -> ()
-local serializeColor3Uint8: (buf: {string}, propName: string, c: Color3) -> ()
-local serializeCFrame: (buf: {string}, propName: string, cf: CFrame) -> ()
-local serializeVector3: (buf: {string}, propName: string, v: Vector3) -> ()
-local serializeColor3: (buf: {string}, propName: string, c: Color3) -> ()
-local escapeXml: (str: string) -> string
-local formatFloat: (n: number) -> string
-local wrapCData: (str: string) -> string
 
 local DefaultConfig = {
     AutoCopyOnJoin = false,
@@ -190,56 +255,12 @@ local DefaultConfig = {
     ToggleHotkey = "RightShift",
 }
 
-local Config: {[string]: any} = {}
+local Config = {}
 for k, v in pairs(DefaultConfig) do
     Config[k] = v
 end
 
-type ScriptEntry = {
-    Id: number,
-    Instance: LuaSourceContainer?,
-    VirtualKey: string?,
-    Name: string,
-    ClassName: string,
-    FullPath: string,
-    OriginCategory: string,
-    IsNilParented: boolean,
-    IsVirtualOrphan: boolean,
-    CachedSource: string?,
-    AIReport: string?,
-    UnlockMethod: string?,
-}
-
 -- Forward Declaration (Fixes ExportDeltaBtn calling serializeSingleInstanceProperties before definition)
-local serializeSingleInstanceProperties: (
-    xmlBuf: {string},
-    inst: Instance,
-    refMap: {[Instance]: string},
-    scriptLookup: {[Instance]: ScriptEntry}
-) -> ()
-
-type SynthesizedRule = {
-    RemotePath: string,
-    RemoteName: string,
-    Method: string,
-    ArgsPreview: string,
-    ReturnLuauLiteral: string?,
-    SpawnedItems: {string},
-    PropertyChanges: {string},
-    HitCount: number,
-}
-
-type CapturedAnimRecord = {
-    RigPath: string,
-    AnimationId: string,
-    Speed: number,
-    Looped: boolean,
-}
-
-type UniversePlaceEntry = {
-    PlaceId: number,
-    Name: string,
-}
 
 local State = {
     IsRunning = false,
@@ -254,46 +275,46 @@ local State = {
     TotalScripts = 0,
     TotalBytes = 0,
     ClippedOutParts = 0,
-    ClipOrigin = nil :: Vector3?,
+    ClipOrigin = nil ,
     RemoteFlowCount = 0,
     RemoteFlowSummary = "Belum dipetakan",
-    RemoteSpyLogs = {} :: {string},
+    RemoteSpyLogs = {} ,
     RemoteSpyHooked = false,
-    OriginalNamecall = nil :: any,
-    SynthesizedRules = {} :: {[string]: SynthesizedRule},
+    OriginalNamecall = nil ,
+    SynthesizedRules = {} ,
     SynthesizedCount = 0,
     RecordedReturnsCount = 0,
-    ActiveCorrelationWindows = {} :: {[string]: boolean},
-    BaseSnapshotFingerprints = {} :: {[string]: boolean},
+    ActiveCorrelationWindows = {} ,
+    BaseSnapshotFingerprints = {} ,
     BaseSnapshotCount = 0,
     DeltaNewCount = 0,
     TerrainGreedyPartsCount = 0,
     CSGSplitCount = 0,
-    CapturedAnimations = {} :: {CapturedAnimRecord},
-    UniversePlaces = {} :: {UniversePlaceEntry},
+    CapturedAnimations = {} ,
+    UniversePlaces = {} ,
     CurrentFPS = 60,
     DynamicBudgetMs = 4,
     LastSavedFile = "Belum ada file",
-    ScriptCatalog = {} :: {ScriptEntry},
-    GCClosuresByScript = {} :: {[Instance]: {(...any) -> ...any}},
-    GCClosuresByPath = {} :: {[string]: {(...any) -> ...any}},
-    VirtualOrphanClosures = {} :: {[string]: {(...any) -> ...any}},
-    MapRemotesCache = {} :: {Instance},
-    SelectedScriptEntry = nil :: ScriptEntry?,
+    ScriptCatalog = {} ,
+    GCClosuresByScript = {} ,
+    GCClosuresByPath = {} ,
+    VirtualOrphanClosures = {} ,
+    MapRemotesCache = {} ,
+    SelectedScriptEntry = nil ,
     CloneShieldActive = false,
-    HologramPart = nil :: BasePart?,
+    HologramPart = nil ,
     HarvestedAssetsCount = 0,
     AutoWiredCount = 0,
     ScriptCategoryFilter = "All",
     LastSpySnippet = "",
     IsBindingHotkey = false,
-    RuntimeErrors = {} :: {string},
+    RuntimeErrors = {} ,
     AppendFailCount = 0,
-    LogoCallbacks = {} :: {() -> ()},
-    Connections = {} :: {RBXScriptConnection},
+    LogoCallbacks = {} ,
+    Connections = {} ,
 }
 
-local function ensureFolders()
+function HubFns.ensureFolders()
     if Env.makefolder and Env.isfolder then
         pcall(function()
             if not Env.isfolder(ROOT_FOLDER) then Env.makefolder(ROOT_FOLDER) end
@@ -303,8 +324,8 @@ local function ensureFolders()
     end
 end
 
-local function loadConfig()
-    ensureFolders()
+function HubFns.loadConfig()
+    HubFns.ensureFolders()
     if Env.isfile and Env.readfile then
         local ok, raw = pcall(function()
             return Env.isfile(CONFIG_PATH) and Env.readfile(CONFIG_PATH) or nil
@@ -324,8 +345,8 @@ local function loadConfig()
     end
 end
 
-local function saveConfig()
-    ensureFolders()
+function HubFns.saveConfig()
+    HubFns.ensureFolders()
     if Env.writefile then
         pcall(function()
             Env.writefile(CONFIG_PATH, HttpService:JSONEncode(Config))
@@ -333,7 +354,7 @@ local function saveConfig()
     end
 end
 
-loadConfig()
+HubFns.loadConfig()
 
 -- ================================================================================
 -- 3. LIFECYCLE, ANTI-DUPLICATE & TELEPORT PERSISTENCE (ISOLATED FROM _G)
@@ -344,7 +365,7 @@ if type(StealthStore[REGISTRY_TOKEN]) == "table" and typeof(StealthStore[REGISTR
     pcall(StealthStore[REGISTRY_TOKEN].Destroy)
 end
 
-local function registerTeleportPersistence()
+function HubFns.registerTeleportPersistence()
     if not (Config.AutoRequeueTeleport and Env.queue_on_teleport) then
         return
     end
@@ -352,6 +373,12 @@ local function registerTeleportPersistence()
         task.wait(1.0)
         if typeof(isfile) == "function" and typeof(readfile) == "function" and typeof(loadstring) == "function" then
             local candidates = {
+                "BimSakSinHub/BimSakSin_Hub_RemoteCopy_v9.2_APEX_Fixed-v2.lua",
+                "BimSakSin_Hub_RemoteCopy_v9.2_APEX_Fixed-v2.lua",
+                "BimSakSinHub/BimSakSin_Hub_RemoteCopy_v9.2_APEX_Fixed.lua",
+                "BimSakSin_Hub_RemoteCopy_v9.2_APEX_Fixed.lua",
+                "BimSakSinHub/BimSakSin_Hub_RemoteCopy_v9.2_APEX_Fixed.lua.txt",
+                "BimSakSin_Hub_RemoteCopy_v9.2_APEX_Fixed.lua.txt",
                 "BimSakSinHub/BimSakSin_Hub_RemoteCopy_v9_APEX.lua",
                 "BimSakSin_Hub_RemoteCopy_v9_APEX.lua",
                 "BimSakSinHub/BimSakSin_Hub_RemoteCopy_v9_APEX.lua.txt",
@@ -368,10 +395,17 @@ local function registerTeleportPersistence()
                 if ok and exists then
                     local rOk, src = pcall(readfile, p)
                     if rOk and type(src) == "string" and #src > 100 then
-                        local fn = loadstring(src)
-                        if typeof(fn) == "function" then
-                            task.spawn(fn)
+                        local fn, compileErr = loadstring(src)
+                        if type(fn) == "function" then
+                            task.spawn(function()
+                                local okRun, runErr = pcall(fn)
+                                if not okRun then
+                                    warn("[BimSakSin Requeue Runtime Error] " .. tostring(runErr))
+                                end
+                            end)
                             break
+                        else
+                            warn("[BimSakSin Requeue Compile Error] " .. tostring(compileErr))
                         end
                     end
                 end
@@ -381,14 +415,14 @@ local function registerTeleportPersistence()
     pcall(Env.queue_on_teleport, snippet)
 end
 
-registerTeleportPersistence()
+HubFns.registerTeleportPersistence()
 
-local function trackConn(conn: RBXScriptConnection): RBXScriptConnection
+function HubFns.trackConn(conn)
     table.insert(State.Connections, conn)
     return conn
 end
 
-local function sanitizeFileName(name: string): string
+function HubFns.sanitizeFileName(name)
     local clean = tostring(name):gsub("[^%w%-%_%. ]", "_")
     clean = clean:gsub("%s+", "_")
     if #clean == 0 then
@@ -397,14 +431,14 @@ local function sanitizeFileName(name: string): string
     return clean:sub(1, 52)
 end
 
-local function getPlaceInfo(): (number, string)
+function HubFns.getPlaceInfo()
     local placeId = game.PlaceId or 0
     local placeName = "Place_" .. tostring(placeId)
     local ok, info = pcall(function()
         return MarketplaceService:GetProductInfo(placeId)
     end)
     if ok and type(info) == "table" and type(info.Name) == "string" and #info.Name > 0 then
-        placeName = sanitizeFileName(info.Name)
+        placeName = HubFns.sanitizeFileName(info.Name)
     end
     return placeId, placeName
 end
@@ -412,9 +446,9 @@ end
 -- ================================================================================
 -- 4. BINARY ENCODERS FOR ROBLOX STUDIO (.RBXLX ATTRIBUTES & TAGS)
 -- ================================================================================
-local B64_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+HubBin.B64_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
 
-local function base64Encode(data: string): string
+function HubBin.base64Encode(data)
     if #data == 0 then
         return ""
     end
@@ -425,25 +459,25 @@ local function base64Encode(data: string): string
         local b2 = (i + 1 <= len) and string.byte(data, i + 1) or 0
         local b3 = (i + 2 <= len) and string.byte(data, i + 2) or 0
 
-        local n = bit32.bor(bit32.lshift(b1, 16), bit32.lshift(b2, 8), b3)
-        local c1 = bit32.extract(n, 18, 6) + 1
-        local c2 = bit32.extract(n, 12, 6) + 1
-        local c3 = bit32.extract(n, 6, 6) + 1
-        local c4 = bit32.extract(n, 0, 6) + 1
+        local n = bitBor3(b1, b2, b3)
+        local c1 = bitExtract6(n, 18) + 1
+        local c2 = bitExtract6(n, 12) + 1
+        local c3 = bitExtract6(n, 6) + 1
+        local c4 = bitExtract6(n, 0) + 1
 
-        table.insert(out, string.sub(B64_CHARS, c1, c1))
-        table.insert(out, string.sub(B64_CHARS, c2, c2))
-        table.insert(out, (i + 1 <= len) and string.sub(B64_CHARS, c3, c3) or "=")
-        table.insert(out, (i + 2 <= len) and string.sub(B64_CHARS, c4, c4) or "=")
+        table.insert(out, string.sub(HubBin.B64_CHARS, c1, c1))
+        table.insert(out, string.sub(HubBin.B64_CHARS, c2, c2))
+        table.insert(out, (i + 1 <= len) and string.sub(HubBin.B64_CHARS, c3, c3) or "=")
+        table.insert(out, (i + 2 <= len) and string.sub(HubBin.B64_CHARS, c4, c4) or "=")
     end
     return table.concat(out)
 end
 
-local hasStringPack = (typeof(string.pack) == "function")
+HubBin.hasStringPack = (typeof(string.pack) == "function")
 
-local function packUInt32LE(n: number): string
+function HubBin.packUInt32LE(n)
     local v = math.floor(n) % 4294967296
-    if hasStringPack then
+    if HubBin.hasStringPack then
         return string.pack("<I4", v)
     end
     local b1 = v % 256
@@ -453,32 +487,32 @@ local function packUInt32LE(n: number): string
     return string.char(b1, b2, b3, b4)
 end
 
-local function packInt32LE(n: number): string
+function HubBin.packInt32LE(n)
     local v = math.floor(n)
-    if hasStringPack then
+    if HubBin.hasStringPack then
         return string.pack("<i4", v)
     end
     if v < 0 then
         v = 4294967296 + v
     end
-    return packUInt32LE(v)
+    return HubBin.packUInt32LE(v)
 end
 
-local function packFloat32LE(n: number): string
-    if hasStringPack then
+function HubBin.packFloat32LE(n)
+    if HubBin.hasStringPack then
         return string.pack("<f", n)
     end
     return "\0\0\0\0"
 end
 
-local function packFloat64LE(n: number): string
-    if hasStringPack then
+function HubBin.packFloat64LE(n)
+    if HubBin.hasStringPack then
         return string.pack("<d", n)
     end
     return "\0\0\0\0\0\0\0\0"
 end
 
-local function serializeAttributesBinary(inst: Instance): string?
+function HubBin.serializeAttributesBinary(inst)
     local ok, attrs = pcall(function()
         return inst:GetAttributes()
     end)
@@ -495,32 +529,32 @@ local function serializeAttributesBinary(inst: Instance): string?
     end
     table.sort(keys)
 
-    local chunks = { packUInt32LE(#keys) }
+    local chunks = { HubBin.packUInt32LE(#keys) }
     local validCount = 0
 
     for _, k in ipairs(keys) do
         local val = attrs[k]
         local t = typeof(val)
-        local entryChunk: string? = nil
+        local entryChunk = nil
 
         if t == "string" then
-            entryChunk = packUInt32LE(#k) .. k .. "\x02" .. packUInt32LE(#val) .. val
+            entryChunk = HubBin.packUInt32LE(#k) .. k .. "\x02" .. HubBin.packUInt32LE(#val) .. val
         elseif t == "boolean" then
-            entryChunk = packUInt32LE(#k) .. k .. "\x03" .. (val and "\x01" or "\x00")
+            entryChunk = HubBin.packUInt32LE(#k) .. k .. "\x03" .. (val and "\x01" or "\x00")
         elseif t == "number" then
-            entryChunk = packUInt32LE(#k) .. k .. "\x06" .. packFloat64LE(val)
+            entryChunk = HubBin.packUInt32LE(#k) .. k .. "\x06" .. HubBin.packFloat64LE(val)
         elseif t == "Vector3" then
-            entryChunk = packUInt32LE(#k) .. k .. "\x10" .. packFloat32LE(val.X) .. packFloat32LE(val.Y) .. packFloat32LE(val.Z)
+            entryChunk = HubBin.packUInt32LE(#k) .. k .. "\x10" .. HubBin.packFloat32LE(val.X) .. HubBin.packFloat32LE(val.Y) .. HubBin.packFloat32LE(val.Z)
         elseif t == "Color3" then
-            entryChunk = packUInt32LE(#k) .. k .. "\x13" .. packFloat32LE(val.R) .. packFloat32LE(val.G) .. packFloat32LE(val.B)
+            entryChunk = HubBin.packUInt32LE(#k) .. k .. "\x13" .. HubBin.packFloat32LE(val.R) .. HubBin.packFloat32LE(val.G) .. HubBin.packFloat32LE(val.B)
         elseif t == "UDim2" then
-            entryChunk = packUInt32LE(#k) .. k .. "\x09"
-                .. packFloat32LE(val.X.Scale) .. packInt32LE(val.X.Offset)
-                .. packFloat32LE(val.Y.Scale) .. packInt32LE(val.Y.Offset)
+            entryChunk = HubBin.packUInt32LE(#k) .. k .. "\x09"
+                .. HubBin.packFloat32LE(val.X.Scale) .. HubBin.packInt32LE(val.X.Offset)
+                .. HubBin.packFloat32LE(val.Y.Scale) .. HubBin.packInt32LE(val.Y.Offset)
         end
 
         if entryChunk then
-            validCount += 1
+            validCount = validCount + 1
             table.insert(chunks, entryChunk)
         end
     end
@@ -528,18 +562,18 @@ local function serializeAttributesBinary(inst: Instance): string?
     if validCount == 0 then
         return nil
     end
-    chunks[1] = packUInt32LE(validCount)
-    return base64Encode(table.concat(chunks))
+    chunks[1] = HubBin.packUInt32LE(validCount)
+    return HubBin.base64Encode(table.concat(chunks))
 end
 
-local function serializeTagsBinary(inst: Instance): string?
+function HubBin.serializeTagsBinary(inst)
     local ok, tags = pcall(function()
         return CollectionService:GetTags(inst)
     end)
     if not ok or type(tags) ~= "table" or #tags == 0 then
         return nil
     end
-    return base64Encode(table.concat(tags, "\0"))
+    return HubBin.base64Encode(table.concat(tags, "\0"))
 end
 
 -- ================================================================================
@@ -547,7 +581,7 @@ end
 -- ================================================================================
 local AICore = {}
 
-local function safeDebugInfo(fn: any, what: string): any
+function HubFns.safeDebugInfo(fn, what)
     if not Env.debug_info then
         return nil
     end
@@ -558,7 +592,7 @@ local function safeDebugInfo(fn: any, what: string): any
     return nil
 end
 
-local function formatInstancePath(inst: Instance): string
+function HubFns.formatInstancePath(inst)
     local ok, full = pcall(function()
         return inst:GetFullName()
     end)
@@ -568,7 +602,7 @@ local function formatInstancePath(inst: Instance): string
     return tostring(inst.Name)
 end
 
-local function serializeLuauValueInline(val: any, depth: number, visited: {[any]: boolean}): string
+function HubFns.serializeLuauValueInline(val, depth, visited)
     local t = typeof(val)
     if t == "nil" then
         return "nil"
@@ -578,7 +612,7 @@ local function serializeLuauValueInline(val: any, depth: number, visited: {[any]
         local trimmed = (#val > 140) and (val:sub(1, 137) .. "...") or val
         return string.format("%q", trimmed)
     elseif t == "Instance" then
-        return string.format("game.%s --[[%s]]", formatInstancePath(val), val.ClassName)
+        return string.format("game.%s --[[%s]]", HubFns.formatInstancePath(val), val.ClassName)
     elseif t == "Vector3" then
         return string.format("Vector3.new(%.4g, %.4g, %.4g)", val.X, val.Y, val.Z)
     elseif t == "Vector2" then
@@ -593,9 +627,9 @@ local function serializeLuauValueInline(val: any, depth: number, visited: {[any]
     elseif t == "EnumItem" then
         return tostring(val)
     elseif t == "function" then
-        local fnName = safeDebugInfo(val, "n")
-        local nParams = tonumber(safeDebugInfo(val, "a")) or 0
-        local isVararg = safeDebugInfo(val, "v")
+        local fnName = HubFns.safeDebugInfo(val, "n")
+        local nParams = tonumber(HubFns.safeDebugInfo(val, "a")) or 0
+        local isVararg = HubFns.safeDebugInfo(val, "v")
         local sig = (isVararg == true) and "..." or string.format("%d_args", nParams)
         return string.format("function(%s) --[[ %s ]] end", sig, (type(fnName) == "string" and #fnName > 0) and fnName or "closure")
     elseif t == "table" then
@@ -604,7 +638,7 @@ local function serializeLuauValueInline(val: any, depth: number, visited: {[any]
         end
         if depth >= 4 then
             local count = 0
-            for _ in pairs(val) do count += 1 end
+            for _ in pairs(val) do count = count + 1 end
             return string.format("{ --[[ nested_table: %d keys ]] }", count)
         end
         visited[val] = true
@@ -613,15 +647,15 @@ local function serializeLuauValueInline(val: any, depth: number, visited: {[any]
         local entries = {}
         local count = 0
         for k, v in pairs(val) do
-            count += 1
+            count = count + 1
             if count > 45 then
                 table.insert(entries, innerIndent .. "-- ... (lebih dari 45 keys dipangkas)")
                 break
             end
             local keyExpr = (type(k) == "string" and k:match("^[%a_][%w_]*$"))
                 and k
-                or string.format("[%s]", serializeLuauValueInline(k, depth + 1, visited))
-            local valExpr = serializeLuauValueInline(v, depth + 1, visited)
+                or string.format("[%s]", HubFns.serializeLuauValueInline(k, depth + 1, visited))
+            local valExpr = HubFns.serializeLuauValueInline(v, depth + 1, visited)
             table.insert(entries, string.format("%s%s = %s,", innerIndent, keyExpr, valExpr))
         end
         visited[val] = nil
@@ -634,24 +668,28 @@ local function serializeLuauValueInline(val: any, depth: number, visited: {[any]
 end
 
 -- Stage 2: Constant-Folding & Anti-Obfuscation Literal Decoder
-function AICore.DecodeEscapedLiterals(src: string): string
+local function isSafePrintableAscii(n)
+    return n and n >= 32 and n <= 126 and n ~= 34 and n ~= 39 and n ~= 92
+end
+
+function AICore.DecodeEscapedLiterals(src)
     local decoded = src:gsub("\\(%d%d?%d?)", function(numStr)
         local n = tonumber(numStr)
-        if n and n >= 32 and n <= 126 then
+        if isSafePrintableAscii(n) then
             return string.char(n)
         end
         return "\\" .. numStr
     end)
     decoded = decoded:gsub("\\x(%x%x)", function(hexStr)
         local n = tonumber(hexStr, 16)
-        if n and n >= 32 and n <= 126 then
+        if isSafePrintableAscii(n) then
             return string.char(n)
         end
         return "\\x" .. hexStr
     end)
     decoded = decoded:gsub("\\u%{(%x+)%}", function(hexStr)
         local n = tonumber(hexStr, 16)
-        if n and n >= 32 and n <= 126 then
+        if isSafePrintableAscii(n) then
             return string.char(n)
         end
         return "\\u{" .. hexStr .. "}"
@@ -703,7 +741,7 @@ function AICore.DecodeEscapedLiterals(src: string): string
             local aNum = tonumber(aStr)
             local bNum = tonumber(bStr)
             if aNum and bNum then
-                return tostring(bit32.bxor(aNum, bNum))
+                return tostring(bitBxorSafe(aNum, bNum))
             end
             return string.format("bit32.bxor(%s, %s)", aStr, bStr)
         end)
@@ -723,7 +761,7 @@ function AICore.DecodeEscapedLiterals(src: string): string
 end
 
 -- [NEW FEATURE #5] AI Decompiler Dead-Code & Control-Flow Unflattener (APEX AST Cleaner)
-local function stripBalancedDeadBlocks(codeText: string, headerPat: string, replacementComment: string): string
+function HubFns.stripBalancedDeadBlocks(codeText, headerPat, replacementComment)
     local searchPos = 1
     local out = {}
     local len = #codeText
@@ -736,21 +774,21 @@ local function stripBalancedDeadBlocks(codeText: string, headerPat: string, repl
         table.insert(out, codeText:sub(searchPos, sIdx - 1))
         local depth = 1
         local cursor = eIdx + 1
-        local closedAt: number? = nil
+        local closedAt = nil
         while cursor <= len and depth > 0 do
             local nextWordS, nextWordE, word = codeText:find("%f[%w_]([%w_]+)%f[^%w_]", cursor)
             if not nextWordS or not nextWordE or not word then
                 break
             end
             if word == "if" or word == "for" or word == "while" or word == "function" or word == "repeat" then
-                depth += 1
+                depth = depth + 1
             elseif word == "do" then
                 local prefix = codeText:sub(math.max(1, nextWordS - 48), nextWordS - 1)
                 if not prefix:match("%f[%w](for|while)%f[%W][^\n]*$") then
-                    depth += 1
+                    depth = depth + 1
                 end
             elseif word == "end" or word == "until" then
-                depth -= 1
+                depth = depth - 1
                 if depth == 0 then
                     closedAt = nextWordE
                     break
@@ -769,37 +807,80 @@ local function stripBalancedDeadBlocks(codeText: string, headerPat: string, repl
     return table.concat(out)
 end
 
-function AICore.UnflattenControlFlow(src: string): string
+function AICore.UnflattenControlFlow(src)
     local text = src
     -- 1. Depth-balanced dead opaque predicate removal (safe with nested if/for/while blocks)
-    text = stripBalancedDeadBlocks(text, "%f[%w_]if%s+false%s+then%f[^%w_]", "-- [APEX AST] Dead branch (if false) dibersihkan")
-    text = stripBalancedDeadBlocks(text, "%f[%w_]if%s+1%s*==%s*0%s+then%f[^%w_]", "-- [APEX AST] Dead branch (1==0) dibersihkan")
-    text = stripBalancedDeadBlocks(text, "%f[%w_]while%s+false%s+do%f[^%w_]", "-- [APEX AST] Dead loop (while false) dibersihkan")
+    text = HubFns.stripBalancedDeadBlocks(text, "%f[%w_]if%s+false%s+then%f[^%w_]", "-- [APEX AST] Dead branch (if false) dibersihkan")
+    text = HubFns.stripBalancedDeadBlocks(text, "%f[%w_]if%s+1%s*==%s*0%s+then%f[^%w_]", "-- [APEX AST] Dead branch (1==0) dibersihkan")
+    text = HubFns.stripBalancedDeadBlocks(text, "%f[%w_]while%s+false%s+do%f[^%w_]", "-- [APEX AST] Dead loop (while false) dibersihkan")
 
     -- 2. Detect & annotate state-machine dispatcher loops: while true do if state == N then ... state = M end end
     local stateVar = text:match("local%s+([%w_]+)%s*=%s*%d+%s*[\r\n]+%s*while%s+true%s+do")
     if stateVar then
-        local blocks: {[number]: {body: string, nextState: number?}} = {}
+        local blocks = {}
         local maxState = 0
-        for stateIdStr, blockBody in text:gmatch("if%s+" .. stateVar .. "%s*==%s*(%d+)%s+then(.-)%s*else") do
-            local sId = tonumber(stateIdStr)
-            if sId then
+        local scanPos = 1
+        local textLen = #text
+        local hdrPats = {
+            "%f[%w_]if%s+" .. stateVar .. "%s*==%s*(%d+)%s+then%f[^%w_]",
+            "%f[%w_]elseif%s+" .. stateVar .. "%s*==%s*(%d+)%s+then%f[^%w_]",
+        }
+        while scanPos <= textLen do
+            local bestS, bestE, bestId = nil, nil, nil
+            for _, hp in ipairs(hdrPats) do
+                local sIdx, eIdx, idStr = text:find(hp, scanPos)
+                if sIdx and (not bestS or sIdx < bestS) then
+                    bestS, bestE, bestId = sIdx, eIdx, idStr
+                end
+            end
+            if not bestS or not bestE or not bestId then
+                break
+            end
+            local depth = 0
+            local cursor = bestE + 1
+            local bodyEnd = nil
+            while cursor <= textLen do
+                local wS, wE, word = text:find("%f[%w_]([%w_]+)%f[^%w_]", cursor)
+                if not wS or not wE or not word then
+                    break
+                end
+                if word == "if" or word == "for" or word == "while" or word == "function" or word == "repeat" then
+                    depth = depth + 1
+                elseif word == "do" then
+                    local prefix = text:sub(math.max(1, wS - 48), wS - 1)
+                    if not prefix:match("%f[%w](for|while)%f[%W][^\n]*$") then
+                        depth = depth + 1
+                    end
+                elseif depth == 0 and (word == "elseif" or word == "else" or word == "end") then
+                    bodyEnd = wS - 1
+                    break
+                elseif word == "end" or word == "until" then
+                    depth = depth - 1
+                end
+                cursor = wE + 1
+            end
+            local sId = tonumber(bestId)
+            if sId and bodyEnd and bodyEnd >= bestE + 1 then
+                local blockBody = text:sub(bestE + 1, bodyEnd)
                 local nextIdStr = blockBody:match(stateVar .. "%s*=%s*(%d+)")
                 local cleanedBody = blockBody:gsub(stateVar .. "%s*=%s*%d+", ""):match("^%s*(.-)%s*$") or ""
                 blocks[sId] = { body = cleanedBody, nextState = tonumber(nextIdStr or "") }
                 if sId > maxState then maxState = sId end
+                scanPos = bodyEnd + 1
+            else
+                scanPos = bestE + 1
             end
         end
         if maxState >= 2 then
             local orderedLines = {
                 "-- [APEX Control-Flow Unflattener] State-machine dispatcher berhasil diluruskan:",
             }
-            local visited: {[number]: boolean} = {}
-            local cur: number? = 1
+            local visited = {}
+            local cur = 1
             local steps = 0
             while cur and blocks[cur] and not visited[cur] and steps < 64 do
                 visited[cur] = true
-                steps += 1
+                steps = steps + 1
                 table.insert(orderedLines, string.format("-- [Step %d | State %d]", steps, cur))
                 table.insert(orderedLines, blocks[cur].body)
                 cur = blocks[cur].nextState
@@ -814,9 +895,9 @@ function AICore.UnflattenControlFlow(src: string): string
 end
 
 -- Escape-aware character-by-character lexer so escaped quotes (\") never break variable beautification
-local function maskCommentsAndStringsSafe(srcCode: string): (string, {string})
-    local protectedTokens: {string} = {}
-    local function stashToken(tok: string): string
+function HubFns.maskCommentsAndStringsSafe(srcCode)
+    local protectedTokens = {}
+    local function stashToken(tok)
         table.insert(protectedTokens, tok)
         return string.format("__BIM_TOK_%d__", #protectedTokens)
     end
@@ -847,11 +928,11 @@ local function maskCommentsAndStringsSafe(srcCode: string): (string, {string})
             while j <= len do
                 local c = srcCode:sub(j, j)
                 if c == "\\" then
-                    j += 2
+                    j = j + 2
                 elseif c == quoteChar then
                     break
                 else
-                    j += 1
+                    j = j + 1
                 end
             end
             local endIdx = math.min(j, len)
@@ -867,7 +948,7 @@ local function maskCommentsAndStringsSafe(srcCode: string): (string, {string})
                 i = endIdx + 1
             else
                 table.insert(out, ch)
-                i += 1
+                i = i + 1
             end
         end
     end
@@ -875,12 +956,12 @@ local function maskCommentsAndStringsSafe(srcCode: string): (string, {string})
     return table.concat(out), protectedTokens
 end
 
-function AICore.BeautifyDecompiledVars(srcCode: string): string
-    local masked, protectedTokens = maskCommentsAndStringsSafe(srcCode)
+function AICore.BeautifyDecompiledVars(srcCode)
+    local masked, protectedTokens = HubFns.maskCommentsAndStringsSafe(srcCode)
 
-    local renameMap: {[string]: string} = {}
-    local usedNames: {[string]: number} = {}
-    local keywords: {[string]: boolean} = {
+    local renameMap = {}
+    local usedNames = {}
+    local keywords = {
         ["and"] = true, ["break"] = true, ["do"] = true, ["else"] = true,
         ["elseif"] = true, ["end"] = true, ["false"] = true, ["for"] = true,
         ["function"] = true, ["if"] = true, ["in"] = true, ["local"] = true,
@@ -889,7 +970,7 @@ function AICore.BeautifyDecompiledVars(srcCode: string): string
         ["while"] = true, ["continue"] = true, ["type"] = true, ["export"] = true,
     }
 
-    local function registerSemanticName(rawVar: string, candidate: string)
+    local function registerSemanticName(rawVar, candidate)
         if renameMap[rawVar] then return end
         local clean = candidate:gsub("[^%w_]", "")
         if #clean < 2 or keywords[clean] or clean:match("^%d") then
@@ -951,7 +1032,7 @@ function AICore.BeautifyDecompiledVars(srcCode: string): string
     return masked
 end
 
-function AICore.SmartFormatLuau(rawSrc: string): string
+function AICore.SmartFormatLuau(rawSrc)
     local text = rawSrc:gsub("\r\n", "\n")
     if Config.AIAutoDeobfuscate then
         text = AICore.DecodeEscapedLiterals(text)
@@ -965,7 +1046,7 @@ function AICore.SmartFormatLuau(rawSrc: string): string
 
     local lineCount = 1
     for _ in text:gmatch("\n") do
-        lineCount += 1
+        lineCount = lineCount + 1
     end
     if #text > 400 and lineCount <= 5 then
         text = text:gsub(";%s*", ";\n")
@@ -995,15 +1076,15 @@ function AICore.SmartFormatLuau(rawSrc: string): string
 
             local opens = 0
             if codeOnly:match("%f[%w]function%f[%W]") and not codeOnly:match("%f[%w]end%f[%W]") then
-                opens += 1
+                opens = opens + 1
             end
             if codeOnly:match("%f[%w]then%s*$") or codeOnly:match("%f[%w]do%s*$") or codeOnly:match("^else%s*$") or codeOnly:match("^repeat%s*$") then
-                opens += 1
+                opens = opens + 1
             end
             if codeOnly:match("[%{%(]%s*$") then
-                opens += 1
+                opens = opens + 1
             end
-            indent += opens
+            indent = indent + opens
         end
     end
 
@@ -1011,27 +1092,27 @@ function AICore.SmartFormatLuau(rawSrc: string): string
 end
 
 -- Recursive Prototype, Constant & Upvalue Tree Dumper
-local function appendClosureTree(
-    lines: {string},
-    fn: (...any) -> ...any,
-    depth: number,
-    visitedProtos: {[any]: boolean},
-    counterBox: {count: number}
+function HubFns.appendClosureTree(
+    lines,
+    fn,
+    depth,
+    visitedProtos,
+    counterBox
 )
     if visitedProtos[fn] or depth > 5 or counterBox.count >= 120 then
         return
     end
     visitedProtos[fn] = true
-    counterBox.count += 1
+    counterBox.count = counterBox.count + 1
 
     local pad = string.rep("    ", depth)
-    local fName = safeDebugInfo(fn, "n")
+    local fName = HubFns.safeDebugInfo(fn, "n")
     if type(fName) ~= "string" or #fName == 0 then
         fName = string.format("proto_fn_%02d", counterBox.count)
     end
-    local defLine = tonumber(safeDebugInfo(fn, "l")) or 0
-    local nParams = tonumber(safeDebugInfo(fn, "a")) or 0
-    local isVararg = (safeDebugInfo(fn, "v") == true)
+    local defLine = tonumber(HubFns.safeDebugInfo(fn, "l")) or 0
+    local nParams = tonumber(HubFns.safeDebugInfo(fn, "a")) or 0
+    local isVararg = (HubFns.safeDebugInfo(fn, "v") == true)
 
     local paramList = {}
     for p = 1, math.min(nParams, 10) do
@@ -1043,10 +1124,10 @@ local function appendClosureTree(
 
     table.insert(lines, string.format("%slocal function %s(%s) --[[ Line: %d | Depth: %d ]]", pad, fName, table.concat(paramList, ", "), defLine, depth))
 
-    local detectedServices: {string} = {}
-    local detectedRemotes: {Instance} = {}
-    local stringConsts: {string} = {}
-    local numConsts: {string} = {}
+    local detectedServices = {}
+    local detectedRemotes = {}
+    local stringConsts = {}
+    local numConsts = {}
 
     if Env.getconstants then
         local cOk, consts = pcall(Env.getconstants, fn)
@@ -1082,7 +1163,7 @@ local function appendClosureTree(
             for uIdx, uv in pairs(upvals) do
                 local uType = typeof(uv)
                 if uType == "Instance" then
-                    local instPath = formatInstancePath(uv)
+                    local instPath = HubFns.formatInstancePath(uv)
                     table.insert(upTokens, string.format("up[%s] = game.%s (%s)", tostring(uIdx), instPath, uv.ClassName))
                     if uv:IsA("RemoteEvent") or uv:IsA("RemoteFunction") or uv:IsA("UnreliableRemoteEvent") then
                         table.insert(detectedRemotes, uv)
@@ -1091,10 +1172,10 @@ local function appendClosureTree(
                     table.insert(upTokens, string.format("up[%s] = %q", tostring(uIdx), tostring(uv)))
                 elseif uType == "table" then
                     local tCount = 0
-                    for _ in pairs(uv) do tCount += 1 end
+                    for _ in pairs(uv) do tCount = tCount + 1 end
                     table.insert(upTokens, string.format("up[%s] = table{#%d}", tostring(uIdx), tCount))
                 elseif uType == "function" then
-                    local subName = safeDebugInfo(uv, "n") or "sub_fn"
+                    local subName = HubFns.safeDebugInfo(uv, "n") or "sub_fn"
                     table.insert(upTokens, string.format("up[%s] = fn(%s)", tostring(uIdx), tostring(subName)))
                 end
                 if #upTokens >= 14 then break end
@@ -1109,7 +1190,7 @@ local function appendClosureTree(
         table.insert(lines, string.format("%s    local %s = game:GetService(%q)", pad, svcName, svcName))
     end
     for _, rem in ipairs(detectedRemotes) do
-        local rPath = formatInstancePath(rem)
+        local rPath = HubFns.formatInstancePath(rem)
         if rem:IsA("RemoteEvent") or rem:IsA("UnreliableRemoteEvent") then
             table.insert(lines, string.format("%s    -- [Reconstructed Remote Call]: game.%s:FireServer(...)", pad, rPath))
         elseif rem:IsA("RemoteFunction") then
@@ -1122,7 +1203,7 @@ local function appendClosureTree(
         if pOk and type(protos) == "table" and #protos > 0 then
             for _, childProto in ipairs(protos) do
                 if type(childProto) == "function" then
-                    appendClosureTree(lines, childProto, depth + 1, visitedProtos, counterBox)
+                    HubFns.appendClosureTree(lines, childProto, depth + 1, visitedProtos, counterBox)
                 end
             end
         end
@@ -1133,7 +1214,7 @@ local function appendClosureTree(
 end
 
 -- Stage 7: Server-Side Script Behavioral Auto-Reconstructor
-function AICore.ReconstructServerScript(entry: ScriptEntry): (string, string)
+function AICore.ReconstructServerScript(entry)
     local inst = entry.Instance
     local fullPath = entry.FullPath
     local parentInst = inst and inst.Parent or nil
@@ -1169,16 +1250,16 @@ function AICore.ReconstructServerScript(entry: ScriptEntry): (string, string)
         local okAttrs, attrs = pcall(function() return parentInst:GetAttributes() end)
         if okAttrs and type(attrs) == "table" then
             for k, v in pairs(attrs) do
-                table.insert(configLines, string.format("    [%q] = %s, -- Parent Attribute", tostring(k), serializeLuauValueInline(v, 1, {})))
+                table.insert(configLines, string.format("    [%q] = %s, -- Parent Attribute", tostring(k), HubFns.serializeLuauValueInline(v, 1, {})))
             end
         end
         local okKids, kids = pcall(function() return parentInst:GetDescendants() end)
         if okKids and type(kids) == "table" then
             for _, child in ipairs(kids) do
                 if child:IsA("ValueBase") and not child:IsA("ObjectValue") then
-                    local vOk, val = pcall(function() return (child :: any).Value end)
+                    local vOk, val = pcall(function() return (child ).Value end)
                     if vOk then
-                        table.insert(configLines, string.format("    [%q] = %s, -- %s", child.Name, serializeLuauValueInline(val, 1, {}), child.ClassName))
+                        table.insert(configLines, string.format("    [%q] = %s, -- %s", child.Name, HubFns.serializeLuauValueInline(val, 1, {}), child.ClassName))
                     end
                 end
                 if #configLines >= 30 then break end
@@ -1195,8 +1276,8 @@ function AICore.ReconstructServerScript(entry: ScriptEntry): (string, string)
         table.insert(lines, "")
     end
 
-    local matchedRemotes: {Instance} = {}
-    local seenRem: {[Instance]: boolean} = {}
+    local matchedRemotes = {}
+    local seenRem = {}
     for _, rem in ipairs(State.MapRemotesCache) do
         local rLower = rem.Name:lower()
         local isMatch = false
@@ -1215,7 +1296,7 @@ function AICore.ReconstructServerScript(entry: ScriptEntry): (string, string)
     if #matchedRemotes > 0 then
         table.insert(lines, "-- [AI Cross-Referenced Remotes terhubung dengan Server Script ini]:")
         for _, rem in ipairs(matchedRemotes) do
-            local rPath = formatInstancePath(rem)
+            local rPath = HubFns.formatInstancePath(rem)
             local liveRule = State.SynthesizedRules[rPath]
             table.insert(lines, string.format("do\n    local remote = game.%s", rPath))
             if liveRule then
@@ -1256,17 +1337,17 @@ function AICore.ReconstructServerScript(entry: ScriptEntry): (string, string)
         if okDesc and type(desc) == "table" then
             for _, obj in ipairs(desc) do
                 if obj:IsA("ClickDetector") then
-                    triggerCount += 1
-                    table.insert(lines, string.format("-- Trigger ClickDetector terdeteksi: %s", formatInstancePath(obj)))
-                    table.insert(lines, string.format("game.%s.MouseClick:Connect(function(player)\n    -- Server click handler\nend)\n", formatInstancePath(obj)))
+                    triggerCount = triggerCount + 1
+                    table.insert(lines, string.format("-- Trigger ClickDetector terdeteksi: %s", HubFns.formatInstancePath(obj)))
+                    table.insert(lines, string.format("game.%s.MouseClick:Connect(function(player)\n    -- Server click handler\nend)\n", HubFns.formatInstancePath(obj)))
                 elseif obj:IsA("ProximityPrompt") then
-                    triggerCount += 1
-                    table.insert(lines, string.format("-- Trigger ProximityPrompt terdeteksi: %s", formatInstancePath(obj)))
-                    table.insert(lines, string.format("game.%s.Triggered:Connect(function(player)\n    -- Server prompt handler\nend)\n", formatInstancePath(obj)))
+                    triggerCount = triggerCount + 1
+                    table.insert(lines, string.format("-- Trigger ProximityPrompt terdeteksi: %s", HubFns.formatInstancePath(obj)))
+                    table.insert(lines, string.format("game.%s.Triggered:Connect(function(player)\n    -- Server prompt handler\nend)\n", HubFns.formatInstancePath(obj)))
                 elseif obj:IsA("TouchTransmitter") and obj.Parent and obj.Parent:IsA("BasePart") then
-                    triggerCount += 1
-                    table.insert(lines, string.format("-- Trigger Touched terdeteksi pada Part: %s", formatInstancePath(obj.Parent)))
-                    table.insert(lines, string.format("game.%s.Touched:Connect(function(hit)\n    local player = Players:GetPlayerFromCharacter(hit.Parent)\n    if player then end\nend)\n", formatInstancePath(obj.Parent)))
+                    triggerCount = triggerCount + 1
+                    table.insert(lines, string.format("-- Trigger Touched terdeteksi pada Part: %s", HubFns.formatInstancePath(obj.Parent)))
+                    table.insert(lines, string.format("game.%s.Touched:Connect(function(hit)\n    local player = Players:GetPlayerFromCharacter(hit.Parent)\n    if player then end\nend)\n", HubFns.formatInstancePath(obj.Parent)))
                 end
                 if triggerCount >= 12 then break end
             end
@@ -1284,7 +1365,7 @@ function AICore.ReconstructServerScript(entry: ScriptEntry): (string, string)
 end
 
 -- Stage 3-6: Deep VM, Recursive Proto, Module Table & Bytecode Forensics Reconstructor
-function AICore.ReconstructFromVM(entry: ScriptEntry): (string, string)
+function AICore.ReconstructFromVM(entry)
     local inst = entry.Instance
     local fullPath = entry.FullPath
 
@@ -1300,9 +1381,9 @@ function AICore.ReconstructFromVM(entry: ScriptEntry): (string, string)
 
     local foundAnyData = false
 
-    local combinedClosures: {(...any) -> ...any} = {}
-    local seenFn: {[any]: boolean} = {}
-    local function pushClosureList(list: {(...any) -> ...any}?)
+    local combinedClosures = {}
+    local seenFn = {}
+    local function pushClosureList(list)
         if type(list) ~= "table" then return end
         for _, fn in ipairs(list) do
             if type(fn) == "function" and not seenFn[fn] then
@@ -1323,10 +1404,10 @@ function AICore.ReconstructFromVM(entry: ScriptEntry): (string, string)
     if #combinedClosures > 0 then
         foundAnyData = true
         table.insert(lines, string.format("-- [Stage 3: Recursive VM Closure & Proto Harvester] %d root closures (+ nested protos):", #combinedClosures))
-        local visitedProtos: {[any]: boolean} = {}
+        local visitedProtos = {}
         local counterBox = { count = 0 }
         for _, fn in ipairs(combinedClosures) do
-            appendClosureTree(lines, fn, 0, visitedProtos, counterBox)
+            HubFns.appendClosureTree(lines, fn, 0, visitedProtos, counterBox)
             if counterBox.count >= 120 then
                 table.insert(lines, "-- ... (batas 120 prototypes tercapai demi kecepatan)")
                 break
@@ -1339,7 +1420,7 @@ function AICore.ReconstructFromVM(entry: ScriptEntry): (string, string)
         if reqOk and modResult ~= nil then
             foundAnyData = true
             table.insert(lines, "-- [Stage 4: AI Deep Recursive Module Export Dumper] Return Type: " .. typeof(modResult))
-            local serializedModule = serializeLuauValueInline(modResult, 0, {})
+            local serializedModule = HubFns.serializeLuauValueInline(modResult, 0, {})
             table.insert(lines, "local ModuleExport = " .. serializedModule)
             table.insert(lines, "return ModuleExport")
             table.insert(lines, "")
@@ -1352,16 +1433,16 @@ function AICore.ReconstructFromVM(entry: ScriptEntry): (string, string)
             foundAnyData = true
             table.insert(lines, "-- [Stage 5: Live Script Environment (getsenv) Globals & Functions]")
             local fnCount = 0
-            local visitedEnvProtos: {[any]: boolean} = {}
+            local visitedEnvProtos = {}
             local envCounter = { count = 0 }
             for k, v in pairs(senv) do
                 if type(v) == "function" then
-                    fnCount += 1
+                    fnCount = fnCount + 1
                     table.insert(lines, string.format("-- Global Function: %s", tostring(k)))
-                    appendClosureTree(lines, v, 0, visitedEnvProtos, envCounter)
+                    HubFns.appendClosureTree(lines, v, 0, visitedEnvProtos, envCounter)
                     if fnCount >= 35 then break end
                 elseif type(v) == "table" and tostring(k) ~= "_G" and tostring(k) ~= "shared" then
-                    table.insert(lines, string.format("local %s = %s", sanitizeFileName(tostring(k)), serializeLuauValueInline(v, 0, {})))
+                    table.insert(lines, string.format("local %s = %s", HubFns.sanitizeFileName(tostring(k)), HubFns.serializeLuauValueInline(v, 0, {})))
                 end
             end
             table.insert(lines, "")
@@ -1444,7 +1525,7 @@ function AICore.ReconstructFromVM(entry: ScriptEntry): (string, string)
     return table.concat(lines, "\n"), "APEX AI VM, Recursive Proto & Bytecode Breacher"
 end
 
-function AICore.AnalyzeScriptSemantics(entry: ScriptEntry, sourceCode: string, method: string): string
+function AICore.AnalyzeScriptSemantics(entry, sourceCode, method)
     local roleTags = {}
     local remotesFound = {}
     local securityFlags = {}
@@ -1483,7 +1564,7 @@ function AICore.AnalyzeScriptSemantics(entry: ScriptEntry, sourceCode: string, m
 
     local lineCount = 1
     for _ in sourceCode:gmatch("\n") do
-        lineCount += 1
+        lineCount = lineCount + 1
     end
 
     local report = {
@@ -1496,7 +1577,7 @@ function AICore.AnalyzeScriptSemantics(entry: ScriptEntry, sourceCode: string, m
     return table.concat(report, "\n")
 end
 
-local function isInvalidDecompileStub(src: string): boolean
+function HubFns.isInvalidDecompileStub(src)
     if #src == 0 then return true end
     local head = src:sub(1, 140):lower()
     if head:find("failed to decompile", 1, true)
@@ -1509,33 +1590,33 @@ local function isInvalidDecompileStub(src: string): boolean
     return false
 end
 
-function AICore.OpenScript(entry: ScriptEntry): (string, string, string)
+function AICore.OpenScript(entry)
     if entry.CachedSource and entry.AIReport and entry.UnlockMethod then
         return entry.CachedSource, entry.AIReport, entry.UnlockMethod
     end
 
     local inst = entry.Instance
-    local rawSource: string? = nil
+    local rawSource = nil
     local unlockMethod = "Direct Source"
 
     if inst then
         if Env.decompile then
             local ok, res = pcall(Env.decompile, inst)
-            if ok and type(res) == "string" and not isInvalidDecompileStub(res) then
+            if ok and type(res) == "string" and not HubFns.isInvalidDecompileStub(res) then
                 rawSource = res
                 unlockMethod = "APEX AI + Native Decompiler"
             end
         end
         if not rawSource and Env.disassemble then
             local ok, res = pcall(Env.disassemble, inst)
-            if ok and type(res) == "string" and not isInvalidDecompileStub(res) then
+            if ok and type(res) == "string" and not HubFns.isInvalidDecompileStub(res) then
                 rawSource = res
                 unlockMethod = "APEX AI + Bytecode Disassembler"
             end
         end
         if not rawSource then
             local ok, src = pcall(function()
-                return (inst :: any).Source
+                return (inst ).Source
             end)
             if ok and type(src) == "string" and #src > 0 then
                 rawSource = src
@@ -1563,18 +1644,18 @@ end
 -- ================================================================================
 -- 6. 7-PASS OMNISCIENT WHOLE-MAP & VM SCRIPT BREACHER (INCLUDING SPOOFED & ORPHANED)
 -- ================================================================================
-local function scanAllScriptsInMap(onProgress: ((number, string) -> ())?): {ScriptEntry}
-    local catalog: {ScriptEntry} = {}
-    local seen = {} :: {[Instance]: boolean}
-    local seenPaths = {} :: {[string]: boolean}
-    local gcMap = {} :: {[Instance]: {(...any) -> ...any}}
-    local gcPathMap = {} :: {[string]: {(...any) -> ...any}}
-    local virtualOrphans = {} :: {[string]: {(...any) -> ...any}}
-    local remotesFound: {Instance} = {}
-    local seenRemotes = {} :: {[Instance]: boolean}
+function HubFns.scanAllScriptsInMap(onProgress)
+    local catalog = {}
+    local seen = {}
+    local seenPaths = {}
+    local gcMap = {}
+    local gcPathMap = {}
+    local virtualOrphans = {}
+    local remotesFound = {}
+    local seenRemotes = {}
     local counter = 0
 
-    local remoteClasses: {[string]: boolean} = {
+    local remoteClasses = {
         RemoteEvent = true,
         RemoteFunction = true,
         UnreliableRemoteEvent = true,
@@ -1582,7 +1663,7 @@ local function scanAllScriptsInMap(onProgress: ((number, string) -> ())?): {Scri
         BindableFunction = true,
     }
 
-    local function registerScript(inst: Instance, originCat: string, isNil: boolean)
+    local function registerScript(inst, originCat, isNil)
         if remoteClasses[inst.ClassName] and not seenRemotes[inst] then
             seenRemotes[inst] = true
             table.insert(remotesFound, inst)
@@ -1601,10 +1682,10 @@ local function scanAllScriptsInMap(onProgress: ((number, string) -> ())?): {Scri
 
         seen[inst] = true
         seenPaths[fullPath] = true
-        counter += 1
+        counter = counter + 1
         table.insert(catalog, {
             Id = counter,
-            Instance = inst :: LuaSourceContainer,
+            Instance = inst ,
             VirtualKey = nil,
             Name = inst.Name,
             ClassName = inst.ClassName,
@@ -1635,7 +1716,7 @@ local function scanAllScriptsInMap(onProgress: ((number, string) -> ())?): {Scri
         "JointsService",
         "TweenService",
     }
-    local allServices: {Instance} = {}
+    local allServices = {}
     for _, sName in ipairs(serviceNames) do
         local svc = safeGetService(sName)
         if svc then
@@ -1748,7 +1829,7 @@ local function scanAllScriptsInMap(onProgress: ((number, string) -> ())?): {Scri
                     if isLuaClosure then
                         local envOk, fEnv = pcall(Env.getfenv, item)
                         local scr = (envOk and type(fEnv) == "table") and rawget(fEnv, "script") or nil
-                        local protoSrc = Config.AIAntiDumpBypass and safeDebugInfo(item, "s") or nil
+                        local protoSrc = Config.AIAntiDumpBypass and HubFns.safeDebugInfo(item, "s") or nil
                         local cleanSrcPath = (type(protoSrc) == "string") and protoSrc:gsub("^@", "") or ""
 
                         if typeof(scr) == "Instance" then
@@ -1769,7 +1850,7 @@ local function scanAllScriptsInMap(onProgress: ((number, string) -> ())?): {Scri
 
                             if not seenPaths[cleanSrcPath] and not virtualOrphans[cleanSrcPath] then
                                 virtualOrphans[cleanSrcPath] = {}
-                                counter += 1
+                                counter = counter + 1
                                 local shortName = cleanSrcPath:match("([^%.]+)$") or "OrphanedClosure"
                                 table.insert(catalog, {
                                     Id = counter,
@@ -1823,21 +1904,21 @@ end
 --     [7] Multi-Place Universe Crawler & Auto-Hopper
 -- ================================================================================
 local HubExt = {}
-local RemoteSpyBoxRef: TextLabel? = nil
-local FPSStatusLabelRef: TextLabel? = nil
-local SnapshotStatusRef: TextLabel? = nil
+HubUI.RemoteSpyBoxRef = nil
+HubUI.FPSStatusLabelRef = nil
+HubUI.SnapshotStatusRef = nil
 
 -- [1] Unified Master Loop (Fixes Bug #2: Single RenderStepped + Heartbeat Throttle)
 function HubExt.StartUnifiedEngineLoop()
     local accumTime = 0
     local frames = 0
-    trackConn(RunService.RenderStepped:Connect(function(dt: number)
+    HubFns.trackConn(RunService.RenderStepped:Connect(function(dt)
         for _, cb in ipairs(State.LogoCallbacks) do
             pcall(cb)
         end
         if dt <= 0 or dt > 1 then return end
-        frames += 1
-        accumTime += dt
+        frames = frames + 1
+        accumTime = accumTime + dt
         if accumTime >= 0.5 then
             local fps = math.clamp(math.floor((frames / accumTime) + 0.5), 1, 240)
             State.CurrentFPS = fps
@@ -1857,8 +1938,8 @@ function HubExt.StartUnifiedEngineLoop()
                 State.DynamicBudgetMs = baseBudget
             end
 
-            if FPSStatusLabelRef then
-                FPSStatusLabelRef.Text = string.format(
+            if HubUI.FPSStatusLabelRef then
+                HubUI.FPSStatusLabelRef.Text = string.format(
                     "⚡ FPS: %d | Budget: %.1fms | Rules: %d | MockReturns: %d",
                     State.CurrentFPS,
                     State.DynamicBudgetMs,
@@ -1870,13 +1951,13 @@ function HubExt.StartUnifiedEngineLoop()
     end))
 end
 
-function HubExt.GetBudgetSeconds(): number
+function HubExt.GetBudgetSeconds()
     local ms = Config.AdaptiveFPSGuard and State.DynamicBudgetMs or (tonumber(Config.FrameBudgetMs) or 4)
     return math.clamp(ms, 1, 20) / 1000
 end
 
 -- [2] Autonomous Chunk-Sweeper (StreamingEnabled Conqueror)
-function HubExt.RunAutonomousChunkSweep(onProgress: ((number, string) -> ())?): number
+function HubExt.RunAutonomousChunkSweep(onProgress)
     if State.IsSweepingChunks then
         return 0
     end
@@ -1894,7 +1975,7 @@ function HubExt.RunAutonomousChunkSweep(onProgress: ((number, string) -> ())?): 
 
     local radius = math.clamp(tonumber(Config.ChunkSweepRadius) or 1200, 200, 6000)
     local steps = math.clamp(math.floor(tonumber(Config.ChunkSweepGridSteps) or 4), 2, 8)
-    local points: {Vector3} = {}
+    local points = {}
 
     local okWsDesc, wsDesc = pcall(function() return workspace:GetDescendants() end)
     if okWsDesc and type(wsDesc) == "table" then
@@ -1923,9 +2004,9 @@ function HubExt.RunAutonomousChunkSweep(onProgress: ((number, string) -> ())?): 
         end
     end
 
-    local prevFocus: BasePart? = nil
+    local prevFocus = nil
     pcall(function()
-        prevFocus = (LocalPlayer :: any).ReplicationFocus
+        prevFocus = (LocalPlayer ).ReplicationFocus
     end)
 
     local focusAnchor = Instance.new("Part")
@@ -1941,24 +2022,25 @@ function HubExt.RunAutonomousChunkSweep(onProgress: ((number, string) -> ())?): 
     local totalPts = math.max(#points, 1)
     for idx, pt in ipairs(points) do
         if State.CancelRequested then break end
-        sweptPoints += 1
+        sweptPoints = sweptPoints + 1
         if onProgress then
             onProgress(idx / totalPts, string.format("Anti-StreamOut Sweeper: Zona (%d/%d) [%.0f, %.0f]", idx, totalPts, pt.X, pt.Z))
         end
+        local lpObj = LocalPlayer
         pcall(function()
             focusAnchor.CFrame = CFrame.new(pt)
-            ;(LocalPlayer :: any).ReplicationFocus = focusAnchor
+            lpObj.ReplicationFocus = focusAnchor
         end)
         pcall(function()
-            if typeof((LocalPlayer :: any).RequestStreamAroundAsync) == "function" then
-                (LocalPlayer :: any):RequestStreamAroundAsync(pt, 0.35)
+            if typeof(lpObj.RequestStreamAroundAsync) == "function" then
+                lpObj:RequestStreamAroundAsync(pt, 0.35)
             end
         end)
         task.wait(0.06)
     end
 
     pcall(function()
-        ;(LocalPlayer :: any).ReplicationFocus = prevFocus
+        LocalPlayer.ReplicationFocus = prevFocus
     end)
     pcall(function()
         focusAnchor:Destroy()
@@ -1969,7 +2051,7 @@ function HubExt.RunAutonomousChunkSweep(onProgress: ((number, string) -> ())?): 
 end
 
 -- [3] Area Clipper (Spatial Radius Map Cropper)
-function HubExt.GetClipOrigin(): Vector3
+function HubExt.GetClipOrigin()
     if State.ClipOrigin then
         return State.ClipOrigin
     end
@@ -1987,7 +2069,7 @@ function HubExt.GetClipOrigin(): Vector3
     return Vector3.new(0, 0, 0)
 end
 
-function HubExt.SetClipOriginToPlayer(): Vector3
+function HubExt.SetClipOriginToPlayer()
     local pos = HubExt.GetClipOrigin()
     local char = LocalPlayer and LocalPlayer.Character
     if char then
@@ -2000,7 +2082,7 @@ function HubExt.SetClipOriginToPlayer(): Vector3
     return pos
 end
 
-function HubExt.IsInstanceWithinClip(inst: Instance): boolean
+function HubExt.IsInstanceWithinClip(inst)
     if not Config.UseAreaClipper then
         return true
     end
@@ -2013,7 +2095,7 @@ function HubExt.IsInstanceWithinClip(inst: Instance): boolean
     if inst:IsA("BasePart") then
         local dist = (inst.Position - origin).Magnitude
         if dist > radius then
-            State.ClippedOutParts += 1
+            State.ClippedOutParts = State.ClippedOutParts + 1
             return false
         end
         return true
@@ -2034,7 +2116,7 @@ function HubExt.IsInstanceWithinClip(inst: Instance): boolean
 end
 
 -- [4] Delta-Snapshot & Multi-Stage Merger
-function HubExt.ComputeFingerprint(inst: Instance): string
+function HubExt.ComputeFingerprint(inst)
     local path = inst.Name
     pcall(function() path = inst:GetFullName() end)
     if inst:IsA("BasePart") then
@@ -2045,8 +2127,8 @@ function HubExt.ComputeFingerprint(inst: Instance): string
     return string.format("%s|%s", inst.ClassName, path)
 end
 
-function HubExt.CaptureBaseSnapshot(): number
-    local fpMap: {[string]: boolean} = {}
+function HubExt.CaptureBaseSnapshot()
+    local fpMap = {}
     local count = 0
     local lastYield = os.clock()
     local roots = {
@@ -2064,7 +2146,7 @@ function HubExt.CaptureBaseSnapshot(): number
                         local fp = HubExt.ComputeFingerprint(item)
                         if not fpMap[fp] then
                             fpMap[fp] = true
-                            count += 1
+                            count = count + 1
                         end
                     end
                     if os.clock() - lastYield > HubExt.GetBudgetSeconds() then
@@ -2078,13 +2160,13 @@ function HubExt.CaptureBaseSnapshot(): number
     State.BaseSnapshotFingerprints = fpMap
     State.BaseSnapshotCount = count
     State.DeltaNewCount = 0
-    if SnapshotStatusRef then
-        SnapshotStatusRef.Text = string.format("📸 Base Snapshot: %d objek terkunci (Mainkan/upgrade lalu klik Export Delta)", count)
+    if HubUI.SnapshotStatusRef then
+        HubUI.SnapshotStatusRef.Text = string.format("📸 Base Snapshot: %d objek terkunci (Mainkan/upgrade lalu klik Export Delta)", count)
     end
     return count
 end
 
-function HubExt.ScanDeltaDiff(): number
+function HubExt.ScanDeltaDiff()
     if State.BaseSnapshotCount == 0 then
         return 0
     end
@@ -2104,7 +2186,7 @@ function HubExt.ScanDeltaDiff(): number
                     if typeof(item) == "Instance" and (not okPath or not tostring(fullP):find("BimSakSin", 1, true)) then
                         local fp = HubExt.ComputeFingerprint(item)
                         if not State.BaseSnapshotFingerprints[fp] then
-                            newCount += 1
+                            newCount = newCount + 1
                         end
                     end
                     if os.clock() - lastYield > HubExt.GetBudgetSeconds() then
@@ -2116,14 +2198,14 @@ function HubExt.ScanDeltaDiff(): number
         end
     end
     State.DeltaNewCount = newCount
-    if SnapshotStatusRef then
-        SnapshotStatusRef.Text = string.format("🧬 Delta Terdeteksi: +%d objek baru sejak Base Snapshot (%d base)", newCount, State.BaseSnapshotCount)
+    if HubUI.SnapshotStatusRef then
+        HubUI.SnapshotStatusRef.Text = string.format("🧬 Delta Terdeteksi: +%d objek baru sejak Base Snapshot (%d base)", newCount, State.BaseSnapshotCount)
     end
     return newCount
 end
 
 -- [NEW FEATURE #2] Raycast CSG Union Doorway / Arch Splitter (SmartGeometryRebuilder)
-function HubExt.TrySerializeHollowCSGUnion(xmlBuf: {string}, inst: BasePart, refCounter: number, refMap: {[Instance]: string}?): (boolean, number)
+function HubExt.TrySerializeHollowCSGUnion(xmlBuf, inst, refCounter, refMap)
     if not (Config.SmartCSGRaycastSplit and (inst:IsA("UnionOperation") or inst:IsA("NegateOperation"))) then
         return false, refCounter
     end
@@ -2177,29 +2259,29 @@ function HubExt.TrySerializeHollowCSGUnion(xmlBuf: {string}, inst: BasePart, ref
 
         local wrapperRef = refMap and refMap[inst] or nil
         if not wrapperRef then
-            refCounter += 1
+            refCounter = refCounter + 1
             wrapperRef = string.format("RBX%08d", refCounter)
         end
         table.insert(xmlBuf, string.format('<Item class="Model" referent="%s">', wrapperRef))
-        table.insert(xmlBuf, string.format('<Properties><string name="Name">%s_SmartCSG</string></Properties>', escapeXml(inst.Name)))
+        table.insert(xmlBuf, string.format('<Properties><string name="Name">%s_SmartCSG</string></Properties>', HubSer.escapeXml(inst.Name)))
 
         for _, seg in ipairs(segments) do
-            refCounter += 1
-            State.TotalParts += 1
+            refCounter = refCounter + 1
+            State.TotalParts = State.TotalParts + 1
             table.insert(xmlBuf, string.format('<Item class="Part" referent="RBX%08d"><Properties>', refCounter))
-            table.insert(xmlBuf, string.format('<string name="Name">%s</string>', escapeXml(seg.name)))
+            table.insert(xmlBuf, string.format('<string name="Name">%s</string>', HubSer.escapeXml(seg.name)))
             table.insert(xmlBuf, string.format("<bool name=\"Anchored\">%s</bool>", tostring(inst.Anchored)))
             table.insert(xmlBuf, string.format("<bool name=\"CanCollide\">%s</bool>", tostring(inst.CanCollide)))
-            serializeColor3Uint8(xmlBuf, "Color3uint8", inst.Color)
+            HubSer.serializeColor3Uint8(xmlBuf, "Color3uint8", inst.Color)
             table.insert(xmlBuf, string.format("<token name=\"Material\">%d</token>", inst.Material.Value))
-            serializeCFrame(xmlBuf, "CFrame", seg.subCf)
-            serializeVector3(xmlBuf, "size", seg.subSize)
-            table.insert(xmlBuf, string.format("<float name=\"Transparency\">%s</float>", formatFloat(inst.Transparency)))
+            HubSer.serializeCFrame(xmlBuf, "CFrame", seg.subCf)
+            HubSer.serializeVector3(xmlBuf, "size", seg.subSize)
+            table.insert(xmlBuf, string.format("<float name=\"Transparency\">%s</float>", HubSer.formatFloat(inst.Transparency)))
             table.insert(xmlBuf, "</Properties></Item>")
         end
 
         table.insert(xmlBuf, "</Item>")
-        State.CSGSplitCount += 1
+        State.CSGSplitCount = State.CSGSplitCount + 1
         return true, refCounter
     end
 
@@ -2207,9 +2289,9 @@ function HubExt.TrySerializeHollowCSGUnion(xmlBuf: {string}, inst: BasePart, ref
 end
 
 -- [NEW FEATURE #3] Full Animation, Sound & Rig Live-Capture (VFXAndRigCloner)
-function HubExt.CaptureLiveAnimations(): {CapturedAnimRecord}
-    local records: {CapturedAnimRecord} = {}
-    local seenRigAnim: {[string]: boolean} = {}
+function HubExt.CaptureLiveAnimations()
+    local records = {}
+    local seenRigAnim = {}
     if not Config.CaptureLiveAnimations then
         State.CapturedAnimations = records
         return records
@@ -2227,15 +2309,15 @@ function HubExt.CaptureLiveAnimations(): {CapturedAnimRecord}
     for _, inst in ipairs(desc) do
         if typeof(inst) == "Instance" and (inst:IsA("Animator") or inst:IsA("Humanoid") or inst:IsA("AnimationController")) then
             local rigModel = inst:FindFirstAncestorOfClass("Model")
-            if rigModel and Players:GetPlayerFromCharacter(rigModel) == nil and not formatInstancePath(rigModel):find("BimSakSin", 1, true) then
+            if rigModel and Players:GetPlayerFromCharacter(rigModel) == nil and not HubFns.formatInstancePath(rigModel):find("BimSakSin", 1, true) then
                 local okTracks, tracks = pcall(function()
-                    return (inst :: any):GetPlayingAnimationTracks()
+                    return (inst ):GetPlayingAnimationTracks()
                 end)
                 if okTracks and type(tracks) == "table" then
                     for _, trk in ipairs(tracks) do
                         local animObj = trk and trk.Animation
                         if animObj and type(animObj.AnimationId) == "string" and #animObj.AnimationId > 0 then
-                            local rigPath = formatInstancePath(rigModel)
+                            local rigPath = HubFns.formatInstancePath(rigModel)
                             local key = rigPath .. "|" .. animObj.AnimationId
                             if not seenRigAnim[key] then
                                 seenRigAnim[key] = true
@@ -2258,7 +2340,7 @@ function HubExt.CaptureLiveAnimations(): {CapturedAnimRecord}
     return records
 end
 
-function HubExt.GenerateLiveAnimationPlayerSource(placeName: string, placeId: number): string
+function HubExt.GenerateLiveAnimationPlayerSource(placeName, placeId)
     local lines = {
         "-- ============================================================================",
         "-- BimSakSin Hub v9.0 APEX — Live NPC Animation & Rig Cloner",
@@ -2305,12 +2387,12 @@ function HubExt.GenerateLiveAnimationPlayerSource(placeName: string, placeId: nu
 end
 
 -- [NEW FEATURE #4] Multi-Place Universe Crawler & Sub-Place Teleporter
-function HubExt.ScanUniverseSubPlaces(): {UniversePlaceEntry}
-    local list: {UniversePlaceEntry} = {}
+function HubExt.ScanUniverseSubPlaces()
+    local list = {}
     local assetSvc = safeGetService("AssetService")
-    if assetSvc and typeof((assetSvc :: any).GetGamePlacesAsync) == "function" then
+    if assetSvc and typeof((assetSvc ).GetGamePlacesAsync) == "function" then
         local okPages, pages = pcall(function()
-            return (assetSvc :: any):GetGamePlacesAsync()
+            return (assetSvc ):GetGamePlacesAsync()
         end)
         if okPages and pages then
             while true do
@@ -2334,7 +2416,7 @@ function HubExt.ScanUniverseSubPlaces(): {UniversePlaceEntry}
         end
     end
     if #list == 0 then
-        local curId, curName = getPlaceInfo()
+        local curId, curName = HubFns.getPlaceInfo()
         table.insert(list, { PlaceId = curId, Name = curName .. " (Current Place)" })
     end
     State.UniversePlaces = list
@@ -2342,7 +2424,7 @@ function HubExt.ScanUniverseSubPlaces(): {UniversePlaceEntry}
 end
 
 -- [5] Terrain Voxel-to-GreedyMesh 3D Part Converter
-local TERRAIN_MATERIAL_COLORS: {[Enum.Material]: Color3} = {
+HubSer.TERRAIN_MATERIAL_COLORS = {
     [Enum.Material.Grass] = Color3.fromRGB(91, 154, 76),
     [Enum.Material.Sand] = Color3.fromRGB(226, 204, 152),
     [Enum.Material.Rock] = Color3.fromRGB(118, 118, 122),
@@ -2366,7 +2448,7 @@ local TERRAIN_MATERIAL_COLORS: {[Enum.Material]: Color3} = {
     [Enum.Material.Pavement] = Color3.fromRGB(136, 138, 142),
 }
 
-function HubExt.SerializeTerrainGreedyMesh(xmlBuf: {string}, refCounterStart: number, onProgress: ((number, string) -> ())?): (number, number)
+function HubExt.SerializeTerrainGreedyMesh(xmlBuf, refCounterStart, onProgress)
     local refCounter = refCounterStart
     local terrain = workspace:FindFirstChildOfClass("Terrain")
     if not terrain then
@@ -2405,12 +2487,12 @@ function HubExt.SerializeTerrainGreedyMesh(xmlBuf: {string}, refCounterStart: nu
         return refCounter, 0
     end
 
-    local visited: {[number]: boolean} = {}
-    local function cellIdx(x: number, y: number, z: number): number
+    local visited = {}
+    local function cellIdx(x, y, z)
         return ((x - 1) * sy + (y - 1)) * sz + z
     end
 
-    local function isSolidSame(x: number, y: number, z: number, targetMat: Enum.Material): boolean
+    local function isSolidSame(x, y, z, targetMat)
         if x < 1 or x > sx or y < 1 or y > sy or z < 1 or z > sz then
             return false
         end
@@ -2422,7 +2504,7 @@ function HubExt.SerializeTerrainGreedyMesh(xmlBuf: {string}, refCounterStart: nu
         return mat == targetMat and occ >= 0.35
     end
 
-    refCounter += 1
+    refCounter = refCounter + 1
     table.insert(xmlBuf, string.format('<Item class="Folder" referent="RBX%08d">', refCounter))
     table.insert(xmlBuf, '<Properties><string name="Name">BimSakSin_Terrain_GreedyMesh</string></Properties>')
 
@@ -2443,7 +2525,7 @@ function HubExt.SerializeTerrainGreedyMesh(xmlBuf: {string}, refCounterStart: nu
                     if mat ~= Enum.Material.Air and occ >= 0.35 then
                         local w = 1
                         while isSolidSame(x, y, z + w, mat) do
-                            w += 1
+                            w = w + 1
                         end
                         local h = 1
                         local canGrowY = true
@@ -2455,7 +2537,7 @@ function HubExt.SerializeTerrainGreedyMesh(xmlBuf: {string}, refCounterStart: nu
                                 end
                             end
                             if canGrowY then
-                                h += 1
+                                h = h + 1
                             end
                         end
                         local d = 1
@@ -2471,7 +2553,7 @@ function HubExt.SerializeTerrainGreedyMesh(xmlBuf: {string}, refCounterStart: nu
                                 if not canGrowX then break end
                             end
                             if canGrowX then
-                                d += 1
+                                d = d + 1
                             end
                         end
 
@@ -2489,18 +2571,18 @@ function HubExt.SerializeTerrainGreedyMesh(xmlBuf: {string}, refCounterStart: nu
                             (y - 1) * res + partSize.Y * 0.5,
                             (z - 1) * res + partSize.Z * 0.5
                         )
-                        local col = TERRAIN_MATERIAL_COLORS[mat] or Color3.fromRGB(122, 128, 120)
+                        local col = HubSer.TERRAIN_MATERIAL_COLORS[mat] or Color3.fromRGB(122, 128, 120)
                         local isWater = (mat == Enum.Material.Water)
 
-                        createdParts += 1
-                        refCounter += 1
+                        createdParts = createdParts + 1
+                        refCounter = refCounter + 1
                         table.insert(xmlBuf, string.format('<Item class="Part" referent="RBX%08d">', refCounter))
                         table.insert(xmlBuf, "<Properties>")
                         table.insert(xmlBuf, string.format('<string name="Name">Terrain_%s_%d</string>', tostring(mat.Name), createdParts))
                         table.insert(xmlBuf, "<bool name=\"Anchored\">true</bool>")
                         table.insert(xmlBuf, string.format("<bool name=\"CanCollide\">%s</bool>", tostring(not isWater)))
                         table.insert(xmlBuf, string.format("<Color3 name=\"Color3\"><R>%.4f</R><G>%.4f</G><B>%.4f</B></Color3>", col.R, col.G, col.B))
-                        serializeColor3Uint8(xmlBuf, "Color3uint8", col)
+                        HubSer.serializeColor3Uint8(xmlBuf, "Color3uint8", col)
                         table.insert(xmlBuf, string.format("<token name=\"Material\">%d</token>", mat.Value))
                         table.insert(xmlBuf, string.format("<float name=\"Transparency\">%s</float>", isWater and "0.45" or "0"))
                         table.insert(xmlBuf, "<CoordinateFrame name=\"CFrame\">")
@@ -2525,10 +2607,10 @@ function HubExt.SerializeTerrainGreedyMesh(xmlBuf: {string}, refCounterStart: nu
 end
 
 -- [6] RemoteEvent & RemoteFunction Flow Mapper + Traffic-to-Server-Script Synthesizer
-function HubExt.BuildRemoteFlowMap(catalog: {ScriptEntry}): (string, number)
-    local remotes: {Instance} = {}
-    local seen: {[Instance]: boolean} = {}
-    local remoteClasses: {[string]: boolean} = {
+function HubExt.BuildRemoteFlowMap(catalog)
+    local remotes = {}
+    local seen = {}
+    local remoteClasses = {
         RemoteEvent = true,
         RemoteFunction = true,
         UnreliableRemoteEvent = true,
@@ -2578,7 +2660,7 @@ function HubExt.BuildRemoteFlowMap(catalog: {ScriptEntry}): (string, number)
     for idx, rem in ipairs(remotes) do
         local fullPath = rem.Name
         pcall(function() fullPath = rem:GetFullName() end)
-        local callers: {string} = {}
+        local callers = {}
         for _, entry in ipairs(catalog) do
             local srcText = entry.CachedSource
             if srcText and #srcText > 0 and srcText:find(rem.Name, 1, true) then
@@ -2608,7 +2690,7 @@ function HubExt.BuildRemoteFlowMap(catalog: {ScriptEntry}): (string, number)
     return table.concat(reportLines, "\n"), #remotes
 end
 
-function HubExt.GenerateSynthesizedServerSource(placeName: string, placeId: number): string
+function HubExt.GenerateSynthesizedServerSource(placeName, placeId)
     local lines = {
         "-- ============================================================================",
         "-- BimSakSin Hub v9.0 APEX — Traffic-to-Server-Script & RemoteMock Synthesizer",
@@ -2637,7 +2719,7 @@ function HubExt.GenerateSynthesizedServerSource(placeName: string, placeId: numb
 
     local ruleIdx = 0
     for _, rule in pairs(State.SynthesizedRules) do
-        ruleIdx += 1
+        ruleIdx = ruleIdx + 1
         table.insert(lines, string.format("-- [%02d] Remote: %s (%s) | Terpanggil %dx | Contoh Args: (%s)",
             ruleIdx, rule.RemotePath, rule.Method, rule.HitCount, rule.ArgsPreview))
         if #rule.SpawnedItems > 0 then
@@ -2697,7 +2779,7 @@ function HubExt.GenerateSynthesizedServerSource(placeName: string, placeId: numb
     return table.concat(lines, "\n")
 end
 
-local function formatSpyArg(val: any): string
+function HubFns.formatSpyArg(val)
     local t = typeof(val)
     if t == "string" then
         local trimmed = (#val > 42) and (val:sub(1, 39) .. "...") or val
@@ -2711,13 +2793,13 @@ local function formatSpyArg(val: any): string
         return string.format("CFrame(%.1f, %.1f, %.1f)", val.Position.X, val.Position.Y, val.Position.Z)
     elseif t == "table" then
         local n = 0
-        for _ in pairs(val) do n += 1 end
+        for _ in pairs(val) do n = n + 1 end
         return string.format("table{#%d}", n)
     end
     return tostring(val)
 end
 
-local function formatSnippetArg(val: any): string
+function HubFns.formatSnippetArg(val)
     local t = typeof(val)
     if t == "nil" then
         return "nil"
@@ -2736,16 +2818,16 @@ local function formatSnippetArg(val: any): string
     elseif t == "Instance" then
         local okP, p = pcall(function() return val:GetFullName() end)
         if okP and type(p) == "string" and #p > 0 then
-            local parts = string.split(p, ".")
+            local parts = strSplit(p, ".")
             local expr = string.format('game:GetService(%q)', parts[1])
             for i = 2, #parts do
-                expr ..= string.format(':FindFirstChild(%q)', parts[i])
+                expr = expr .. string.format(':FindFirstChild(%q)', parts[i])
             end
             return expr
         end
         return string.format("nil --[[ Instance: %s ]]", val.Name)
     elseif t == "table" then
-        local okSer, lit = pcall(serializeLuauValueInline, val, 1, {})
+        local okSer, lit = pcall(HubFns.serializeLuauValueInline, val, 1, {})
         if okSer and type(lit) == "string" then
             return lit
         end
@@ -2753,17 +2835,17 @@ local function formatSnippetArg(val: any): string
     return string.format("nil --[[ %s: %s ]]", t, tostring(val))
 end
 
-local function buildRemoteSnippet(remoteInst: Instance, method: string, packedArgs: any): string
-    local fullPath = formatInstancePath(remoteInst)
-    local parts = string.split(fullPath, ".")
+function HubFns.buildRemoteSnippet(remoteInst, method, packedArgs)
+    local fullPath = HubFns.formatInstancePath(remoteInst)
+    local parts = strSplit(fullPath, ".")
     local expr = (#parts > 0 and #parts[1] > 0) and string.format('game:GetService(%q)', parts[1]) or "game"
     for i = 2, #parts do
-        expr ..= string.format(':FindFirstChild(%q)', parts[i])
+        expr = expr .. string.format(':FindFirstChild(%q)', parts[i])
     end
-    local argList: {string} = {}
+    local argList = {}
     local n = (type(packedArgs) == "table" and tonumber(packedArgs.n)) or 0
     for i = 1, math.min(n, 8) do
-        table.insert(argList, formatSnippetArg(packedArgs[i]))
+        table.insert(argList, HubFns.formatSnippetArg(packedArgs[i]))
     end
     if n > 8 then
         table.insert(argList, "--[[ ...argumen lainnya dipotong ]]")
@@ -2776,17 +2858,17 @@ local function buildRemoteSnippet(remoteInst: Instance, method: string, packedAr
     )
 end
 
-local function pushSpyLog(line: string)
+function HubFns.pushSpyLog(line)
     table.insert(State.RemoteSpyLogs, line)
     if #State.RemoteSpyLogs > 45 then
         table.remove(State.RemoteSpyLogs, 1)
     end
-    if RemoteSpyBoxRef then
-        RemoteSpyBoxRef.Text = table.concat(State.RemoteSpyLogs, "\n")
+    if HubUI.RemoteSpyBoxRef then
+        HubUI.RemoteSpyBoxRef.Text = table.concat(State.RemoteSpyLogs, "\n")
     end
 end
 
-function HubExt.RecordRemoteTrafficCorrelation(remoteInst: Instance, method: string, argsPreview: string, returnLiteral: string?)
+function HubExt.RecordRemoteTrafficCorrelation(remoteInst, method, argsPreview, returnLiteral)
     if not Config.SynthesizeServerScripts then
         return
     end
@@ -2806,15 +2888,15 @@ function HubExt.RecordRemoteTrafficCorrelation(remoteInst: Instance, method: str
             HitCount = 0,
         }
         State.SynthesizedRules[fullPath] = rule
-        State.SynthesizedCount += 1
+        State.SynthesizedCount = State.SynthesizedCount + 1
     end
-    rule.HitCount += 1
+    rule.HitCount = rule.HitCount + 1
     if #argsPreview > 0 then
         rule.ArgsPreview = argsPreview
     end
     if returnLiteral and #returnLiteral > 0 then
         if not rule.ReturnLuauLiteral then
-            State.RecordedReturnsCount += 1
+            State.RecordedReturnsCount = State.RecordedReturnsCount + 1
         end
         rule.ReturnLuauLiteral = returnLiteral
     end
@@ -2824,10 +2906,10 @@ function HubExt.RecordRemoteTrafficCorrelation(remoteInst: Instance, method: str
     end
     State.ActiveCorrelationWindows[fullPath] = true
 
-    local spawnedSet: {[string]: boolean} = {}
+    local spawnedSet = {}
     for _, existing in ipairs(rule.SpawnedItems) do spawnedSet[existing] = true end
 
-    local propSet: {[string]: boolean} = {}
+    local propSet = {}
     for _, existing in ipairs(rule.PropertyChanges) do
         local keyPrefix = existing:match("^([^%-]+)") or existing
         propSet[keyPrefix] = true
@@ -2846,14 +2928,14 @@ function HubExt.RecordRemoteTrafficCorrelation(remoteInst: Instance, method: str
         end
     end)
 
-    local statConns: {RBXScriptConnection} = {}
-    local initialStats: {[string]: number} = {}
+    local statConns = {}
+    local initialStats = {}
     local ls = LocalPlayer and LocalPlayer:FindFirstChild("leaderstats")
     if ls then
         for _, st in ipairs(ls:GetChildren()) do
             if st:IsA("IntValue") or st:IsA("NumberValue") then
                 initialStats[st.Name] = st.Value
-                local c = st.Changed:Connect(function(newVal: number)
+                local c = st.Changed:Connect(function(newVal)
                     local oldVal = initialStats[st.Name]
                     if type(oldVal) == "number" and type(newVal) == "number" and newVal ~= oldVal then
                         local delta = newVal - oldVal
@@ -2892,7 +2974,7 @@ function HubExt.RecordRemoteTrafficCorrelation(remoteInst: Instance, method: str
 end
 
 -- [NEW FEATURE #1] Unified Remote Hook + RemoteFunction Return-Value Recorder
-function HubExt.EnsureUnifiedRemoteHook(): boolean
+function HubExt.EnsureUnifiedRemoteHook()
     if State.RemoteSpyHooked then
         return true
     end
@@ -2902,7 +2984,7 @@ function HubExt.EnsureUnifiedRemoteHook(): boolean
 
     local wrapClosure = Env.newcclosure or function(fn) return fn end
     local okHook, oldNc = pcall(function()
-        return Env.hookmetamethod(game, "__namecall", wrapClosure(function(self: any, ...: any)
+        return Env.hookmetamethod(game, "__namecall", wrapClosure(function(self, ...)
             local method = Env.getnamecallmethod and Env.getnamecallmethod() or ""
             if State.CloneShieldActive and Config.EnableCloneShield then
                 local isOwnCall = Env.checkcaller and Env.checkcaller() or false
@@ -2923,10 +3005,10 @@ function HubExt.EnsureUnifiedRemoteHook(): boolean
             then
                 local isOwnCall = Env.checkcaller and Env.checkcaller() or false
                 if not isOwnCall then
-                    local packed = table.pack(...)
-                    local previewParts: {string} = {}
+                    local packed = tblPack(...)
+                    local previewParts = {}
                     for i = 1, math.min(packed.n, 4) do
-                        table.insert(previewParts, formatSpyArg(packed[i]))
+                        table.insert(previewParts, HubFns.formatSpyArg(packed[i]))
                     end
                     if packed.n > 4 then
                         table.insert(previewParts, "...")
@@ -2934,29 +3016,33 @@ function HubExt.EnsureUnifiedRemoteHook(): boolean
                     local argsStr = table.concat(previewParts, ", ")
 
                     if method == "InvokeServer" and Config.RecordRemoteReturns then
-                        local results = table.pack(State.OriginalNamecall(self, ...))
+                        local origNc = State.OriginalNamecall
+                        if type(origNc) ~= "function" then
+                            return nil
+                        end
+                        local results = tblPack(origNc(self, ...))
                         local retVal = results[1]
-                        local retLiteral: string? = nil
+                        local retLiteral = nil
                         if retVal ~= nil then
-                            local okSer, lit = pcall(serializeLuauValueInline, retVal, 1, {})
+                            local okSer, lit = pcall(HubFns.serializeLuauValueInline, retVal, 1, {})
                             if okSer and type(lit) == "string" then
                                 retLiteral = lit
                             end
                         end
                         if Config.GhostRemoteSpy then
                             local stamp = tostring(os.date("%H:%M:%S"))
-                            State.LastSpySnippet = buildRemoteSnippet(self, method, packed)
-                            pushSpyLog(string.format("[%s] %s:InvokeServer(%s) -> %s", stamp, self.Name, argsStr, formatSpyArg(retVal)))
+                            State.LastSpySnippet = HubFns.buildRemoteSnippet(self, method, packed)
+                            HubFns.pushSpyLog(string.format("[%s] %s:InvokeServer(%s) -> %s", stamp, self.Name, argsStr, HubFns.formatSpyArg(retVal)))
                         end
                         if Config.SynthesizeServerScripts then
                             task.spawn(HubExt.RecordRemoteTrafficCorrelation, self, method, argsStr, retLiteral)
                         end
-                        return table.unpack(results, 1, results.n)
+                        return tblUnpack(results, 1, results.n)
                     else
                         if Config.GhostRemoteSpy then
                             local stamp = tostring(os.date("%H:%M:%S"))
-                            State.LastSpySnippet = buildRemoteSnippet(self, method, packed)
-                            pushSpyLog(string.format("[%s] %s:%s(%s)", stamp, self.Name, method, argsStr))
+                            State.LastSpySnippet = HubFns.buildRemoteSnippet(self, method, packed)
+                            HubFns.pushSpyLog(string.format("[%s] %s:%s(%s)", stamp, self.Name, method, argsStr))
                         end
                         if Config.SynthesizeServerScripts then
                             task.spawn(HubExt.RecordRemoteTrafficCorrelation, self, method, argsStr, nil)
@@ -2964,7 +3050,11 @@ function HubExt.EnsureUnifiedRemoteHook(): boolean
                     end
                 end
             end
-            return State.OriginalNamecall(self, ...)
+            local origNc = State.OriginalNamecall
+            if type(origNc) ~= "function" then
+                return nil
+            end
+            return origNc(self, ...)
         end))
     end)
 
@@ -2976,7 +3066,7 @@ function HubExt.EnsureUnifiedRemoteHook(): boolean
     return false
 end
 
-function HubExt.SetGhostRemoteSpy(enabled: boolean): boolean
+function HubExt.SetGhostRemoteSpy(enabled)
     if not enabled then
         Config.GhostRemoteSpy = false
         return false
@@ -2984,11 +3074,11 @@ function HubExt.SetGhostRemoteSpy(enabled: boolean): boolean
     local ok = HubExt.EnsureUnifiedRemoteHook()
     if ok then
         Config.GhostRemoteSpy = true
-        pushSpyLog("[GhostSpy] AKTIF — Memantau FireServer, InvokeServer & Return-Values.")
+        HubFns.pushSpyLog("[GhostSpy] AKTIF — Memantau FireServer, InvokeServer & Return-Values.")
         return true
     else
         Config.GhostRemoteSpy = false
-        pushSpyLog("[GhostSpy] Executor tidak mendukung hookmetamethod; mode pasif aktif.")
+        HubFns.pushSpyLog("[GhostSpy] Executor tidak mendukung hookmetamethod; mode pasif aktif.")
         return false
     end
 end
@@ -3003,7 +3093,7 @@ function HubExt.DisableCloneShield()
     State.CloneShieldActive = false
 end
 
-function HubExt.UpdateHologramClipper(visible: boolean)
+function HubExt.UpdateHologramClipper(visible)
     if not visible then
         if State.HologramPart then
             pcall(function() State.HologramPart:Destroy() end)
@@ -3036,16 +3126,16 @@ function HubExt.UpdateHologramClipper(visible: boolean)
     end
 end
 
-function HubExt.HarvestMapAssets(placeName: string, placeId: number): (string, number)
-    local assetEntries: { {Type: string, Id: string, Path: string} } = {}
-    local seenIds: {[string]: boolean} = {}
-    local function pushAsset(assetType: string, rawId: string?, inst: Instance)
+function HubExt.HarvestMapAssets(placeName, placeId)
+    local assetEntries = {}
+    local seenIds = {}
+    local function pushAsset(assetType, rawId, inst)
         if type(rawId) ~= "string" or #rawId == 0 or seenIds[rawId] then return end
         seenIds[rawId] = true
         table.insert(assetEntries, {
             Type = assetType,
             Id = rawId,
-            Path = formatInstancePath(inst),
+            Path = HubFns.formatInstancePath(inst),
         })
     end
 
@@ -3113,28 +3203,28 @@ function HubExt.HarvestMapAssets(placeName: string, placeId: number): (string, n
     return (okJson and jsonStr or "{}"), #assetEntries
 end
 
-function HubExt.GenerateAutoWiredGameplaySource(placeName: string, placeId: number): (string, number)
-    local killParts: {string} = {}
-    local checkpoints: { {num: number, path: string} } = {}
-    local doors: {string} = {}
-    local tycoonButtons: { {name: string, path: string, price: number} } = {}
+function HubExt.GenerateAutoWiredGameplaySource(placeName, placeId)
+    local killParts = {}
+    local checkpoints = {}
+    local doors = {}
+    local tycoonButtons = {}
 
     local ws = safeGetService("Workspace")
     if ws then
         local okDesc, desc = pcall(function() return ws:GetDescendants() end)
         if okDesc and type(desc) == "table" then
             for _, inst in ipairs(desc) do
-                if typeof(inst) == "Instance" and not formatInstancePath(inst):find("BimSakSin", 1, true) then
+                if typeof(inst) == "Instance" and not HubFns.formatInstancePath(inst):find("BimSakSin", 1, true) then
                     local lowerName = inst.Name:lower()
                     if inst:IsA("BasePart") then
                         if lowerName:find("kill", 1, true) or lowerName:find("lava", 1, true) or lowerName:find("laser", 1, true) or lowerName:find("damage", 1, true) then
                             if #killParts < 80 then
-                                table.insert(killParts, formatInstancePath(inst))
+                                table.insert(killParts, HubFns.formatInstancePath(inst))
                             end
                         end
                         local stageNum = tonumber(lowerName:match("stage[%s_%-]*(%d+)") or lowerName:match("checkpoint[%s_%-]*(%d+)") or lowerName:match("^(%d+)$"))
                         if stageNum and (lowerName:find("stage", 1, true) or lowerName:find("checkpoint", 1, true) or (inst.Parent and inst.Parent.Name:lower():find("checkpoint", 1, true))) then
-                            table.insert(checkpoints, { num = stageNum, path = formatInstancePath(inst) })
+                            table.insert(checkpoints, { num = stageNum, path = HubFns.formatInstancePath(inst) })
                         end
                         if (lowerName:find("buy", 1, true) or lowerName:find("button", 1, true) or lowerName:find("dropper", 1, true) or lowerName:find("upgrader", 1, true))
                             and inst:FindFirstChildOfClass("TouchTransmitter") ~= nil
@@ -3142,7 +3232,7 @@ function HubExt.GenerateAutoWiredGameplaySource(placeName: string, placeId: numb
                             local priceAttr = inst:GetAttribute("Price") or inst:GetAttribute("Cost")
                             local parsedPrice = tonumber(priceAttr) or tonumber(inst.Name:match("%$(%d+)") or inst.Name:match("(%d+)")) or 50
                             if #tycoonButtons < 60 then
-                                table.insert(tycoonButtons, { name = inst.Name, path = formatInstancePath(inst), price = parsedPrice })
+                                table.insert(tycoonButtons, { name = inst.Name, path = HubFns.formatInstancePath(inst), price = parsedPrice })
                             end
                         end
                     end
@@ -3150,7 +3240,7 @@ function HubExt.GenerateAutoWiredGameplaySource(placeName: string, placeId: numb
                         local pLower = inst.Parent.Name:lower()
                         if pLower:find("door", 1, true) or pLower:find("gate", 1, true) or pLower:find("pintu", 1, true) then
                             if #doors < 40 then
-                                table.insert(doors, formatInstancePath(inst))
+                                table.insert(doors, HubFns.formatInstancePath(inst))
                             end
                         end
                     end
@@ -3240,7 +3330,7 @@ function HubExt.RestoreHooks()
     end
 end
 
-function HubExt.GeneratePostImportFixerSource(placeName: string, placeId: number): string
+function HubExt.GeneratePostImportFixerSource(placeName, placeId)
     return string.format([=[-- ============================================================================
 -- BimSakSin Hub v9.0 APEX — Roblox Studio Post-Import Auto-Fixer & Playability Guard
 -- Target Map : %s (PlaceId: %d)
@@ -3320,7 +3410,7 @@ end
 -- ================================================================================
 -- 7. HYPER-REALISTIC STUDIO-READY .RBXLX XML SERIALIZER (120+ CLASSES + FONTFACE)
 -- ================================================================================
-escapeXml = function(str: string): string
+HubSer.escapeXml = function(str)
     return (str:gsub("&", "&amp;")
         :gsub("<", "&lt;")
         :gsub(">", "&gt;")
@@ -3328,50 +3418,50 @@ escapeXml = function(str: string): string
         :gsub("'", "&apos;"))
 end
 
-wrapCData = function(str: string): string
+HubSer.wrapCData = function(str)
     local safe = str:gsub("]]>", "]]]]><![CDATA[>")
     return "<![CDATA[" .. safe .. "]]>"
 end
 
-formatFloat = function(n: number): string
+HubSer.formatFloat = function(n)
     if n ~= n or n == math.huge or n == -math.huge then
         return "0"
     end
     return string.format("%.6g", n)
 end
 
-serializeCFrame = function(buf: {string}, propName: string, cf: CFrame)
+HubSer.serializeCFrame = function(buf, propName, cf)
     local x, y, z, r00, r01, r02, r10, r11, r12, r20, r21, r22 = cf:GetComponents()
     table.insert(buf, string.format('<CoordinateFrame name="%s">', propName))
-    table.insert(buf, string.format("<X>%s</X><Y>%s</Y><Z>%s</Z>", formatFloat(x), formatFloat(y), formatFloat(z)))
-    table.insert(buf, string.format("<R00>%s</R00><R01>%s</R01><R02>%s</R02>", formatFloat(r00), formatFloat(r01), formatFloat(r02)))
-    table.insert(buf, string.format("<R10>%s</R10><R11>%s</R11><R12>%s</R12>", formatFloat(r10), formatFloat(r11), formatFloat(r12)))
-    table.insert(buf, string.format("<R20>%s</R20><R21>%s</R21><R22>%s</R22>", formatFloat(r20), formatFloat(r21), formatFloat(r22)))
+    table.insert(buf, string.format("<X>%s</X><Y>%s</Y><Z>%s</Z>", HubSer.formatFloat(x), HubSer.formatFloat(y), HubSer.formatFloat(z)))
+    table.insert(buf, string.format("<R00>%s</R00><R01>%s</R01><R02>%s</R02>", HubSer.formatFloat(r00), HubSer.formatFloat(r01), HubSer.formatFloat(r02)))
+    table.insert(buf, string.format("<R10>%s</R10><R11>%s</R11><R12>%s</R12>", HubSer.formatFloat(r10), HubSer.formatFloat(r11), HubSer.formatFloat(r12)))
+    table.insert(buf, string.format("<R20>%s</R20><R21>%s</R21><R22>%s</R22>", HubSer.formatFloat(r20), HubSer.formatFloat(r21), HubSer.formatFloat(r22)))
     table.insert(buf, "</CoordinateFrame>")
 end
 
-serializeVector3 = function(buf: {string}, propName: string, v: Vector3)
+HubSer.serializeVector3 = function(buf, propName, v)
     table.insert(buf, string.format(
         '<Vector3 name="%s"><X>%s</X><Y>%s</Y><Z>%s</Z></Vector3>',
-        propName, formatFloat(v.X), formatFloat(v.Y), formatFloat(v.Z)
+        propName, HubSer.formatFloat(v.X), HubSer.formatFloat(v.Y), HubSer.formatFloat(v.Z)
     ))
 end
 
-local function serializeVector2(buf: {string}, propName: string, v: Vector2)
+function HubSer.serializeVector2(buf, propName, v)
     table.insert(buf, string.format(
         '<Vector2 name="%s"><X>%s</X><Y>%s</Y></Vector2>',
-        propName, formatFloat(v.X), formatFloat(v.Y)
+        propName, HubSer.formatFloat(v.X), HubSer.formatFloat(v.Y)
     ))
 end
 
-serializeColor3 = function(buf: {string}, propName: string, c: Color3)
+HubSer.serializeColor3 = function(buf, propName, c)
     table.insert(buf, string.format(
         '<Color3 name="%s"><R>%s</R><G>%s</G><B>%s</B></Color3>',
-        propName, formatFloat(c.R), formatFloat(c.G), formatFloat(c.B)
+        propName, HubSer.formatFloat(c.R), HubSer.formatFloat(c.G), HubSer.formatFloat(c.B)
     ))
 end
 
-serializeColor3Uint8 = function(buf: {string}, propName: string, c: Color3)
+HubSer.serializeColor3Uint8 = function(buf, propName, c)
     local r = math.clamp(math.floor(c.R * 255 + 0.5), 0, 255)
     local g = math.clamp(math.floor(c.G * 255 + 0.5), 0, 255)
     local b = math.clamp(math.floor(c.B * 255 + 0.5), 0, 255)
@@ -3379,41 +3469,41 @@ serializeColor3Uint8 = function(buf: {string}, propName: string, c: Color3)
     table.insert(buf, string.format('<Color3uint8 name="%s">%d</Color3uint8>', propName, packed))
 end
 
-local function serializeNumberSequence(buf: {string}, propName: string, seq: NumberSequence)
+function HubSer.serializeNumberSequence(buf, propName, seq)
     local parts = {}
     for _, kp in ipairs(seq.Keypoints) do
-        table.insert(parts, string.format("%s %s %s", formatFloat(kp.Time), formatFloat(kp.Value), formatFloat(kp.Envelope)))
+        table.insert(parts, string.format("%s %s %s", HubSer.formatFloat(kp.Time), HubSer.formatFloat(kp.Value), HubSer.formatFloat(kp.Envelope)))
     end
     table.insert(buf, string.format('<NumberSequence name="%s">%s </NumberSequence>', propName, table.concat(parts, " ")))
 end
 
-local function serializeColorSequence(buf: {string}, propName: string, seq: ColorSequence)
+function HubSer.serializeColorSequence(buf, propName, seq)
     local parts = {}
     for _, kp in ipairs(seq.Keypoints) do
-        table.insert(parts, string.format("%s %s %s %s 0", formatFloat(kp.Time), formatFloat(kp.Value.R), formatFloat(kp.Value.G), formatFloat(kp.Value.B)))
+        table.insert(parts, string.format("%s %s %s %s 0", HubSer.formatFloat(kp.Time), HubSer.formatFloat(kp.Value.R), HubSer.formatFloat(kp.Value.G), HubSer.formatFloat(kp.Value.B)))
     end
     table.insert(buf, string.format('<ColorSequence name="%s">%s </ColorSequence>', propName, table.concat(parts, " ")))
 end
 
-local function serializeNumberRange(buf: {string}, propName: string, nr: NumberRange)
-    table.insert(buf, string.format('<NumberRange name="%s">%s %s </NumberRange>', propName, formatFloat(nr.Min), formatFloat(nr.Max)))
+function HubSer.serializeNumberRange(buf, propName, nr)
+    table.insert(buf, string.format('<NumberRange name="%s">%s %s </NumberRange>', propName, HubSer.formatFloat(nr.Min), HubSer.formatFloat(nr.Max)))
 end
 
-local function serializeUDim2(buf: {string}, propName: string, u: UDim2)
+function HubSer.serializeUDim2(buf, propName, u)
     table.insert(buf, string.format(
         '<UDim2 name="%s"><XS>%s</XS><XO>%d</XO><YS>%s</YS><YO>%d</YO></UDim2>',
-        propName, formatFloat(u.X.Scale), u.X.Offset, formatFloat(u.Y.Scale), u.Y.Offset
+        propName, HubSer.formatFloat(u.X.Scale), u.X.Offset, HubSer.formatFloat(u.Y.Scale), u.Y.Offset
     ))
 end
 
-local function serializeUDim(buf: {string}, propName: string, u: UDim)
+function HubSer.serializeUDim(buf, propName, u)
     table.insert(buf, string.format(
         '<UDim name="%s"><S>%s</S><O>%d</O></UDim>',
-        propName, formatFloat(u.Scale), u.Offset
+        propName, HubSer.formatFloat(u.Scale), u.Offset
     ))
 end
 
-local function serializeRef(buf: {string}, propName: string, targetInst: Instance?, refMap: {[Instance]: string})
+function HubSer.serializeRef(buf, propName, targetInst, refMap)
     if targetInst and refMap[targetInst] then
         table.insert(buf, string.format('<Ref name="%s">%s</Ref>', propName, refMap[targetInst]))
     else
@@ -3421,7 +3511,7 @@ local function serializeRef(buf: {string}, propName: string, targetInst: Instanc
     end
 end
 
-local SUPPORTED_CLASSES = {
+HubSer.SUPPORTED_CLASSES = {
     Folder = true, Model = true, WorldModel = true, Configuration = true,
     Part = true, MeshPart = true, WedgePart = true, CornerWedgePart = true,
     TrussPart = true, SpawnLocation = true, Seat = true, VehicleSeat = true,
@@ -3461,131 +3551,131 @@ local SUPPORTED_CLASSES = {
 -- ================================================================================
 -- 8. REALISTIC STEALTH UI HUB WITH 3D GLOWING CROWNED SKULL EMBLEM & SLIDERS
 -- ================================================================================
-local ScreenGui = Instance.new("ScreenGui")
-ScreenGui.Name = HttpService:GenerateGUID(false):gsub("%-", "")
-ScreenGui.ResetOnSpawn = false
-ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-ScreenGui.IgnoreGuiInset = true
+HubUI.ScreenGui = Instance.new("ScreenGui")
+HubUI.ScreenGui.Name = HttpService:GenerateGUID(false):gsub("%-", "")
+HubUI.ScreenGui.ResetOnSpawn = false
+HubUI.ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+HubUI.ScreenGui.IgnoreGuiInset = true
 
 if Env.protect_gui then
-    pcall(Env.protect_gui, ScreenGui)
+    pcall(Env.protect_gui, HubUI.ScreenGui)
 end
 
-local guiMounted = false
+HubUI.guiMounted = false
 if Env.gethui then
     local ok, parentGui = pcall(Env.gethui)
     if ok and parentGui then
-        ScreenGui.Parent = parentGui
-        guiMounted = true
+        HubUI.ScreenGui.Parent = parentGui
+        HubUI.guiMounted = true
     end
 end
-if not guiMounted then
+if not HubUI.guiMounted then
     local ok = pcall(function()
-        ScreenGui.Parent = CoreGui
+        HubUI.ScreenGui.Parent = CoreGui
     end)
     if not ok then
         local pGui = LocalPlayer:FindFirstChildOfClass("PlayerGui") or LocalPlayer:WaitForChild("PlayerGui", 5)
         if pGui then
-            ScreenGui.Parent = pGui
+            HubUI.ScreenGui.Parent = pGui
         end
     end
 end
 
-local MainFrame = Instance.new("Frame")
-MainFrame.Name = "MainContainer"
-MainFrame.Size = UDim2.new(0, 640, 0, 446)
-MainFrame.Position = UDim2.new(0.5, -320, 0.5, -223)
-MainFrame.BackgroundColor3 = Color3.fromRGB(13, 16, 22)
-MainFrame.BorderSizePixel = 0
-MainFrame.ClipsDescendants = true
-MainFrame.Parent = ScreenGui
+HubUI.MainFrame = Instance.new("Frame")
+HubUI.MainFrame.Name = "MainContainer"
+HubUI.MainFrame.Size = UDim2.new(0, 640, 0, 446)
+HubUI.MainFrame.Position = UDim2.new(0.5, -320, 0.5, -223)
+HubUI.MainFrame.BackgroundColor3 = Color3.fromRGB(13, 16, 22)
+HubUI.MainFrame.BorderSizePixel = 0
+HubUI.MainFrame.ClipsDescendants = true
+HubUI.MainFrame.Parent = HubUI.ScreenGui
 
-Instance.new("UICorner", MainFrame).CornerRadius = UDim.new(0, 12)
-local MainStroke = Instance.new("UIStroke")
-MainStroke.Color = Color3.fromRGB(68, 58, 36)
-MainStroke.Thickness = 1.4
-MainStroke.Parent = MainFrame
+Instance.new("UICorner", HubUI.MainFrame).CornerRadius = UDim.new(0, 12)
+HubUI.MainStroke = Instance.new("UIStroke")
+HubUI.MainStroke.Color = Color3.fromRGB(68, 58, 36)
+HubUI.MainStroke.Thickness = 1.4
+HubUI.MainStroke.Parent = HubUI.MainFrame
 
-local AutoUIScale = Instance.new("UIScale")
-AutoUIScale.Parent = MainFrame
-local function updateResponsiveScale()
+HubUI.AutoUIScale = Instance.new("UIScale")
+HubUI.AutoUIScale.Parent = HubUI.MainFrame
+function HubUI.updateResponsiveScale()
     local cam = workspace.CurrentCamera
     if not cam then return end
     local vp = cam.ViewportSize
     local scaleX = (vp.X - 20) / 640
     local scaleY = (vp.Y - 20) / 446
-    AutoUIScale.Scale = math.clamp(math.min(scaleX, scaleY, 1.0), 0.56, 1.0)
+    HubUI.AutoUIScale.Scale = math.clamp(math.min(scaleX, scaleY, 1.0), 0.56, 1.0)
 end
-local activeCamConn: RBXScriptConnection? = nil
-local function bindCameraViewport()
-    if activeCamConn then
-        pcall(function() activeCamConn:Disconnect() end)
-        activeCamConn = nil
+HubUI.activeCamConn = nil
+function HubUI.bindCameraViewport()
+    if HubUI.activeCamConn then
+        pcall(function() HubUI.activeCamConn:Disconnect() end)
+        HubUI.activeCamConn = nil
     end
-    updateResponsiveScale()
+    HubUI.updateResponsiveScale()
     local cam = workspace.CurrentCamera
     if cam then
-        activeCamConn = trackConn(cam:GetPropertyChangedSignal("ViewportSize"):Connect(updateResponsiveScale))
+        HubUI.activeCamConn = HubFns.trackConn(cam:GetPropertyChangedSignal("ViewportSize"):Connect(HubUI.updateResponsiveScale))
     end
 end
-bindCameraViewport()
-trackConn(workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(bindCameraViewport))
+HubUI.bindCameraViewport()
+HubFns.trackConn(workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(HubUI.bindCameraViewport))
 
-local FloatPill = Instance.new("TextButton")
-FloatPill.Name = "BimSakSinFloatPill"
-FloatPill.Size = UDim2.new(0, 140, 0, 32)
-FloatPill.Position = UDim2.new(0, 14, 0.5, -16)
-FloatPill.BackgroundColor3 = Color3.fromRGB(22, 26, 38)
-FloatPill.Font = Enum.Font.GothamBold
-FloatPill.Text = "👑 BimSakSin v9"
-FloatPill.TextColor3 = Color3.fromRGB(255, 220, 105)
-FloatPill.TextSize = 11
-FloatPill.Visible = false
-FloatPill.Parent = ScreenGui
-Instance.new("UICorner", FloatPill).CornerRadius = UDim.new(1, 0)
-local pillStroke = Instance.new("UIStroke")
-pillStroke.Color = Color3.fromRGB(255, 205, 65)
-pillStroke.Thickness = 1.4
-pillStroke.Parent = FloatPill
+HubUI.FloatPill = Instance.new("TextButton")
+HubUI.FloatPill.Name = "BimSakSinFloatPill"
+HubUI.FloatPill.Size = UDim2.new(0, 140, 0, 32)
+HubUI.FloatPill.Position = UDim2.new(0, 14, 0.5, -16)
+HubUI.FloatPill.BackgroundColor3 = Color3.fromRGB(22, 26, 38)
+HubUI.FloatPill.Font = Enum.Font.GothamBold
+HubUI.FloatPill.Text = "👑 BimSakSin v9"
+HubUI.FloatPill.TextColor3 = Color3.fromRGB(255, 220, 105)
+HubUI.FloatPill.TextSize = 11
+HubUI.FloatPill.Visible = false
+HubUI.FloatPill.Parent = HubUI.ScreenGui
+Instance.new("UICorner", HubUI.FloatPill).CornerRadius = UDim.new(1, 0)
+HubUI.pillStroke = Instance.new("UIStroke")
+HubUI.pillStroke.Color = Color3.fromRGB(255, 205, 65)
+HubUI.pillStroke.Thickness = 1.4
+HubUI.pillStroke.Parent = HubUI.FloatPill
 
-local ToastFrame = Instance.new("Frame")
-ToastFrame.Name = "BimSakSinToast"
-ToastFrame.Size = UDim2.new(0, 300, 0, 36)
-ToastFrame.Position = UDim2.new(1, -314, 1, -50)
-ToastFrame.BackgroundColor3 = Color3.fromRGB(20, 26, 36)
-ToastFrame.BorderSizePixel = 0
-ToastFrame.Visible = false
-ToastFrame.ZIndex = 50
-ToastFrame.Parent = ScreenGui
-Instance.new("UICorner", ToastFrame).CornerRadius = UDim.new(0, 8)
-local ToastStroke = Instance.new("UIStroke")
-ToastStroke.Color = Color3.fromRGB(92, 210, 128)
-ToastStroke.Thickness = 1.2
-ToastStroke.Parent = ToastFrame
+HubUI.ToastFrame = Instance.new("Frame")
+HubUI.ToastFrame.Name = "BimSakSinToast"
+HubUI.ToastFrame.Size = UDim2.new(0, 300, 0, 36)
+HubUI.ToastFrame.Position = UDim2.new(1, -314, 1, -50)
+HubUI.ToastFrame.BackgroundColor3 = Color3.fromRGB(20, 26, 36)
+HubUI.ToastFrame.BorderSizePixel = 0
+HubUI.ToastFrame.Visible = false
+HubUI.ToastFrame.ZIndex = 50
+HubUI.ToastFrame.Parent = HubUI.ScreenGui
+Instance.new("UICorner", HubUI.ToastFrame).CornerRadius = UDim.new(0, 8)
+HubUI.ToastStroke = Instance.new("UIStroke")
+HubUI.ToastStroke.Color = Color3.fromRGB(92, 210, 128)
+HubUI.ToastStroke.Thickness = 1.2
+HubUI.ToastStroke.Parent = HubUI.ToastFrame
 
-local ToastLabel = Instance.new("TextLabel")
-ToastLabel.Size = UDim2.new(1, -18, 1, 0)
-ToastLabel.Position = UDim2.new(0, 9, 0, 0)
-ToastLabel.BackgroundTransparency = 1
-ToastLabel.Font = Enum.Font.GothamSemibold
-ToastLabel.Text = ""
-ToastLabel.TextColor3 = Color3.fromRGB(240, 245, 255)
-ToastLabel.TextSize = 11
-ToastLabel.TextTruncate = Enum.TextTruncate.AtEnd
-ToastLabel.TextXAlignment = Enum.TextXAlignment.Left
-ToastLabel.ZIndex = 51
-ToastLabel.Parent = ToastFrame
+HubUI.ToastLabel = Instance.new("TextLabel")
+HubUI.ToastLabel.Size = UDim2.new(1, -18, 1, 0)
+HubUI.ToastLabel.Position = UDim2.new(0, 9, 0, 0)
+HubUI.ToastLabel.BackgroundTransparency = 1
+HubUI.ToastLabel.Font = Enum.Font.GothamSemibold
+HubUI.ToastLabel.Text = ""
+HubUI.ToastLabel.TextColor3 = Color3.fromRGB(240, 245, 255)
+HubUI.ToastLabel.TextSize = 11
+HubUI.ToastLabel.TextTruncate = Enum.TextTruncate.AtEnd
+HubUI.ToastLabel.TextXAlignment = Enum.TextXAlignment.Left
+HubUI.ToastLabel.ZIndex = 51
+HubUI.ToastLabel.Parent = HubUI.ToastFrame
 
 local toastToken = 0
-showToast = function(msg: string, isError: boolean?)
-    toastToken += 1
+HubFns.showToast = function(msg, isError)
+    toastToken = toastToken + 1
     local myToken = toastToken
-    ToastStroke.Color = isError and Color3.fromRGB(235, 78, 86) or Color3.fromRGB(92, 210, 128)
-    ToastLabel.Text = (isError and "⚠ " or "✓ ") .. tostring(msg)
-    ToastFrame.Visible = true
+    HubUI.ToastStroke.Color = isError and Color3.fromRGB(235, 78, 86) or Color3.fromRGB(92, 210, 128)
+    HubUI.ToastLabel.Text = (isError and "⚠ " or "✓ ") .. tostring(msg)
+    HubUI.ToastFrame.Visible = true
     task.delay(2.8, function()
-        if toastToken == myToken and ToastFrame and ToastFrame.Parent then
-            ToastFrame.Visible = false
+        if toastToken == myToken and HubUI.ToastFrame and HubUI.ToastFrame.Parent then
+            HubUI.ToastFrame.Visible = false
         end
     end)
 end
@@ -3594,53 +3684,53 @@ do
     local pillDragging = false
     local pillMoved = false
     local pStart, pOrigin
-    trackConn(FloatPill.InputBegan:Connect(function(input)
+    HubFns.trackConn(HubUI.FloatPill.InputBegan:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
             pillDragging = true
             pillMoved = false
             pStart = input.Position
-            pOrigin = FloatPill.Position
+            pOrigin = HubUI.FloatPill.Position
         end
     end))
-    trackConn(UserInputService.InputChanged:Connect(function(input)
+    HubFns.trackConn(UserInputService.InputChanged:Connect(function(input)
         if pillDragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
             local delta = input.Position - pStart
             if delta.Magnitude > 5 then
                 pillMoved = true
             end
-            FloatPill.Position = UDim2.new(pOrigin.X.Scale, pOrigin.X.Offset + delta.X, pOrigin.Y.Scale, pOrigin.Y.Offset + delta.Y)
+            HubUI.FloatPill.Position = UDim2.new(pOrigin.X.Scale, pOrigin.X.Offset + delta.X, pOrigin.Y.Scale, pOrigin.Y.Offset + delta.Y)
         end
     end))
-    trackConn(UserInputService.InputEnded:Connect(function(input)
+    HubFns.trackConn(UserInputService.InputEnded:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
             pillDragging = false
         end
     end))
-    trackConn(FloatPill.MouseButton1Click:Connect(function()
+    HubFns.trackConn(HubUI.FloatPill.MouseButton1Click:Connect(function()
         if not pillMoved then
-            MainFrame.Visible = true
-            FloatPill.Visible = false
+            HubUI.MainFrame.Visible = true
+            HubUI.FloatPill.Visible = false
         end
     end))
 end
 
-local TopBar = Instance.new("Frame")
-TopBar.Name = "TopBar"
-TopBar.Size = UDim2.new(1, 0, 0, 50)
-TopBar.BackgroundColor3 = Color3.fromRGB(18, 22, 31)
-TopBar.BorderSizePixel = 0
-TopBar.Parent = MainFrame
-Instance.new("UICorner", TopBar).CornerRadius = UDim.new(0, 12)
+HubUI.TopBar = Instance.new("Frame")
+HubUI.TopBar.Name = "TopBar"
+HubUI.TopBar.Size = UDim2.new(1, 0, 0, 50)
+HubUI.TopBar.BackgroundColor3 = Color3.fromRGB(18, 22, 31)
+HubUI.TopBar.BorderSizePixel = 0
+HubUI.TopBar.Parent = HubUI.MainFrame
+Instance.new("UICorner", HubUI.TopBar).CornerRadius = UDim.new(0, 12)
 
-local TopCover = Instance.new("Frame")
-TopCover.Size = UDim2.new(1, 0, 0, 12)
-TopCover.Position = UDim2.new(0, 0, 1, -12)
-TopCover.BackgroundColor3 = Color3.fromRGB(18, 22, 31)
-TopCover.BorderSizePixel = 0
-TopCover.Parent = TopBar
+HubUI.TopCover = Instance.new("Frame")
+HubUI.TopCover.Size = UDim2.new(1, 0, 0, 12)
+HubUI.TopCover.Position = UDim2.new(0, 0, 1, -12)
+HubUI.TopCover.BackgroundColor3 = Color3.fromRGB(18, 22, 31)
+HubUI.TopCover.BorderSizePixel = 0
+HubUI.TopCover.Parent = HubUI.TopBar
 
 -- 3D Glowing Crowned Skull Emblem (Registered into single unified RenderStepped loop)
-local function createCrownedSkullLogo3D(parent: Instance, sizePx: number, pos: UDim2): Frame
+function HubUI.createCrownedSkullLogo3D(parent, sizePx, pos)
     local holder = Instance.new("Frame")
     holder.Name = "CrownedSkull3D"
     holder.Size = UDim2.new(0, sizePx, 0, sizePx)
@@ -3655,7 +3745,7 @@ local function createCrownedSkullLogo3D(parent: Instance, sizePx: number, pos: U
     goldRing.Thickness = 1.6
     goldRing.Parent = holder
 
-    local ringGrad: UIGradient? = nil
+    local ringGrad = nil
     pcall(function()
         local g = Instance.new("UIGradient")
         g.Color = ColorSequence.new({
@@ -3689,7 +3779,7 @@ local function createCrownedSkullLogo3D(parent: Instance, sizePx: number, pos: U
     skullRig.Name = "CrownedSkullModel"
     skullRig.Parent = world
 
-    local function makePart(size: Vector3, cf: CFrame, color: Color3, mat: Enum.Material, shape: Enum.PartType?, refl: number?): Part
+    local function makePart(size, cf, color, mat, shape, refl)
         local p = Instance.new("Part")
         p.Anchored = true
         p.CanCollide = false
@@ -3780,7 +3870,7 @@ local function createCrownedSkullLogo3D(parent: Instance, sizePx: number, pos: U
 
     local startTime = os.clock()
     table.insert(State.LogoCallbacks, function()
-        if not holder.Visible or not MainFrame.Visible then return end
+        if not holder.Visible or not HubUI.MainFrame.Visible then return end
         local t = os.clock() - startTime
         local yaw = math.sin(t * 1.5) * 0.48
         local bob = math.sin(t * 2.4) * 0.04
@@ -3798,88 +3888,88 @@ local function createCrownedSkullLogo3D(parent: Instance, sizePx: number, pos: U
     return holder
 end
 
-createCrownedSkullLogo3D(TopBar, 38, UDim2.new(0, 10, 0.5, -19))
+HubUI.createCrownedSkullLogo3D(HubUI.TopBar, 38, UDim2.new(0, 10, 0.5, -19))
 
-local TitleLabel = Instance.new("TextLabel")
-TitleLabel.Size = UDim2.new(0, 305, 0, 22)
-TitleLabel.Position = UDim2.new(0, 56, 0, 6)
-TitleLabel.BackgroundTransparency = 1
-TitleLabel.Font = Enum.Font.GothamBold
-TitleLabel.Text = "BimSakSin Hub (Remote-Copy)"
-TitleLabel.TextColor3 = Color3.fromRGB(255, 238, 175)
-TitleLabel.TextSize = 15
-TitleLabel.TextXAlignment = Enum.TextXAlignment.Left
-TitleLabel.Parent = TopBar
+HubUI.TitleLabel = Instance.new("TextLabel")
+HubUI.TitleLabel.Size = UDim2.new(0, 305, 0, 22)
+HubUI.TitleLabel.Position = UDim2.new(0, 56, 0, 6)
+HubUI.TitleLabel.BackgroundTransparency = 1
+HubUI.TitleLabel.Font = Enum.Font.GothamBold
+HubUI.TitleLabel.Text = "BimSakSin Hub (Remote-Copy)"
+HubUI.TitleLabel.TextColor3 = Color3.fromRGB(255, 238, 175)
+HubUI.TitleLabel.TextSize = 15
+HubUI.TitleLabel.TextXAlignment = Enum.TextXAlignment.Left
+HubUI.TitleLabel.Parent = HubUI.TopBar
 
-local SubHeaderLabel = Instance.new("TextLabel")
-SubHeaderLabel.Size = UDim2.new(0, 305, 0, 16)
-SubHeaderLabel.Position = UDim2.new(0, 56, 0, 27)
-SubHeaderLabel.BackgroundTransparency = 1
-SubHeaderLabel.Font = Enum.Font.Gotham
-SubHeaderLabel.Text = "APEX v9.0 • 9-Stage AI Breacher, RemoteMock & .RBXLX"
-SubHeaderLabel.TextColor3 = Color3.fromRGB(145, 175, 210)
-SubHeaderLabel.TextSize = 10
-SubHeaderLabel.TextXAlignment = Enum.TextXAlignment.Left
-SubHeaderLabel.Parent = TopBar
+HubUI.SubHeaderLabel = Instance.new("TextLabel")
+HubUI.SubHeaderLabel.Size = UDim2.new(0, 305, 0, 16)
+HubUI.SubHeaderLabel.Position = UDim2.new(0, 56, 0, 27)
+HubUI.SubHeaderLabel.BackgroundTransparency = 1
+HubUI.SubHeaderLabel.Font = Enum.Font.Gotham
+HubUI.SubHeaderLabel.Text = "APEX v9.0 • 9-Stage AI Breacher, RemoteMock & .RBXLX"
+HubUI.SubHeaderLabel.TextColor3 = Color3.fromRGB(145, 175, 210)
+HubUI.SubHeaderLabel.TextSize = 10
+HubUI.SubHeaderLabel.TextXAlignment = Enum.TextXAlignment.Left
+HubUI.SubHeaderLabel.Parent = HubUI.TopBar
 
-local AIBadge = Instance.new("TextLabel")
-AIBadge.Size = UDim2.new(0, 86, 0, 22)
-AIBadge.Position = UDim2.new(1, -268, 0.5, -11)
-AIBadge.BackgroundColor3 = Color3.fromRGB(48, 36, 18)
-AIBadge.Font = Enum.Font.GothamBold
-AIBadge.Text = "🔥 APEX v9"
-AIBadge.TextColor3 = Color3.fromRGB(255, 215, 85)
-AIBadge.TextSize = 10
-AIBadge.Parent = TopBar
-Instance.new("UICorner", AIBadge).CornerRadius = UDim.new(0, 6)
+HubUI.AIBadge = Instance.new("TextLabel")
+HubUI.AIBadge.Size = UDim2.new(0, 86, 0, 22)
+HubUI.AIBadge.Position = UDim2.new(1, -268, 0.5, -11)
+HubUI.AIBadge.BackgroundColor3 = Color3.fromRGB(48, 36, 18)
+HubUI.AIBadge.Font = Enum.Font.GothamBold
+HubUI.AIBadge.Text = "🔥 APEX v9"
+HubUI.AIBadge.TextColor3 = Color3.fromRGB(255, 215, 85)
+HubUI.AIBadge.TextSize = 10
+HubUI.AIBadge.Parent = HubUI.TopBar
+Instance.new("UICorner", HubUI.AIBadge).CornerRadius = UDim.new(0, 6)
 
-local StealthBadge = Instance.new("TextLabel")
-StealthBadge.Size = UDim2.new(0, 96, 0, 22)
-StealthBadge.Position = UDim2.new(1, -174, 0.5, -11)
-StealthBadge.BackgroundColor3 = Color3.fromRGB(18, 48, 40)
-StealthBadge.Font = Enum.Font.GothamSemibold
-StealthBadge.Text = "GHOST STEALTH"
-StealthBadge.TextColor3 = Color3.fromRGB(65, 240, 175)
-StealthBadge.TextSize = 10
-StealthBadge.Parent = TopBar
-Instance.new("UICorner", StealthBadge).CornerRadius = UDim.new(0, 6)
+HubUI.StealthBadge = Instance.new("TextLabel")
+HubUI.StealthBadge.Size = UDim2.new(0, 96, 0, 22)
+HubUI.StealthBadge.Position = UDim2.new(1, -174, 0.5, -11)
+HubUI.StealthBadge.BackgroundColor3 = Color3.fromRGB(18, 48, 40)
+HubUI.StealthBadge.Font = Enum.Font.GothamSemibold
+HubUI.StealthBadge.Text = "GHOST STEALTH"
+HubUI.StealthBadge.TextColor3 = Color3.fromRGB(65, 240, 175)
+HubUI.StealthBadge.TextSize = 10
+HubUI.StealthBadge.Parent = HubUI.TopBar
+Instance.new("UICorner", HubUI.StealthBadge).CornerRadius = UDim.new(0, 6)
 
-local MinBtn = Instance.new("TextButton")
-MinBtn.Size = UDim2.new(0, 28, 0, 28)
-MinBtn.Position = UDim2.new(1, -68, 0.5, -14)
-MinBtn.BackgroundColor3 = Color3.fromRGB(30, 36, 48)
-MinBtn.Font = Enum.Font.GothamBold
-MinBtn.Text = "—"
-MinBtn.TextColor3 = Color3.fromRGB(200, 210, 225)
-MinBtn.TextSize = 13
-MinBtn.Parent = TopBar
-Instance.new("UICorner", MinBtn).CornerRadius = UDim.new(0, 6)
+HubUI.MinBtn = Instance.new("TextButton")
+HubUI.MinBtn.Size = UDim2.new(0, 28, 0, 28)
+HubUI.MinBtn.Position = UDim2.new(1, -68, 0.5, -14)
+HubUI.MinBtn.BackgroundColor3 = Color3.fromRGB(30, 36, 48)
+HubUI.MinBtn.Font = Enum.Font.GothamBold
+HubUI.MinBtn.Text = "—"
+HubUI.MinBtn.TextColor3 = Color3.fromRGB(200, 210, 225)
+HubUI.MinBtn.TextSize = 13
+HubUI.MinBtn.Parent = HubUI.TopBar
+Instance.new("UICorner", HubUI.MinBtn).CornerRadius = UDim.new(0, 6)
 
-local CloseBtn = Instance.new("TextButton")
-CloseBtn.Size = UDim2.new(0, 28, 0, 28)
-CloseBtn.Position = UDim2.new(1, -34, 0.5, -14)
-CloseBtn.BackgroundColor3 = Color3.fromRGB(58, 26, 32)
-CloseBtn.Font = Enum.Font.GothamBold
-CloseBtn.Text = "✕"
-CloseBtn.TextColor3 = Color3.fromRGB(255, 110, 120)
-CloseBtn.TextSize = 13
-CloseBtn.Parent = TopBar
-Instance.new("UICorner", CloseBtn).CornerRadius = UDim.new(0, 6)
+HubUI.CloseBtn = Instance.new("TextButton")
+HubUI.CloseBtn.Size = UDim2.new(0, 28, 0, 28)
+HubUI.CloseBtn.Position = UDim2.new(1, -34, 0.5, -14)
+HubUI.CloseBtn.BackgroundColor3 = Color3.fromRGB(58, 26, 32)
+HubUI.CloseBtn.Font = Enum.Font.GothamBold
+HubUI.CloseBtn.Text = "✕"
+HubUI.CloseBtn.TextColor3 = Color3.fromRGB(255, 110, 120)
+HubUI.CloseBtn.TextSize = 13
+HubUI.CloseBtn.Parent = HubUI.TopBar
+Instance.new("UICorner", HubUI.CloseBtn).CornerRadius = UDim.new(0, 6)
 
 do
     local dragging = false
     local dragStart, startPos
-    trackConn(TopBar.InputBegan:Connect(function(input)
+    HubFns.trackConn(HubUI.TopBar.InputBegan:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
             dragging = true
             dragStart = input.Position
-            startPos = MainFrame.Position
+            startPos = HubUI.MainFrame.Position
         end
     end))
-    trackConn(UserInputService.InputChanged:Connect(function(input)
+    HubFns.trackConn(UserInputService.InputChanged:Connect(function(input)
         if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
             local delta = input.Position - dragStart
-            MainFrame.Position = UDim2.new(
+            HubUI.MainFrame.Position = UDim2.new(
                 startPos.X.Scale,
                 startPos.X.Offset + delta.X,
                 startPos.Y.Scale,
@@ -3887,40 +3977,40 @@ do
             )
         end
     end))
-    trackConn(UserInputService.InputEnded:Connect(function(input)
+    HubFns.trackConn(UserInputService.InputEnded:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
             dragging = false
         end
     end))
 end
 
-local Sidebar = Instance.new("Frame")
-Sidebar.Size = UDim2.new(0, 154, 1, -50)
-Sidebar.Position = UDim2.new(0, 0, 0, 50)
-Sidebar.BackgroundColor3 = Color3.fromRGB(16, 19, 27)
-Sidebar.BorderSizePixel = 0
-Sidebar.Parent = MainFrame
+HubUI.Sidebar = Instance.new("Frame")
+HubUI.Sidebar.Size = UDim2.new(0, 154, 1, -50)
+HubUI.Sidebar.Position = UDim2.new(0, 0, 0, 50)
+HubUI.Sidebar.BackgroundColor3 = Color3.fromRGB(16, 19, 27)
+HubUI.Sidebar.BorderSizePixel = 0
+HubUI.Sidebar.Parent = HubUI.MainFrame
 
-local SideList = Instance.new("UIListLayout")
-SideList.Padding = UDim.new(0, 6)
-SideList.SortOrder = Enum.SortOrder.LayoutOrder
-SideList.HorizontalAlignment = Enum.HorizontalAlignment.Center
-SideList.Parent = Sidebar
+HubUI.SideList = Instance.new("UIListLayout")
+HubUI.SideList.Padding = UDim.new(0, 6)
+HubUI.SideList.SortOrder = Enum.SortOrder.LayoutOrder
+HubUI.SideList.HorizontalAlignment = Enum.HorizontalAlignment.Center
+HubUI.SideList.Parent = HubUI.Sidebar
 
-local SidePad = Instance.new("UIPadding")
-SidePad.PaddingTop = UDim.new(0, 12)
-SidePad.Parent = Sidebar
+HubUI.SidePad = Instance.new("UIPadding")
+HubUI.SidePad.PaddingTop = UDim.new(0, 12)
+HubUI.SidePad.Parent = HubUI.Sidebar
 
-local ContentArea = Instance.new("Frame")
-ContentArea.Size = UDim2.new(1, -162, 1, -58)
-ContentArea.Position = UDim2.new(0, 158, 0, 54)
-ContentArea.BackgroundTransparency = 1
-ContentArea.Parent = MainFrame
+HubUI.ContentArea = Instance.new("Frame")
+HubUI.ContentArea.Size = UDim2.new(1, -162, 1, -58)
+HubUI.ContentArea.Position = UDim2.new(0, 158, 0, 54)
+HubUI.ContentArea.BackgroundTransparency = 1
+HubUI.ContentArea.Parent = HubUI.MainFrame
 
-local Pages = {}
-local TabButtons = {}
+HubUI.Pages = {}
+HubUI.TabButtons = {}
 
-local function createPage(tabKey: string): ScrollingFrame
+function HubUI.createPage(tabKey)
     local page = Instance.new("ScrollingFrame")
     page.Name = tabKey .. "Page"
     page.Size = UDim2.new(1, 0, 1, 0)
@@ -3931,7 +4021,7 @@ local function createPage(tabKey: string): ScrollingFrame
     page.CanvasSize = UDim2.new(0, 0, 0, 0)
     page.AutomaticCanvasSize = Enum.AutomaticSize.Y
     page.Visible = (tabKey == State.ActiveTab)
-    page.Parent = ContentArea
+    page.Parent = HubUI.ContentArea
 
     local layout = Instance.new("UIListLayout")
     layout.Padding = UDim.new(0, 8)
@@ -3944,23 +4034,23 @@ local function createPage(tabKey: string): ScrollingFrame
     pad.PaddingBottom = UDim.new(0, 10)
     pad.Parent = page
 
-    Pages[tabKey] = page
+    HubUI.Pages[tabKey] = page
     return page
 end
 
-local function switchTab(tabKey: string)
+function HubUI.switchTab(tabKey)
     State.ActiveTab = tabKey
-    for key, page in pairs(Pages) do
+    for key, page in pairs(HubUI.Pages) do
         page.Visible = (key == tabKey)
     end
-    for key, btn in pairs(TabButtons) do
+    for key, btn in pairs(HubUI.TabButtons) do
         local isSel = (key == tabKey)
         btn.BackgroundColor3 = isSel and Color3.fromRGB(44, 38, 24) or Color3.fromRGB(22, 26, 36)
         btn.TextColor3 = isSel and Color3.fromRGB(255, 220, 105) or Color3.fromRGB(168, 178, 195)
     end
 end
 
-local function addTabButton(tabKey: string, label: string, order: number)
+function HubUI.addTabButton(tabKey, label, order)
     local btn = Instance.new("TextButton")
     btn.LayoutOrder = order
     btn.Size = UDim2.new(0, 136, 0, 34)
@@ -3969,29 +4059,29 @@ local function addTabButton(tabKey: string, label: string, order: number)
     btn.Text = label
     btn.TextColor3 = (tabKey == State.ActiveTab) and Color3.fromRGB(255, 220, 105) or Color3.fromRGB(168, 178, 195)
     btn.TextSize = 12
-    btn.Parent = Sidebar
+    btn.Parent = HubUI.Sidebar
     Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 8)
-    TabButtons[tabKey] = btn
-    trackConn(btn.MouseButton1Click:Connect(function()
-        switchTab(tabKey)
+    HubUI.TabButtons[tabKey] = btn
+    HubFns.trackConn(btn.MouseButton1Click:Connect(function()
+        HubUI.switchTab(tabKey)
     end))
 end
 
-addTabButton("RemoteCopy", "👑 Remote-Copy", 1)
-addTabButton("AIScripts", "🤖 AI Script Breacher", 2)
-addTabButton("Scope", "🗂️ Studio Scope", 3)
-addTabButton("Stealth", "👻 Ghost Anti-Detect", 4)
-addTabButton("ProExt", "⚡ Ultra Pro & Spy", 5)
-addTabButton("Logs", "📄 Log & Studio File", 6)
+HubUI.addTabButton("RemoteCopy", "👑 Remote-Copy", 1)
+HubUI.addTabButton("AIScripts", "🤖 AI Script Breacher", 2)
+HubUI.addTabButton("Scope", "🗂️ Studio Scope", 3)
+HubUI.addTabButton("Stealth", "👻 Ghost Anti-Detect", 4)
+HubUI.addTabButton("ProExt", "⚡ Ultra Pro & Spy", 5)
+HubUI.addTabButton("Logs", "📄 Log & Studio File", 6)
 
-local PageMain = createPage("RemoteCopy")
-local PageAI = createPage("AIScripts")
-local PageScope = createPage("Scope")
-local PageStealth = createPage("Stealth")
-local PageProExt = createPage("ProExt")
-local PageLogs = createPage("Logs")
+HubUI.PageMain = HubUI.createPage("RemoteCopy")
+HubUI.PageAI = HubUI.createPage("AIScripts")
+HubUI.PageScope = HubUI.createPage("Scope")
+HubUI.PageStealth = HubUI.createPage("Stealth")
+HubUI.PageProExt = HubUI.createPage("ProExt")
+HubUI.PageLogs = HubUI.createPage("Logs")
 
-local function addSectionCard(parent: Instance, height: number): Frame
+function HubUI.addSectionCard(parent, height)
     local card = Instance.new("Frame")
     card.Size = UDim2.new(1, 0, 0, height)
     card.BackgroundColor3 = Color3.fromRGB(20, 24, 33)
@@ -4005,11 +4095,11 @@ local function addSectionCard(parent: Instance, height: number): Frame
     return card
 end
 
-local ToggleRefreshers: {() -> ()} = {}
-local SliderRefreshers: {() -> ()} = {}
+HubUI.ToggleRefreshers = {}
+HubUI.SliderRefreshers = {}
 
-local function addToggleRow(parent: Instance, title: string, desc: string, configKey: string, onChanged: ((boolean) -> ())?)
-    local card = addSectionCard(parent, 48)
+function HubUI.addToggleRow(parent, title, desc, configKey, onChanged)
+    local card = HubUI.addSectionCard(parent, 48)
     local lbl = Instance.new("TextLabel")
     lbl.Size = UDim2.new(1, -72, 0, 20)
     lbl.Position = UDim2.new(0, 12, 0, 6)
@@ -4052,13 +4142,13 @@ local function addToggleRow(parent: Instance, title: string, desc: string, confi
         knob.Position = active and UDim2.new(1, -21, 0.5, -9) or UDim2.new(0, 3, 0.5, -9)
     end
     render()
-    table.insert(ToggleRefreshers, render)
+    table.insert(HubUI.ToggleRefreshers, render)
 
-    trackConn(pill.MouseButton1Click:Connect(function()
+    HubFns.trackConn(pill.MouseButton1Click:Connect(function()
         local newVal = not (Config[configKey] == true)
         Config[configKey] = newVal
         render()
-        saveConfig()
+        HubFns.saveConfig()
         if onChanged then
             onChanged(newVal)
         end
@@ -4066,8 +4156,8 @@ local function addToggleRow(parent: Instance, title: string, desc: string, confi
 end
 
 -- [NEW FEATURE #6] Interactive Live Slider Component for Radius & Budget Tuning
-local function addSliderRow(parent: Instance, title: string, unit: string, configKey: string, minVal: number, maxVal: number, stepVal: number, onChanged: ((number) -> ())?)
-    local card = addSectionCard(parent, 54)
+function HubUI.addSliderRow(parent, title, unit, configKey, minVal, maxVal, stepVal, onChanged)
+    local card = HubUI.addSectionCard(parent, 54)
     local curVal = math.clamp(tonumber(Config[configKey]) or minVal, minVal, maxVal)
 
     local lbl = Instance.new("TextLabel")
@@ -4115,7 +4205,7 @@ local function addSliderRow(parent: Instance, title: string, unit: string, confi
     knob.Parent = track
     Instance.new("UICorner", knob).CornerRadius = UDim.new(1, 0)
 
-    local function applyValue(newRaw: number)
+    local function applyValue(newRaw)
         local snapped = math.floor(((newRaw - minVal) / stepVal) + 0.5) * stepVal + minVal
         local clamped = math.clamp(snapped, minVal, maxVal)
         if stepVal >= 1 then
@@ -4134,187 +4224,187 @@ local function addSliderRow(parent: Instance, title: string, unit: string, confi
     end
 
     applyValue(curVal)
-    table.insert(SliderRefreshers, function()
+    table.insert(HubUI.SliderRefreshers, function()
         applyValue(tonumber(Config[configKey]) or minVal)
     end)
 
     local sliding = false
-    local function updateFromX(absX: number)
+    local function updateFromX(absX)
         local posX = track.AbsolutePosition.X
         local widthX = math.max(track.AbsoluteSize.X, 1)
         local alpha = math.clamp((absX - posX) / widthX, 0, 1)
         applyValue(minVal + alpha * (maxVal - minVal))
     end
 
-    trackConn(track.InputBegan:Connect(function(input)
+    HubFns.trackConn(track.InputBegan:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
             sliding = true
             updateFromX(input.Position.X)
         end
     end))
-    trackConn(UserInputService.InputChanged:Connect(function(input)
+    HubFns.trackConn(UserInputService.InputChanged:Connect(function(input)
         if sliding and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
             updateFromX(input.Position.X)
         end
     end))
-    trackConn(UserInputService.InputEnded:Connect(function(input)
+    HubFns.trackConn(UserInputService.InputEnded:Connect(function(input)
         if sliding and (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) then
             sliding = false
-            saveConfig()
+            HubFns.saveConfig()
         end
     end))
 end
 
-local logHistory = {}
-local LogBox: TextLabel
-local function appendLog(msg: string)
+HubUI.logHistory = {}
+
+function HubFns.appendLog(msg)
     local stamp = tostring(os.date("%H:%M:%S"))
-    table.insert(logHistory, string.format("[%s] %s", stamp, msg))
-    if #logHistory > 18 then
-        table.remove(logHistory, 1)
+    table.insert(HubUI.logHistory, string.format("[%s] %s", stamp, msg))
+    if #HubUI.logHistory > 18 then
+        table.remove(HubUI.logHistory, 1)
     end
-    if LogBox then
-        LogBox.Text = table.concat(logHistory, "\n")
+    if HubUI.LogBox then
+        HubUI.LogBox.Text = table.concat(HubUI.logHistory, "\n")
     end
 end
 
 -- ================================================================================
 -- TAB 1: FULL STUDIO REMOTE-COPY DASHBOARD
 -- ================================================================================
-local placeId, placeName = getPlaceInfo()
+local placeId, placeName = HubFns.getPlaceInfo()
 
-local InfoCard = addSectionCard(PageMain, 74)
-createCrownedSkullLogo3D(InfoCard, 56, UDim2.new(0, 10, 0.5, -28))
+HubUI.InfoCard = HubUI.addSectionCard(HubUI.PageMain, 74)
+HubUI.createCrownedSkullLogo3D(HubUI.InfoCard, 56, UDim2.new(0, 10, 0.5, -28))
 
-local PlaceHeader = Instance.new("TextLabel")
-PlaceHeader.Size = UDim2.new(1, -82, 0, 22)
-PlaceHeader.Position = UDim2.new(0, 74, 0, 8)
-PlaceHeader.BackgroundTransparency = 1
-PlaceHeader.Font = Enum.Font.GothamBold
-PlaceHeader.Text = string.format("Target Map: %s (ID: %d)", placeName, placeId)
-PlaceHeader.TextColor3 = Color3.fromRGB(255, 225, 115)
-PlaceHeader.TextSize = 13
-PlaceHeader.TextXAlignment = Enum.TextXAlignment.Left
-PlaceHeader.Parent = InfoCard
+HubUI.PlaceHeader = Instance.new("TextLabel")
+HubUI.PlaceHeader.Size = UDim2.new(1, -82, 0, 22)
+HubUI.PlaceHeader.Position = UDim2.new(0, 74, 0, 8)
+HubUI.PlaceHeader.BackgroundTransparency = 1
+HubUI.PlaceHeader.Font = Enum.Font.GothamBold
+HubUI.PlaceHeader.Text = string.format("Target Map: %s (ID: %d)", placeName, placeId)
+HubUI.PlaceHeader.TextColor3 = Color3.fromRGB(255, 225, 115)
+HubUI.PlaceHeader.TextSize = 13
+HubUI.PlaceHeader.TextXAlignment = Enum.TextXAlignment.Left
+HubUI.PlaceHeader.Parent = HubUI.InfoCard
 
-local StatusSub = Instance.new("TextLabel")
-StatusSub.Size = UDim2.new(1, -82, 0, 34)
-StatusSub.Position = UDim2.new(0, 74, 0, 30)
-StatusSub.BackgroundTransparency = 1
-StatusSub.Font = Enum.Font.Gotham
-StatusSub.Text = "Menyalin map 3D utuh, Smart CSG Splitter, Live Animations & 9-Stage APEX AI Breacher ke .rbxlx."
-StatusSub.TextColor3 = Color3.fromRGB(168, 182, 204)
-StatusSub.TextSize = 10
-StatusSub.TextWrapped = true
-StatusSub.TextXAlignment = Enum.TextXAlignment.Left
-StatusSub.Parent = InfoCard
+HubUI.StatusSub = Instance.new("TextLabel")
+HubUI.StatusSub.Size = UDim2.new(1, -82, 0, 34)
+HubUI.StatusSub.Position = UDim2.new(0, 74, 0, 30)
+HubUI.StatusSub.BackgroundTransparency = 1
+HubUI.StatusSub.Font = Enum.Font.Gotham
+HubUI.StatusSub.Text = "Menyalin map 3D utuh, Smart CSG Splitter, Live Animations & 9-Stage APEX AI Breacher ke .rbxlx."
+HubUI.StatusSub.TextColor3 = Color3.fromRGB(168, 182, 204)
+HubUI.StatusSub.TextSize = 10
+HubUI.StatusSub.TextWrapped = true
+HubUI.StatusSub.TextXAlignment = Enum.TextXAlignment.Left
+HubUI.StatusSub.Parent = HubUI.InfoCard
 
-local ProgCard = addSectionCard(PageMain, 86)
-local ProgLabel = Instance.new("TextLabel")
-ProgLabel.Size = UDim2.new(1, -24, 0, 20)
-ProgLabel.Position = UDim2.new(0, 12, 0, 8)
-ProgLabel.BackgroundTransparency = 1
-ProgLabel.Font = Enum.Font.GothamSemibold
-ProgLabel.Text = "Status: Siap Eksekusi (0%)"
-ProgLabel.TextColor3 = Color3.fromRGB(238, 244, 252)
-ProgLabel.TextSize = 12
-ProgLabel.TextXAlignment = Enum.TextXAlignment.Left
-ProgLabel.Parent = ProgCard
+HubUI.ProgCard = HubUI.addSectionCard(HubUI.PageMain, 86)
+HubUI.ProgLabel = Instance.new("TextLabel")
+HubUI.ProgLabel.Size = UDim2.new(1, -24, 0, 20)
+HubUI.ProgLabel.Position = UDim2.new(0, 12, 0, 8)
+HubUI.ProgLabel.BackgroundTransparency = 1
+HubUI.ProgLabel.Font = Enum.Font.GothamSemibold
+HubUI.ProgLabel.Text = "Status: Siap Eksekusi (0%)"
+HubUI.ProgLabel.TextColor3 = Color3.fromRGB(238, 244, 252)
+HubUI.ProgLabel.TextSize = 12
+HubUI.ProgLabel.TextXAlignment = Enum.TextXAlignment.Left
+HubUI.ProgLabel.Parent = HubUI.ProgCard
 
-local ProgBg = Instance.new("Frame")
-ProgBg.Size = UDim2.new(1, -24, 0, 12)
-ProgBg.Position = UDim2.new(0, 12, 0, 34)
-ProgBg.BackgroundColor3 = Color3.fromRGB(30, 36, 48)
-ProgBg.BorderSizePixel = 0
-ProgBg.Parent = ProgCard
-Instance.new("UICorner", ProgBg).CornerRadius = UDim.new(1, 0)
+HubUI.ProgBg = Instance.new("Frame")
+HubUI.ProgBg.Size = UDim2.new(1, -24, 0, 12)
+HubUI.ProgBg.Position = UDim2.new(0, 12, 0, 34)
+HubUI.ProgBg.BackgroundColor3 = Color3.fromRGB(30, 36, 48)
+HubUI.ProgBg.BorderSizePixel = 0
+HubUI.ProgBg.Parent = HubUI.ProgCard
+Instance.new("UICorner", HubUI.ProgBg).CornerRadius = UDim.new(1, 0)
 
-local ProgFill = Instance.new("Frame")
-ProgFill.Size = UDim2.new(0, 0, 1, 0)
-ProgFill.BackgroundColor3 = Color3.fromRGB(255, 202, 56)
-ProgFill.BorderSizePixel = 0
-ProgFill.Parent = ProgBg
-Instance.new("UICorner", ProgFill).CornerRadius = UDim.new(1, 0)
+HubUI.ProgFill = Instance.new("Frame")
+HubUI.ProgFill.Size = UDim2.new(0, 0, 1, 0)
+HubUI.ProgFill.BackgroundColor3 = Color3.fromRGB(255, 202, 56)
+HubUI.ProgFill.BorderSizePixel = 0
+HubUI.ProgFill.Parent = HubUI.ProgBg
+Instance.new("UICorner", HubUI.ProgFill).CornerRadius = UDim.new(1, 0)
 
-local StatsRow = Instance.new("TextLabel")
-StatsRow.Size = UDim2.new(1, -24, 0, 20)
-StatsRow.Position = UDim2.new(0, 12, 0, 54)
-StatsRow.BackgroundTransparency = 1
-StatsRow.Font = Enum.Font.Gotham
-StatsRow.Text = "Instances: 0  |  Parts: 0  |  Models: 0  |  Scripts: 0  |  Ukuran: 0 KB"
-StatsRow.TextColor3 = Color3.fromRGB(148, 165, 188)
-StatsRow.TextSize = 10
-StatsRow.TextXAlignment = Enum.TextXAlignment.Left
-StatsRow.Parent = ProgCard
+HubUI.StatsRow = Instance.new("TextLabel")
+HubUI.StatsRow.Size = UDim2.new(1, -24, 0, 20)
+HubUI.StatsRow.Position = UDim2.new(0, 12, 0, 54)
+HubUI.StatsRow.BackgroundTransparency = 1
+HubUI.StatsRow.Font = Enum.Font.Gotham
+HubUI.StatsRow.Text = "Instances: 0  |  Parts: 0  |  Models: 0  |  Scripts: 0  |  Ukuran: 0 KB"
+HubUI.StatsRow.TextColor3 = Color3.fromRGB(148, 165, 188)
+HubUI.StatsRow.TextSize = 10
+HubUI.StatsRow.TextXAlignment = Enum.TextXAlignment.Left
+HubUI.StatsRow.Parent = HubUI.ProgCard
 
-local ActionRow = Instance.new("Frame")
-ActionRow.Size = UDim2.new(1, 0, 0, 42)
-ActionRow.BackgroundTransparency = 1
-ActionRow.Parent = PageMain
+HubUI.ActionRow = Instance.new("Frame")
+HubUI.ActionRow.Size = UDim2.new(1, 0, 0, 42)
+HubUI.ActionRow.BackgroundTransparency = 1
+HubUI.ActionRow.Parent = HubUI.PageMain
 
-local StartBtn = Instance.new("TextButton")
-StartBtn.Size = UDim2.new(0.72, -4, 1, 0)
-StartBtn.BackgroundColor3 = Color3.fromRGB(205, 152, 28)
-StartBtn.Font = Enum.Font.GothamBold
-StartBtn.Text = "👑 COPY FULL MAP + BONGKAR SEMUA SCRIPT (.RBXLX)"
-StartBtn.TextColor3 = Color3.fromRGB(18, 20, 26)
-StartBtn.TextSize = 11
-StartBtn.Parent = ActionRow
-Instance.new("UICorner", StartBtn).CornerRadius = UDim.new(0, 8)
+HubUI.StartBtn = Instance.new("TextButton")
+HubUI.StartBtn.Size = UDim2.new(0.72, -4, 1, 0)
+HubUI.StartBtn.BackgroundColor3 = Color3.fromRGB(205, 152, 28)
+HubUI.StartBtn.Font = Enum.Font.GothamBold
+HubUI.StartBtn.Text = "👑 COPY FULL MAP + BONGKAR SEMUA SCRIPT (.RBXLX)"
+HubUI.StartBtn.TextColor3 = Color3.fromRGB(18, 20, 26)
+HubUI.StartBtn.TextSize = 11
+HubUI.StartBtn.Parent = HubUI.ActionRow
+Instance.new("UICorner", HubUI.StartBtn).CornerRadius = UDim.new(0, 8)
 
-local StopBtn = Instance.new("TextButton")
-StopBtn.Size = UDim2.new(0.28, -4, 1, 0)
-StopBtn.Position = UDim2.new(0.72, 8, 0, 0)
-StopBtn.BackgroundColor3 = Color3.fromRGB(68, 34, 40)
-StopBtn.Font = Enum.Font.GothamBold
-StopBtn.Text = "■ STOP"
-StopBtn.TextColor3 = Color3.fromRGB(255, 130, 140)
-StopBtn.TextSize = 12
-StopBtn.Parent = ActionRow
-Instance.new("UICorner", StopBtn).CornerRadius = UDim.new(0, 8)
+HubUI.StopBtn = Instance.new("TextButton")
+HubUI.StopBtn.Size = UDim2.new(0.28, -4, 1, 0)
+HubUI.StopBtn.Position = UDim2.new(0.72, 8, 0, 0)
+HubUI.StopBtn.BackgroundColor3 = Color3.fromRGB(68, 34, 40)
+HubUI.StopBtn.Font = Enum.Font.GothamBold
+HubUI.StopBtn.Text = "■ STOP"
+HubUI.StopBtn.TextColor3 = Color3.fromRGB(255, 130, 140)
+HubUI.StopBtn.TextSize = 12
+HubUI.StopBtn.Parent = HubUI.ActionRow
+Instance.new("UICorner", HubUI.StopBtn).CornerRadius = UDim.new(0, 8)
 
-addToggleRow(
-    PageMain,
+HubUI.addToggleRow(
+    HubUI.PageMain,
     "Auto-Copy Otomatis Saat Masuk Map",
     "Langsung menyalin map utuh & seluruh script begitu masuk ke server baru",
     "AutoCopyOnJoin"
 )
 
-addToggleRow(
-    PageMain,
+HubUI.addToggleRow(
+    HubUI.PageMain,
     "Auto-Requeue Saat Teleport / Pindah Server",
     "Otomatis memuat ulang Hub jika file.lua disimpan di folder workspace/autoexec",
     "AutoRequeueTeleport",
     function(active)
         if active then
-            registerTeleportPersistence()
-            appendLog("Auto-Requeue Teleport diaktifkan.")
+            HubFns.registerTeleportPersistence()
+            HubFns.appendLog("Auto-Requeue Teleport diaktifkan.")
         end
     end
 )
 
-local SplitCard = addSectionCard(PageMain, 62)
-local SplitTitle = Instance.new("TextLabel")
-SplitTitle.Size = UDim2.new(1, -24, 0, 18)
-SplitTitle.Position = UDim2.new(0, 12, 0, 6)
-SplitTitle.BackgroundTransparency = 1
-SplitTitle.Font = Enum.Font.GothamSemibold
-SplitTitle.Text = "Split Export per Service (Modular Dump — Aman untuk Map Besar)"
-SplitTitle.TextColor3 = Color3.fromRGB(255, 222, 110)
-SplitTitle.TextSize = 10
-SplitTitle.TextXAlignment = Enum.TextXAlignment.Left
-SplitTitle.Parent = SplitCard
+HubUI.SplitCard = HubUI.addSectionCard(HubUI.PageMain, 62)
+HubUI.SplitTitle = Instance.new("TextLabel")
+HubUI.SplitTitle.Size = UDim2.new(1, -24, 0, 18)
+HubUI.SplitTitle.Position = UDim2.new(0, 12, 0, 6)
+HubUI.SplitTitle.BackgroundTransparency = 1
+HubUI.SplitTitle.Font = Enum.Font.GothamSemibold
+HubUI.SplitTitle.Text = "Split Export per Service (Modular Dump — Aman untuk Map Besar)"
+HubUI.SplitTitle.TextColor3 = Color3.fromRGB(255, 222, 110)
+HubUI.SplitTitle.TextSize = 10
+HubUI.SplitTitle.TextXAlignment = Enum.TextXAlignment.Left
+HubUI.SplitTitle.Parent = HubUI.SplitCard
 
-local SplitBtnRow = Instance.new("Frame")
-SplitBtnRow.Size = UDim2.new(1, -24, 0, 26)
-SplitBtnRow.Position = UDim2.new(0, 12, 0, 28)
-SplitBtnRow.BackgroundTransparency = 1
-SplitBtnRow.Parent = SplitCard
+HubUI.SplitBtnRow = Instance.new("Frame")
+HubUI.SplitBtnRow.Size = UDim2.new(1, -24, 0, 26)
+HubUI.SplitBtnRow.Position = UDim2.new(0, 12, 0, 28)
+HubUI.SplitBtnRow.BackgroundTransparency = 1
+HubUI.SplitBtnRow.Parent = HubUI.SplitCard
 
-local SplitLayout = Instance.new("UIListLayout")
-SplitLayout.FillDirection = Enum.FillDirection.Horizontal
-SplitLayout.Padding = UDim.new(0, 6)
-SplitLayout.Parent = SplitBtnRow
+HubUI.SplitLayout = Instance.new("UIListLayout")
+HubUI.SplitLayout.FillDirection = Enum.FillDirection.Horizontal
+HubUI.SplitLayout.Padding = UDim.new(0, 6)
+HubUI.SplitLayout.Parent = HubUI.SplitBtnRow
 
 for _, svcDef in ipairs({
     { Name = "Workspace", Label = "🗺 Workspace", Color = Color3.fromRGB(42, 92, 148) },
@@ -4329,206 +4419,206 @@ for _, svcDef in ipairs({
     sb.Text = svcDef.Label
     sb.TextColor3 = Color3.fromRGB(240, 245, 255)
     sb.TextSize = 10
-    sb.Parent = SplitBtnRow
+    sb.Parent = HubUI.SplitBtnRow
     Instance.new("UICorner", sb).CornerRadius = UDim.new(0, 6)
-    trackConn(sb.MouseButton1Click:Connect(function()
-        exportSingleServiceRBXLX(svcDef.Name)
+    HubFns.trackConn(sb.MouseButton1Click:Connect(function()
+        HubFns.exportSingleServiceRBXLX(svcDef.Name)
     end))
 end
 
 -- ================================================================================
 -- TAB 2: APEX AI SCRIPT BREACHER (9-STAGE UNLOCKER & VM RECONSTRUCTOR)
 -- ================================================================================
-local AIHeaderCard = addSectionCard(PageAI, 88)
-local AITitle = Instance.new("TextLabel")
-AITitle.Size = UDim2.new(1, -24, 0, 20)
-AITitle.Position = UDim2.new(0, 12, 0, 6)
-AITitle.BackgroundTransparency = 1
-AITitle.Font = Enum.Font.GothamBold
-AITitle.Text = "🔥 BimSakSin AI Core v9.0 — 7-Pass Whole-Map & VM Script Breacher"
-AITitle.TextColor3 = Color3.fromRGB(255, 222, 105)
-AITitle.TextSize = 12
-AITitle.TextXAlignment = Enum.TextXAlignment.Left
-AITitle.Parent = AIHeaderCard
+HubUI.AIHeaderCard = HubUI.addSectionCard(HubUI.PageAI, 88)
+HubUI.AITitle = Instance.new("TextLabel")
+HubUI.AITitle.Size = UDim2.new(1, -24, 0, 20)
+HubUI.AITitle.Position = UDim2.new(0, 12, 0, 6)
+HubUI.AITitle.BackgroundTransparency = 1
+HubUI.AITitle.Font = Enum.Font.GothamBold
+HubUI.AITitle.Text = "🔥 BimSakSin AI Core v9.0 — 7-Pass Whole-Map & VM Script Breacher"
+HubUI.AITitle.TextColor3 = Color3.fromRGB(255, 222, 105)
+HubUI.AITitle.TextSize = 12
+HubUI.AITitle.TextXAlignment = Enum.TextXAlignment.Left
+HubUI.AITitle.Parent = HubUI.AIHeaderCard
 
-local AIScanBtn = Instance.new("TextButton")
-AIScanBtn.Size = UDim2.new(0.35, -8, 0, 30)
-AIScanBtn.Position = UDim2.new(0, 12, 0, 32)
-AIScanBtn.BackgroundColor3 = Color3.fromRGB(36, 98, 168)
-AIScanBtn.Font = Enum.Font.GothamBold
-AIScanBtn.Text = "🔍 7-Pass Deep Scan"
-AIScanBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-AIScanBtn.TextSize = 10
-AIScanBtn.Parent = AIHeaderCard
-Instance.new("UICorner", AIScanBtn).CornerRadius = UDim.new(0, 7)
+HubUI.AIScanBtn = Instance.new("TextButton")
+HubUI.AIScanBtn.Size = UDim2.new(0.35, -8, 0, 30)
+HubUI.AIScanBtn.Position = UDim2.new(0, 12, 0, 32)
+HubUI.AIScanBtn.BackgroundColor3 = Color3.fromRGB(36, 98, 168)
+HubUI.AIScanBtn.Font = Enum.Font.GothamBold
+HubUI.AIScanBtn.Text = "🔍 7-Pass Deep Scan"
+HubUI.AIScanBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+HubUI.AIScanBtn.TextSize = 10
+HubUI.AIScanBtn.Parent = HubUI.AIHeaderCard
+Instance.new("UICorner", HubUI.AIScanBtn).CornerRadius = UDim.new(0, 7)
 
-local AIUnlockAllBtn = Instance.new("TextButton")
-AIUnlockAllBtn.Size = UDim2.new(0.33, -6, 0, 30)
-AIUnlockAllBtn.Position = UDim2.new(0.35, 8, 0, 32)
-AIUnlockAllBtn.BackgroundColor3 = Color3.fromRGB(185, 132, 24)
-AIUnlockAllBtn.Font = Enum.Font.GothamBold
-AIUnlockAllBtn.Text = "⚡ Bobol Semua"
-AIUnlockAllBtn.TextColor3 = Color3.fromRGB(18, 20, 26)
-AIUnlockAllBtn.TextSize = 10
-AIUnlockAllBtn.Parent = AIHeaderCard
-Instance.new("UICorner", AIUnlockAllBtn).CornerRadius = UDim.new(0, 7)
+HubUI.AIUnlockAllBtn = Instance.new("TextButton")
+HubUI.AIUnlockAllBtn.Size = UDim2.new(0.33, -6, 0, 30)
+HubUI.AIUnlockAllBtn.Position = UDim2.new(0.35, 8, 0, 32)
+HubUI.AIUnlockAllBtn.BackgroundColor3 = Color3.fromRGB(185, 132, 24)
+HubUI.AIUnlockAllBtn.Font = Enum.Font.GothamBold
+HubUI.AIUnlockAllBtn.Text = "⚡ Bobol Semua"
+HubUI.AIUnlockAllBtn.TextColor3 = Color3.fromRGB(18, 20, 26)
+HubUI.AIUnlockAllBtn.TextSize = 10
+HubUI.AIUnlockAllBtn.Parent = HubUI.AIHeaderCard
+Instance.new("UICorner", HubUI.AIUnlockAllBtn).CornerRadius = UDim.new(0, 7)
 
-local SearchBox = Instance.new("TextBox")
-SearchBox.Size = UDim2.new(0.32, -14, 0, 30)
-SearchBox.Position = UDim2.new(0.68, 6, 0, 32)
-SearchBox.BackgroundColor3 = Color3.fromRGB(28, 34, 46)
-SearchBox.Font = Enum.Font.Gotham
-SearchBox.PlaceholderText = "Cari script..."
-SearchBox.PlaceholderColor3 = Color3.fromRGB(120, 132, 152)
-SearchBox.Text = ""
-SearchBox.TextColor3 = Color3.fromRGB(235, 242, 252)
-SearchBox.TextSize = 11
-SearchBox.ClearTextOnFocus = false
-SearchBox.Parent = AIHeaderCard
-Instance.new("UICorner", SearchBox).CornerRadius = UDim.new(0, 7)
+HubUI.SearchBox = Instance.new("TextBox")
+HubUI.SearchBox.Size = UDim2.new(0.32, -14, 0, 30)
+HubUI.SearchBox.Position = UDim2.new(0.68, 6, 0, 32)
+HubUI.SearchBox.BackgroundColor3 = Color3.fromRGB(28, 34, 46)
+HubUI.SearchBox.Font = Enum.Font.Gotham
+HubUI.SearchBox.PlaceholderText = "Cari script..."
+HubUI.SearchBox.PlaceholderColor3 = Color3.fromRGB(120, 132, 152)
+HubUI.SearchBox.Text = ""
+HubUI.SearchBox.TextColor3 = Color3.fromRGB(235, 242, 252)
+HubUI.SearchBox.TextSize = 11
+HubUI.SearchBox.ClearTextOnFocus = false
+HubUI.SearchBox.Parent = HubUI.AIHeaderCard
+Instance.new("UICorner", HubUI.SearchBox).CornerRadius = UDim.new(0, 7)
 
-local AICountLabel = Instance.new("TextLabel")
-AICountLabel.Size = UDim2.new(1, -24, 0, 16)
-AICountLabel.Position = UDim2.new(0, 12, 0, 67)
-AICountLabel.BackgroundTransparency = 1
-AICountLabel.Font = Enum.Font.Gotham
-AICountLabel.Text = "Total Script Terdeteksi: 0 (16 Services + Nil + Orphaned VM + GC Protos)"
-AICountLabel.TextColor3 = Color3.fromRGB(155, 175, 200)
-AICountLabel.TextSize = 10
-AICountLabel.TextXAlignment = Enum.TextXAlignment.Left
-AICountLabel.Parent = AIHeaderCard
+HubUI.AICountLabel = Instance.new("TextLabel")
+HubUI.AICountLabel.Size = UDim2.new(1, -24, 0, 16)
+HubUI.AICountLabel.Position = UDim2.new(0, 12, 0, 67)
+HubUI.AICountLabel.BackgroundTransparency = 1
+HubUI.AICountLabel.Font = Enum.Font.Gotham
+HubUI.AICountLabel.Text = "Total Script Terdeteksi: 0 (16 Services + Nil + Orphaned VM + GC Protos)"
+HubUI.AICountLabel.TextColor3 = Color3.fromRGB(155, 175, 200)
+HubUI.AICountLabel.TextSize = 10
+HubUI.AICountLabel.TextXAlignment = Enum.TextXAlignment.Left
+HubUI.AICountLabel.Parent = HubUI.AIHeaderCard
 
-local FilterBar = Instance.new("Frame")
-FilterBar.Size = UDim2.new(1, 0, 0, 26)
-FilterBar.BackgroundTransparency = 1
-FilterBar.Parent = PageAI
+HubUI.FilterBar = Instance.new("Frame")
+HubUI.FilterBar.Size = UDim2.new(1, 0, 0, 26)
+HubUI.FilterBar.BackgroundTransparency = 1
+HubUI.FilterBar.Parent = HubUI.PageAI
 
-local FilterLayout = Instance.new("UIListLayout")
-FilterLayout.FillDirection = Enum.FillDirection.Horizontal
-FilterLayout.Padding = UDim.new(0, 4)
-FilterLayout.Parent = FilterBar
+HubUI.FilterLayout = Instance.new("UIListLayout")
+HubUI.FilterLayout.FillDirection = Enum.FillDirection.Horizontal
+HubUI.FilterLayout.Padding = UDim.new(0, 4)
+HubUI.FilterLayout.Parent = HubUI.FilterBar
 
-local FILTER_CATEGORIES = { "All", "Remotes", "Shop/Economy", "Anti-Cheat", "Nil/Orphan" }
-local FilterButtons: {[string]: TextButton} = {}
-local function refreshFilterButtons()
-    for cat, btn in pairs(FilterButtons) do
+HubUI.FILTER_CATEGORIES = { "All", "Remotes", "Shop/Economy", "Anti-Cheat", "Nil/Orphan" }
+HubUI.FilterButtons = {}
+function HubFns.refreshFilterButtons()
+    for cat, btn in pairs(HubUI.FilterButtons) do
         local active = (State.ScriptCategoryFilter == cat)
         btn.BackgroundColor3 = active and Color3.fromRGB(205, 152, 28) or Color3.fromRGB(28, 34, 46)
         btn.TextColor3 = active and Color3.fromRGB(18, 20, 26) or Color3.fromRGB(200, 212, 232)
     end
 end
-for _, catName in ipairs(FILTER_CATEGORIES) do
+for _, catName in ipairs(HubUI.FILTER_CATEGORIES) do
     local fb = Instance.new("TextButton")
     fb.Size = UDim2.new(0.2, -3, 1, 0)
     fb.Font = Enum.Font.GothamSemibold
     fb.Text = catName
     fb.TextSize = 9
-    fb.Parent = FilterBar
+    fb.Parent = HubUI.FilterBar
     Instance.new("UICorner", fb).CornerRadius = UDim.new(0, 5)
-    FilterButtons[catName] = fb
-    trackConn(fb.MouseButton1Click:Connect(function()
+    HubUI.FilterButtons[catName] = fb
+    HubFns.trackConn(fb.MouseButton1Click:Connect(function()
         State.ScriptCategoryFilter = catName
-        refreshFilterButtons()
-        renderScriptCatalog()
+        HubFns.refreshFilterButtons()
+        HubFns.renderScriptCatalog()
     end))
 end
-refreshFilterButtons()
+HubFns.refreshFilterButtons()
 
-local ScriptListCard = addSectionCard(PageAI, 126)
-local ScriptScroll = Instance.new("ScrollingFrame")
-ScriptScroll.Size = UDim2.new(1, -12, 1, -12)
-ScriptScroll.Position = UDim2.new(0, 6, 0, 6)
-ScriptScroll.BackgroundTransparency = 1
-ScriptScroll.BorderSizePixel = 0
-ScriptScroll.ScrollBarThickness = 4
-ScriptScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
-ScriptScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
-ScriptScroll.Parent = ScriptListCard
+HubUI.ScriptListCard = HubUI.addSectionCard(HubUI.PageAI, 126)
+HubUI.ScriptScroll = Instance.new("ScrollingFrame")
+HubUI.ScriptScroll.Size = UDim2.new(1, -12, 1, -12)
+HubUI.ScriptScroll.Position = UDim2.new(0, 6, 0, 6)
+HubUI.ScriptScroll.BackgroundTransparency = 1
+HubUI.ScriptScroll.BorderSizePixel = 0
+HubUI.ScriptScroll.ScrollBarThickness = 4
+HubUI.ScriptScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+HubUI.ScriptScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+HubUI.ScriptScroll.Parent = HubUI.ScriptListCard
 
-local ScriptListLayout = Instance.new("UIListLayout")
-ScriptListLayout.Padding = UDim.new(0, 4)
-ScriptListLayout.SortOrder = Enum.SortOrder.LayoutOrder
-ScriptListLayout.Parent = ScriptScroll
+HubUI.ScriptListLayout = Instance.new("UIListLayout")
+HubUI.ScriptListLayout.Padding = UDim.new(0, 4)
+HubUI.ScriptListLayout.SortOrder = Enum.SortOrder.LayoutOrder
+HubUI.ScriptListLayout.Parent = HubUI.ScriptScroll
 
-local AIViewerCard = addSectionCard(PageAI, 218)
-local AIReportBox = Instance.new("TextLabel")
-AIReportBox.Size = UDim2.new(1, -20, 0, 74)
-AIReportBox.Position = UDim2.new(0, 10, 0, 6)
-AIReportBox.BackgroundColor3 = Color3.fromRGB(15, 20, 30)
-AIReportBox.Font = Enum.Font.Gotham
-AIReportBox.Text = "🤖 APEX AI Breacher: Klik script mana pun (termasuk yang terkunci, Nil, atau Server) untuk dibobol!"
-AIReportBox.TextColor3 = Color3.fromRGB(130, 235, 190)
-AIReportBox.TextSize = 10
-AIReportBox.TextWrapped = true
-AIReportBox.TextXAlignment = Enum.TextXAlignment.Left
-AIReportBox.TextYAlignment = Enum.TextYAlignment.Top
-AIReportBox.Parent = AIViewerCard
-Instance.new("UICorner", AIReportBox).CornerRadius = UDim.new(0, 6)
+HubUI.AIViewerCard = HubUI.addSectionCard(HubUI.PageAI, 218)
+HubUI.AIReportBox = Instance.new("TextLabel")
+HubUI.AIReportBox.Size = UDim2.new(1, -20, 0, 74)
+HubUI.AIReportBox.Position = UDim2.new(0, 10, 0, 6)
+HubUI.AIReportBox.BackgroundColor3 = Color3.fromRGB(15, 20, 30)
+HubUI.AIReportBox.Font = Enum.Font.Gotham
+HubUI.AIReportBox.Text = "🤖 APEX AI Breacher: Klik script mana pun (termasuk yang terkunci, Nil, atau Server) untuk dibobol!"
+HubUI.AIReportBox.TextColor3 = Color3.fromRGB(130, 235, 190)
+HubUI.AIReportBox.TextSize = 10
+HubUI.AIReportBox.TextWrapped = true
+HubUI.AIReportBox.TextXAlignment = Enum.TextXAlignment.Left
+HubUI.AIReportBox.TextYAlignment = Enum.TextYAlignment.Top
+HubUI.AIReportBox.Parent = HubUI.AIViewerCard
+Instance.new("UICorner", HubUI.AIReportBox).CornerRadius = UDim.new(0, 6)
 
-local CodeScroll = Instance.new("ScrollingFrame")
-CodeScroll.Size = UDim2.new(1, -20, 0, 94)
-CodeScroll.Position = UDim2.new(0, 10, 0, 84)
-CodeScroll.BackgroundColor3 = Color3.fromRGB(10, 13, 19)
-CodeScroll.BorderSizePixel = 0
-CodeScroll.ScrollBarThickness = 4
-CodeScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
-CodeScroll.AutomaticCanvasSize = Enum.AutomaticSize.XY
-CodeScroll.Parent = AIViewerCard
-Instance.new("UICorner", CodeScroll).CornerRadius = UDim.new(0, 6)
+HubUI.CodeScroll = Instance.new("ScrollingFrame")
+HubUI.CodeScroll.Size = UDim2.new(1, -20, 0, 94)
+HubUI.CodeScroll.Position = UDim2.new(0, 10, 0, 84)
+HubUI.CodeScroll.BackgroundColor3 = Color3.fromRGB(10, 13, 19)
+HubUI.CodeScroll.BorderSizePixel = 0
+HubUI.CodeScroll.ScrollBarThickness = 4
+HubUI.CodeScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+HubUI.CodeScroll.AutomaticCanvasSize = Enum.AutomaticSize.XY
+HubUI.CodeScroll.Parent = HubUI.AIViewerCard
+Instance.new("UICorner", HubUI.CodeScroll).CornerRadius = UDim.new(0, 6)
 
-local CodeViewerText = Instance.new("TextBox")
-CodeViewerText.Size = UDim2.new(0, 0, 0, 0)
-CodeViewerText.AutomaticSize = Enum.AutomaticSize.XY
-CodeViewerText.BackgroundTransparency = 1
-CodeViewerText.Font = Enum.Font.Code
-CodeViewerText.MultiLine = true
-CodeViewerText.TextWrapped = false
-CodeViewerText.TextEditable = false
-CodeViewerText.ClearTextOnFocus = false
-CodeViewerText.Text = "-- Hasil pembobolan & rekonstruksi kode sumber script akan tampil lengkap di sini..."
-CodeViewerText.TextColor3 = Color3.fromRGB(224, 236, 250)
-CodeViewerText.TextSize = 11
-CodeViewerText.TextXAlignment = Enum.TextXAlignment.Left
-CodeViewerText.TextYAlignment = Enum.TextYAlignment.Top
-CodeViewerText.Parent = CodeScroll
+HubUI.CodeViewerText = Instance.new("TextBox")
+HubUI.CodeViewerText.Size = UDim2.new(0, 0, 0, 0)
+HubUI.CodeViewerText.AutomaticSize = Enum.AutomaticSize.XY
+HubUI.CodeViewerText.BackgroundTransparency = 1
+HubUI.CodeViewerText.Font = Enum.Font.Code
+HubUI.CodeViewerText.MultiLine = true
+HubUI.CodeViewerText.TextWrapped = false
+HubUI.CodeViewerText.TextEditable = false
+HubUI.CodeViewerText.ClearTextOnFocus = false
+HubUI.CodeViewerText.Text = "-- Hasil pembobolan & rekonstruksi kode sumber script akan tampil lengkap di sini..."
+HubUI.CodeViewerText.TextColor3 = Color3.fromRGB(224, 236, 250)
+HubUI.CodeViewerText.TextSize = 11
+HubUI.CodeViewerText.TextXAlignment = Enum.TextXAlignment.Left
+HubUI.CodeViewerText.TextYAlignment = Enum.TextYAlignment.Top
+HubUI.CodeViewerText.Parent = HubUI.CodeScroll
 
-local CopyScriptBtn = Instance.new("TextButton")
-CopyScriptBtn.Size = UDim2.new(0.48, -6, 0, 26)
-CopyScriptBtn.Position = UDim2.new(0, 10, 1, -32)
-CopyScriptBtn.BackgroundColor3 = Color3.fromRGB(36, 56, 84)
-CopyScriptBtn.Font = Enum.Font.GothamSemibold
-CopyScriptBtn.Text = "📋 Copy Isi Script"
-CopyScriptBtn.TextColor3 = Color3.fromRGB(145, 215, 255)
-CopyScriptBtn.TextSize = 11
-CopyScriptBtn.Parent = AIViewerCard
-Instance.new("UICorner", CopyScriptBtn).CornerRadius = UDim.new(0, 6)
+HubUI.CopyScriptBtn = Instance.new("TextButton")
+HubUI.CopyScriptBtn.Size = UDim2.new(0.48, -6, 0, 26)
+HubUI.CopyScriptBtn.Position = UDim2.new(0, 10, 1, -32)
+HubUI.CopyScriptBtn.BackgroundColor3 = Color3.fromRGB(36, 56, 84)
+HubUI.CopyScriptBtn.Font = Enum.Font.GothamSemibold
+HubUI.CopyScriptBtn.Text = "📋 Copy Isi Script"
+HubUI.CopyScriptBtn.TextColor3 = Color3.fromRGB(145, 215, 255)
+HubUI.CopyScriptBtn.TextSize = 11
+HubUI.CopyScriptBtn.Parent = HubUI.AIViewerCard
+Instance.new("UICorner", HubUI.CopyScriptBtn).CornerRadius = UDim.new(0, 6)
 
-local SaveSingleScriptBtn = Instance.new("TextButton")
-SaveSingleScriptBtn.Size = UDim2.new(0.52, -14, 0, 26)
-SaveSingleScriptBtn.Position = UDim2.new(0.48, 4, 1, -32)
-SaveSingleScriptBtn.BackgroundColor3 = Color3.fromRGB(34, 128, 92)
-SaveSingleScriptBtn.Font = Enum.Font.GothamSemibold
-SaveSingleScriptBtn.Text = "💾 Export Script ke .Lua"
-SaveSingleScriptBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-SaveSingleScriptBtn.TextSize = 11
-SaveSingleScriptBtn.Parent = AIViewerCard
-Instance.new("UICorner", SaveSingleScriptBtn).CornerRadius = UDim.new(0, 6)
+HubUI.SaveSingleScriptBtn = Instance.new("TextButton")
+HubUI.SaveSingleScriptBtn.Size = UDim2.new(0.52, -14, 0, 26)
+HubUI.SaveSingleScriptBtn.Position = UDim2.new(0.48, 4, 1, -32)
+HubUI.SaveSingleScriptBtn.BackgroundColor3 = Color3.fromRGB(34, 128, 92)
+HubUI.SaveSingleScriptBtn.Font = Enum.Font.GothamSemibold
+HubUI.SaveSingleScriptBtn.Text = "💾 Export Script ke .Lua"
+HubUI.SaveSingleScriptBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+HubUI.SaveSingleScriptBtn.TextSize = 11
+HubUI.SaveSingleScriptBtn.Parent = HubUI.AIViewerCard
+Instance.new("UICorner", HubUI.SaveSingleScriptBtn).CornerRadius = UDim.new(0, 6)
 
-addToggleRow(PageAI, "AI Control-Flow Unflattener & Dead-Code Cleaner", "Luruskan loop state-machine (while true do if state==N) & hapus dead branch", "AIUnflattenControlFlow")
-addToggleRow(PageAI, "AI Anti-Dump Spoof Bypass (debug.info Path + Nil-Env)", "Lacak script yang menghapus diri & mengosongkan getfenv().script = nil", "AIAntiDumpBypass")
-addToggleRow(PageAI, "AI Recursive Proto & Upvalue Tree Miner (getprotos)", "Membongkar seluruh nested closure & child function tersembunyi hingga 5 level", "AIRecursiveProtos")
-addToggleRow(PageAI, "AI Deep Garbage Collector (getgc) Script Harvester", "Memanen closure aktif di memori VM dari script yang sudah di-Destroy", "AIDeepGCScan")
-addToggleRow(PageAI, "AI Server-Script Behavioral Auto-Reconstructor", "Rekonstruksi logika Server Script murni dari Remote, Prompt & Configuration", "AIServerScriptReconstruct")
-addToggleRow(PageAI, "AI Constant Folding (string.char / reverse / hex)", "Bongkar obfuscator string.char(...), hex \\x, unicode \\u & terbalik otomatis", "AIDeepConstantFold")
+HubUI.addToggleRow(HubUI.PageAI, "AI Control-Flow Unflattener & Dead-Code Cleaner", "Luruskan loop state-machine (while true do if state==N) & hapus dead branch", "AIUnflattenControlFlow")
+HubUI.addToggleRow(HubUI.PageAI, "AI Anti-Dump Spoof Bypass (debug.info Path + Nil-Env)", "Lacak script yang menghapus diri & mengosongkan getfenv().script = nil", "AIAntiDumpBypass")
+HubUI.addToggleRow(HubUI.PageAI, "AI Recursive Proto & Upvalue Tree Miner (getprotos)", "Membongkar seluruh nested closure & child function tersembunyi hingga 5 level", "AIRecursiveProtos")
+HubUI.addToggleRow(HubUI.PageAI, "AI Deep Garbage Collector (getgc) Script Harvester", "Memanen closure aktif di memori VM dari script yang sudah di-Destroy", "AIDeepGCScan")
+HubUI.addToggleRow(HubUI.PageAI, "AI Server-Script Behavioral Auto-Reconstructor", "Rekonstruksi logika Server Script murni dari Remote, Prompt & Configuration", "AIServerScriptReconstruct")
+HubUI.addToggleRow(HubUI.PageAI, "AI Constant Folding (string.char / reverse / hex)", "Bongkar obfuscator string.char(...), hex \\x, unicode \\u & terbalik otomatis", "AIDeepConstantFold")
 
-renderScriptCatalog = function()
-    for _, child in ipairs(ScriptScroll:GetChildren()) do
+HubFns.renderScriptCatalog = function()
+    for _, child in ipairs(HubUI.ScriptScroll:GetChildren()) do
         if child:IsA("TextButton") then
             child:Destroy()
         end
     end
 
-    local q = SearchBox.Text:lower()
+    local q = HubUI.SearchBox.Text:lower()
     local shown = 0
     for idx, entry in ipairs(State.ScriptCatalog) do
         local matchQuery = (#q == 0)
@@ -4546,7 +4636,7 @@ renderScriptCatalog = function()
             or (cat == "Nil/Orphan" and (entry.IsNilParented or entry.IsVirtualOrphan))
 
         if matchQuery and matchCat then
-            shown += 1
+            shown = shown + 1
             if shown <= 160 then
                 local rowBtn = Instance.new("TextButton")
                 rowBtn.LayoutOrder = idx
@@ -4565,58 +4655,58 @@ renderScriptCatalog = function()
                 rowBtn.TextSize = 10
                 rowBtn.TextXAlignment = Enum.TextXAlignment.Left
                 rowBtn.TextTruncate = Enum.TextTruncate.AtEnd
-                rowBtn.Parent = ScriptScroll
+                rowBtn.Parent = HubUI.ScriptScroll
                 Instance.new("UICorner", rowBtn).CornerRadius = UDim.new(0, 5)
 
-                trackConn(rowBtn.MouseButton1Click:Connect(function()
+                HubFns.trackConn(rowBtn.MouseButton1Click:Connect(function()
                     State.SelectedScriptEntry = entry
-                    AIReportBox.Text = "⏳ APEX AI sedang membobol, mendekripsi & merekonstruksi: " .. entry.FullPath .. "..."
+                    HubUI.AIReportBox.Text = "⏳ APEX AI sedang membobol, mendekripsi & merekonstruksi: " .. entry.FullPath .. "..."
                     task.spawn(function()
                         local code, report, method = AICore.OpenScript(entry)
-                        AIReportBox.Text = report
-                        CodeViewerText.Text = code
-                        appendLog(string.format("AI membobol '%s' via %s", entry.Name, method))
-                        renderScriptCatalog()
+                        HubUI.AIReportBox.Text = report
+                        HubUI.CodeViewerText.Text = code
+                        HubFns.appendLog(string.format("AI membobol '%s' via %s", entry.Name, method))
+                        HubFns.renderScriptCatalog()
                     end)
                 end))
             end
         end
     end
-    AICountLabel.Text = string.format("Total Script Map: %d | Ditampilkan: %d (Klik script untuk dibobol AI)", #State.ScriptCatalog, shown)
+    HubUI.AICountLabel.Text = string.format("Total Script Map: %d | Ditampilkan: %d (Klik script untuk dibobol AI)", #State.ScriptCatalog, shown)
 end
 
-trackConn(AIScanBtn.MouseButton1Click:Connect(function()
+HubFns.trackConn(HubUI.AIScanBtn.MouseButton1Click:Connect(function()
     if State.IsScanningScripts or State.IsRunning then
-        appendLog("Tunggu proses penyalinan/pemindaian selesai terlebih dahulu.")
+        HubFns.appendLog("Tunggu proses penyalinan/pemindaian selesai terlebih dahulu.")
         return
     end
     State.IsScanningScripts = true
-    AIScanBtn.Text = "⏳ 7-Pass Scan..."
+    HubUI.AIScanBtn.Text = "⏳ 7-Pass Scan..."
     task.spawn(function()
-        local list = scanAllScriptsInMap(function(_, status)
-            AICountLabel.Text = status
+        local list = HubFns.scanAllScriptsInMap(function(_, status)
+            HubUI.AICountLabel.Text = status
         end)
         State.TotalScripts = #list
-        renderScriptCatalog()
-        appendLog(string.format("APEX 7-Pass Scanner mendeteksi %d script (Services + Nil + Orphaned + GC)!", #list))
-        AIScanBtn.Text = "🔍 7-Pass Deep Scan"
+        HubFns.renderScriptCatalog()
+        HubFns.appendLog(string.format("APEX 7-Pass Scanner mendeteksi %d script (Services + Nil + Orphaned + GC)!", #list))
+        HubUI.AIScanBtn.Text = "🔍 7-Pass Deep Scan"
         State.IsScanningScripts = false
     end)
 end))
 
-trackConn(AIUnlockAllBtn.MouseButton1Click:Connect(function()
+HubFns.trackConn(HubUI.AIUnlockAllBtn.MouseButton1Click:Connect(function()
     if State.IsScanningScripts or State.IsRunning then
-        appendLog("Tunggu proses penyalinan/pemindaian selesai terlebih dahulu.")
+        HubFns.appendLog("Tunggu proses penyalinan/pemindaian selesai terlebih dahulu.")
         return
     end
     State.IsScanningScripts = true
-    AIUnlockAllBtn.Text = "⏳ Membobol..."
+    HubUI.AIUnlockAllBtn.Text = "⏳ Membobol..."
     task.spawn(function()
         if #State.ScriptCatalog == 0 then
-            scanAllScriptsInMap()
+            HubFns.scanAllScriptsInMap()
         end
-        ensureFolders()
-        local _, pName = getPlaceInfo()
+        HubFns.ensureFolders()
+        local _, pName = HubFns.getPlaceInfo()
         local outDir = string.format("%s/%s_Unlocked_%s", AI_EXPORT_FOLDER, pName, tostring(os.date("%H%M%S")))
         if Env.makefolder and Env.isfolder then
             pcall(function()
@@ -4638,11 +4728,11 @@ trackConn(AIUnlockAllBtn.MouseButton1Click:Connect(function()
             table.insert(masterBundle, headerBlock)
             table.insert(masterBundle, "\n\n")
             if Env.writefile then
-                local fname = string.format("%03d_%s_%s.lua", i, entry.ClassName, sanitizeFileName(entry.Name))
+                local fname = string.format("%03d_%s_%s.lua", i, entry.ClassName, HubFns.sanitizeFileName(entry.Name))
                 pcall(Env.writefile, outDir .. "/" .. fname, headerBlock)
             end
             if i % 6 == 0 then
-                AICountLabel.Text = string.format("APEX AI Membobol & Mengekspor Script: %d / %d", i, #State.ScriptCatalog)
+                HubUI.AICountLabel.Text = string.format("APEX AI Membobol & Mengekspor Script: %d / %d", i, #State.ScriptCatalog)
                 task.wait()
             end
         end
@@ -4651,41 +4741,41 @@ trackConn(AIUnlockAllBtn.MouseButton1Click:Connect(function()
             pcall(Env.writefile, outDir .. "/000_ALL_UNLOCKED_SCRIPTS_MASTER.lua", table.concat(masterBundle, ""))
         end
 
-        renderScriptCatalog()
+        HubFns.renderScriptCatalog()
         State.LastSavedFile = outDir
-        appendLog(string.format("SELESAI: %d script dibobol + Master Bundle ke %s", #State.ScriptCatalog, outDir))
-        AIUnlockAllBtn.Text = "⚡ Bobol Semua"
+        HubFns.appendLog(string.format("SELESAI: %d script dibobol + Master Bundle ke %s", #State.ScriptCatalog, outDir))
+        HubUI.AIUnlockAllBtn.Text = "⚡ Bobol Semua"
         State.IsScanningScripts = false
     end)
 end))
 
-trackConn(SearchBox:GetPropertyChangedSignal("Text"):Connect(function()
-    renderScriptCatalog()
+HubFns.trackConn(HubUI.SearchBox:GetPropertyChangedSignal("Text"):Connect(function()
+    HubFns.renderScriptCatalog()
 end))
 
-trackConn(CopyScriptBtn.MouseButton1Click:Connect(function()
-    if Env.setclipboard and #CodeViewerText.Text > 0 then
-        pcall(Env.setclipboard, CodeViewerText.Text)
-        appendLog("Isi script disalin ke clipboard!")
-        showToast("Script disalin ke clipboard!", false)
+HubFns.trackConn(HubUI.CopyScriptBtn.MouseButton1Click:Connect(function()
+    if Env.setclipboard and #HubUI.CodeViewerText.Text > 0 then
+        pcall(Env.setclipboard, HubUI.CodeViewerText.Text)
+        HubFns.appendLog("Isi script disalin ke clipboard!")
+        HubFns.showToast("Script disalin ke clipboard!", false)
     end
 end))
 
-trackConn(SaveSingleScriptBtn.MouseButton1Click:Connect(function()
+HubFns.trackConn(HubUI.SaveSingleScriptBtn.MouseButton1Click:Connect(function()
     local entry = State.SelectedScriptEntry
     if not entry then
-        appendLog("Pilih script terlebih dahulu untuk diekspor.")
+        HubFns.appendLog("Pilih script terlebih dahulu untuk diekspor.")
         return
     end
-    ensureFolders()
+    HubFns.ensureFolders()
     local code = AICore.OpenScript(entry)
-    local outPath = string.format("%s/%s_%s.lua", AI_EXPORT_FOLDER, entry.ClassName, sanitizeFileName(entry.Name))
+    local outPath = string.format("%s/%s_%s.lua", AI_EXPORT_FOLDER, entry.ClassName, HubFns.sanitizeFileName(entry.Name))
     if Env.writefile then
         local ok = pcall(Env.writefile, outPath, code)
         if ok then
             State.LastSavedFile = outPath
-            appendLog("Script diekspor ke: " .. outPath)
-            showToast("Script disimpan: " .. entry.Name, false)
+            HubFns.appendLog("Script diekspor ke: " .. outPath)
+            HubFns.showToast("Script disimpan: " .. entry.Name, false)
         end
     end
 end))
@@ -4693,141 +4783,141 @@ end))
 -- ================================================================================
 -- TAB 3: ROBLOX STUDIO SCOPE & FIDELITY SETTINGS
 -- ================================================================================
-addToggleRow(PageScope, "Salin Workspace 3D, Referent & Welds", "Menyalin Models, PrimaryPart, Parts, MeshParts, Welds, Beams & Particles", "IncludeWorkspace")
-addToggleRow(PageScope, "Smart CSG Union Raycast Doorway Splitter", "Deteksi otomatis kusen pintu/terowongan UnionOperation agar bisa dilewati", "SmartCSGRaycastSplit")
-addToggleRow(PageScope, "Live NPC Animation & Rig Cloner", "Tangkap animasi aktif di Workspace & putar otomatis saat Play-Test Studio", "CaptureLiveAnimations")
-addToggleRow(PageScope, "Salin Terrain & Properti Air", "Menyalin WaterColor, WaterWaveSize, WaterReflectance & Decoration Terrain", "IncludeTerrain")
-addToggleRow(PageScope, "Terrain Voxel-to-GreedyMesh 3D Parts", "Konversi voxel gunung/tebing/air Terrain menjadi Part 3D akurat di Studio", "ConvertTerrainGreedyMesh")
-addSliderRow(PageScope, "Radius Scan Terrain GreedyMesh", "stud", "TerrainScanRadius", 80, 800, 20)
-addToggleRow(PageScope, "Salin Lighting, Sky & Post-Processing", "Menyalin Atmosphere, Sky, SunRays, Bloom, ColorCorrection & pencahayaan", "IncludeLighting")
-addToggleRow(PageScope, "Salin ReplicatedStorage & ReplicatedFirst", "Menyalin seluruh folder aset, Remotes & ModuleScript original", "IncludeReplicatedStorage")
-addToggleRow(PageScope, "Salin StarterGui, StarterPack & StarterPlayer", "Menyalin antarmuka UI lengkap (dengan Font), Tools & StarterScripts", "IncludeStarterGui")
-addToggleRow(PageScope, "Sertakan Studio Attributes & CollectionService Tags", "Menyimpan seluruh Custom Attributes & Tags ke format biner Roblox Studio", "SerializeAttributesAndTags")
-addToggleRow(PageScope, "Sertakan Nil-Parent, Orphaned & GC Scripts di ServerStorage", "Menempatkan seluruh script tersembunyi ke folder rapi di dalam file .rbxlx", "IncludePlayerAndNilScripts")
-addToggleRow(PageScope, "Force Anchor Static Parts (.rbxlx)", "Otomatis set Anchored=true pada BasePart tanpa Joint/Weld agar map tidak runtuh saat Play", "ForceAnchorStaticParts")
-addToggleRow(PageScope, "Smart Disable Reconstructed LocalScripts", "Set Disabled=true otomatis pada LocalScript hasil rekonstruksi AI agar Output Studio bersih", "DisableReconstructedScripts")
-addToggleRow(PageScope, "Export Summary Report (_REPORT.txt)", "Buat ringkasan statistik part, metode decompile & error di sebelah file .rbxlx", "ExportSummaryReport")
+HubUI.addToggleRow(HubUI.PageScope, "Salin Workspace 3D, Referent & Welds", "Menyalin Models, PrimaryPart, Parts, MeshParts, Welds, Beams & Particles", "IncludeWorkspace")
+HubUI.addToggleRow(HubUI.PageScope, "Smart CSG Union Raycast Doorway Splitter", "Deteksi otomatis kusen pintu/terowongan UnionOperation agar bisa dilewati", "SmartCSGRaycastSplit")
+HubUI.addToggleRow(HubUI.PageScope, "Live NPC Animation & Rig Cloner", "Tangkap animasi aktif di Workspace & putar otomatis saat Play-Test Studio", "CaptureLiveAnimations")
+HubUI.addToggleRow(HubUI.PageScope, "Salin Terrain & Properti Air", "Menyalin WaterColor, WaterWaveSize, WaterReflectance & Decoration Terrain", "IncludeTerrain")
+HubUI.addToggleRow(HubUI.PageScope, "Terrain Voxel-to-GreedyMesh 3D Parts", "Konversi voxel gunung/tebing/air Terrain menjadi Part 3D akurat di Studio", "ConvertTerrainGreedyMesh")
+HubUI.addSliderRow(HubUI.PageScope, "Radius Scan Terrain GreedyMesh", "stud", "TerrainScanRadius", 80, 800, 20)
+HubUI.addToggleRow(HubUI.PageScope, "Salin Lighting, Sky & Post-Processing", "Menyalin Atmosphere, Sky, SunRays, Bloom, ColorCorrection & pencahayaan", "IncludeLighting")
+HubUI.addToggleRow(HubUI.PageScope, "Salin ReplicatedStorage & ReplicatedFirst", "Menyalin seluruh folder aset, Remotes & ModuleScript original", "IncludeReplicatedStorage")
+HubUI.addToggleRow(HubUI.PageScope, "Salin StarterGui, StarterPack & StarterPlayer", "Menyalin antarmuka UI lengkap (dengan Font), Tools & StarterScripts", "IncludeStarterGui")
+HubUI.addToggleRow(HubUI.PageScope, "Sertakan Studio Attributes & CollectionService Tags", "Menyimpan seluruh Custom Attributes & Tags ke format biner Roblox Studio", "SerializeAttributesAndTags")
+HubUI.addToggleRow(HubUI.PageScope, "Sertakan Nil-Parent, Orphaned & GC Scripts di ServerStorage", "Menempatkan seluruh script tersembunyi ke folder rapi di dalam file .rbxlx", "IncludePlayerAndNilScripts")
+HubUI.addToggleRow(HubUI.PageScope, "Force Anchor Static Parts (.rbxlx)", "Otomatis set Anchored=true pada BasePart tanpa Joint/Weld agar map tidak runtuh saat Play", "ForceAnchorStaticParts")
+HubUI.addToggleRow(HubUI.PageScope, "Smart Disable Reconstructed LocalScripts", "Set Disabled=true otomatis pada LocalScript hasil rekonstruksi AI agar Output Studio bersih", "DisableReconstructedScripts")
+HubUI.addToggleRow(HubUI.PageScope, "Export Summary Report (_REPORT.txt)", "Buat ringkasan statistik part, metode decompile & error di sebelah file .rbxlx", "ExportSummaryReport")
 
 -- ================================================================================
 -- TAB 4: GHOST ANTI-DETECT & UNLOAD CONTROL
 -- ================================================================================
-addToggleRow(PageStealth, "Ghost Stealth Container (gethui + Random GUID)", "Menyembunyikan UI & session token dari pemindaian _G dan CoreGui", "StealthMode")
-addToggleRow(PageStealth, "Hybrid Native saveinstance() Mode", "Gunakan fungsi native executor jika diinginkan, atau Studio Serializer v9", "PreferNativeSaveInstance")
+HubUI.addToggleRow(HubUI.PageStealth, "Ghost Stealth Container (gethui + Random GUID)", "Menyembunyikan UI & session token dari pemindaian _G dan CoreGui", "StealthMode")
+HubUI.addToggleRow(HubUI.PageStealth, "Hybrid Native saveinstance() Mode", "Gunakan fungsi native executor jika diinginkan, atau Studio Serializer v9", "PreferNativeSaveInstance")
 
-local PerfCard = addSectionCard(PageStealth, 114)
-local PerfTitle = Instance.new("TextLabel")
-PerfTitle.Size = UDim2.new(1, -24, 0, 20)
-PerfTitle.Position = UDim2.new(0, 12, 0, 8)
-PerfTitle.BackgroundTransparency = 1
-PerfTitle.Font = Enum.Font.GothamSemibold
-PerfTitle.Text = "Arsitektur Keamanan Ghost Stealth & APEX Breacher v9.0:"
-PerfTitle.TextColor3 = Color3.fromRGB(255, 220, 105)
-PerfTitle.TextSize = 12
-PerfTitle.TextXAlignment = Enum.TextXAlignment.Left
-PerfTitle.Parent = PerfCard
+HubUI.PerfCard = HubUI.addSectionCard(HubUI.PageStealth, 114)
+HubUI.PerfTitle = Instance.new("TextLabel")
+HubUI.PerfTitle.Size = UDim2.new(1, -24, 0, 20)
+HubUI.PerfTitle.Position = UDim2.new(0, 12, 0, 8)
+HubUI.PerfTitle.BackgroundTransparency = 1
+HubUI.PerfTitle.Font = Enum.Font.GothamSemibold
+HubUI.PerfTitle.Text = "Arsitektur Keamanan Ghost Stealth & APEX Breacher v9.0:"
+HubUI.PerfTitle.TextColor3 = Color3.fromRGB(255, 220, 105)
+HubUI.PerfTitle.TextSize = 12
+HubUI.PerfTitle.TextXAlignment = Enum.TextXAlignment.Left
+HubUI.PerfTitle.Parent = HubUI.PerfCard
 
-local PerfDesc = Instance.new("TextLabel")
-PerfDesc.Size = UDim2.new(1, -24, 0, 80)
-PerfDesc.Position = UDim2.new(0, 12, 0, 28)
-PerfDesc.BackgroundTransparency = 1
-PerfDesc.Font = Enum.Font.Gotham
-PerfDesc.Text = "• Single-File All-in-One: Auto-Loader, 7-Pass Breacher, RemoteMock & Smart CSG Splitter.\n• Zero _G / shared Leak: Tidak meninggalkan jejak variabel global yang bisa dipindai pemilik map.\n• Unified 1-Loop Engine: Seluruh animasi 3D & FPS Guard berjalan dalam 1 loop hemat CPU.\n• 4ms Frame-Budget Engine: Menjaga FPS tetap 60 FPS agar detektor lag-spike tidak pernah aktif."
-PerfDesc.TextColor3 = Color3.fromRGB(168, 182, 204)
-PerfDesc.TextSize = 10
-PerfDesc.TextWrapped = true
-PerfDesc.TextXAlignment = Enum.TextXAlignment.Left
-PerfDesc.Parent = PerfCard
+HubUI.PerfDesc = Instance.new("TextLabel")
+HubUI.PerfDesc.Size = UDim2.new(1, -24, 0, 80)
+HubUI.PerfDesc.Position = UDim2.new(0, 12, 0, 28)
+HubUI.PerfDesc.BackgroundTransparency = 1
+HubUI.PerfDesc.Font = Enum.Font.Gotham
+HubUI.PerfDesc.Text = "• Single-File All-in-One: Auto-Loader, 7-Pass Breacher, RemoteMock & Smart CSG Splitter.\n• Zero _G / shared Leak: Tidak meninggalkan jejak variabel global yang bisa dipindai pemilik map.\n• Unified 1-Loop Engine: Seluruh animasi 3D & FPS Guard berjalan dalam 1 loop hemat CPU.\n• 4ms Frame-Budget Engine: Menjaga FPS tetap 60 FPS agar detektor lag-spike tidak pernah aktif."
+HubUI.PerfDesc.TextColor3 = Color3.fromRGB(168, 182, 204)
+HubUI.PerfDesc.TextSize = 10
+HubUI.PerfDesc.TextWrapped = true
+HubUI.PerfDesc.TextXAlignment = Enum.TextXAlignment.Left
+HubUI.PerfDesc.Parent = HubUI.PerfCard
 
-local ConfigCard = addSectionCard(PageStealth, 78)
-local HotkeyBtn = Instance.new("TextButton")
-HotkeyBtn.Size = UDim2.new(1, -24, 0, 28)
-HotkeyBtn.Position = UDim2.new(0, 12, 0, 8)
-HotkeyBtn.BackgroundColor3 = Color3.fromRGB(36, 48, 72)
-HotkeyBtn.Font = Enum.Font.GothamSemibold
-HotkeyBtn.Text = "⌨ Hotkey Toggle UI: " .. tostring(Config.ToggleHotkey) .. " (Klik untuk ubah)"
-HotkeyBtn.TextColor3 = Color3.fromRGB(255, 224, 120)
-HotkeyBtn.TextSize = 10
-HotkeyBtn.Parent = ConfigCard
-Instance.new("UICorner", HotkeyBtn).CornerRadius = UDim.new(0, 6)
+HubUI.ConfigCard = HubUI.addSectionCard(HubUI.PageStealth, 78)
+HubUI.HotkeyBtn = Instance.new("TextButton")
+HubUI.HotkeyBtn.Size = UDim2.new(1, -24, 0, 28)
+HubUI.HotkeyBtn.Position = UDim2.new(0, 12, 0, 8)
+HubUI.HotkeyBtn.BackgroundColor3 = Color3.fromRGB(36, 48, 72)
+HubUI.HotkeyBtn.Font = Enum.Font.GothamSemibold
+HubUI.HotkeyBtn.Text = "⌨ Hotkey Toggle UI: " .. tostring(Config.ToggleHotkey) .. " (Klik untuk ubah)"
+HubUI.HotkeyBtn.TextColor3 = Color3.fromRGB(255, 224, 120)
+HubUI.HotkeyBtn.TextSize = 10
+HubUI.HotkeyBtn.Parent = HubUI.ConfigCard
+Instance.new("UICorner", HubUI.HotkeyBtn).CornerRadius = UDim.new(0, 6)
 
-local ResetCfgBtn = Instance.new("TextButton")
-ResetCfgBtn.Size = UDim2.new(0.33, -10, 0, 26)
-ResetCfgBtn.Position = UDim2.new(0, 12, 0, 42)
-ResetCfgBtn.BackgroundColor3 = Color3.fromRGB(96, 56, 38)
-ResetCfgBtn.Font = Enum.Font.GothamSemibold
-ResetCfgBtn.Text = "↺ Reset Default"
-ResetCfgBtn.TextColor3 = Color3.fromRGB(255, 232, 210)
-ResetCfgBtn.TextSize = 10
-ResetCfgBtn.Parent = ConfigCard
-Instance.new("UICorner", ResetCfgBtn).CornerRadius = UDim.new(0, 6)
+HubUI.ResetCfgBtn = Instance.new("TextButton")
+HubUI.ResetCfgBtn.Size = UDim2.new(0.33, -10, 0, 26)
+HubUI.ResetCfgBtn.Position = UDim2.new(0, 12, 0, 42)
+HubUI.ResetCfgBtn.BackgroundColor3 = Color3.fromRGB(96, 56, 38)
+HubUI.ResetCfgBtn.Font = Enum.Font.GothamSemibold
+HubUI.ResetCfgBtn.Text = "↺ Reset Default"
+HubUI.ResetCfgBtn.TextColor3 = Color3.fromRGB(255, 232, 210)
+HubUI.ResetCfgBtn.TextSize = 10
+HubUI.ResetCfgBtn.Parent = HubUI.ConfigCard
+Instance.new("UICorner", HubUI.ResetCfgBtn).CornerRadius = UDim.new(0, 6)
 
-local ExportCfgBtn = Instance.new("TextButton")
-ExportCfgBtn.Size = UDim2.new(0.33, -8, 0, 26)
-ExportCfgBtn.Position = UDim2.new(0.34, 4, 0, 42)
-ExportCfgBtn.BackgroundColor3 = Color3.fromRGB(36, 98, 128)
-ExportCfgBtn.Font = Enum.Font.GothamSemibold
-ExportCfgBtn.Text = "⬇ Export JSON"
-ExportCfgBtn.TextColor3 = Color3.fromRGB(220, 245, 255)
-ExportCfgBtn.TextSize = 10
-ExportCfgBtn.Parent = ConfigCard
-Instance.new("UICorner", ExportCfgBtn).CornerRadius = UDim.new(0, 6)
+HubUI.ExportCfgBtn = Instance.new("TextButton")
+HubUI.ExportCfgBtn.Size = UDim2.new(0.33, -8, 0, 26)
+HubUI.ExportCfgBtn.Position = UDim2.new(0.34, 4, 0, 42)
+HubUI.ExportCfgBtn.BackgroundColor3 = Color3.fromRGB(36, 98, 128)
+HubUI.ExportCfgBtn.Font = Enum.Font.GothamSemibold
+HubUI.ExportCfgBtn.Text = "⬇ Export JSON"
+HubUI.ExportCfgBtn.TextColor3 = Color3.fromRGB(220, 245, 255)
+HubUI.ExportCfgBtn.TextSize = 10
+HubUI.ExportCfgBtn.Parent = HubUI.ConfigCard
+Instance.new("UICorner", HubUI.ExportCfgBtn).CornerRadius = UDim.new(0, 6)
 
-local ImportCfgBtn = Instance.new("TextButton")
-ImportCfgBtn.Size = UDim2.new(0.33, -10, 0, 26)
-ImportCfgBtn.Position = UDim2.new(0.67, 0, 0, 42)
-ImportCfgBtn.BackgroundColor3 = Color3.fromRGB(46, 108, 68)
-ImportCfgBtn.Font = Enum.Font.GothamSemibold
-ImportCfgBtn.Text = "⬆ Import JSON"
-ImportCfgBtn.TextColor3 = Color3.fromRGB(220, 255, 225)
-ImportCfgBtn.TextSize = 10
-ImportCfgBtn.Parent = ConfigCard
-Instance.new("UICorner", ImportCfgBtn).CornerRadius = UDim.new(0, 6)
+HubUI.ImportCfgBtn = Instance.new("TextButton")
+HubUI.ImportCfgBtn.Size = UDim2.new(0.33, -10, 0, 26)
+HubUI.ImportCfgBtn.Position = UDim2.new(0.67, 0, 0, 42)
+HubUI.ImportCfgBtn.BackgroundColor3 = Color3.fromRGB(46, 108, 68)
+HubUI.ImportCfgBtn.Font = Enum.Font.GothamSemibold
+HubUI.ImportCfgBtn.Text = "⬆ Import JSON"
+HubUI.ImportCfgBtn.TextColor3 = Color3.fromRGB(220, 255, 225)
+HubUI.ImportCfgBtn.TextSize = 10
+HubUI.ImportCfgBtn.Parent = HubUI.ConfigCard
+Instance.new("UICorner", HubUI.ImportCfgBtn).CornerRadius = UDim.new(0, 6)
 
-local function refreshAllConfigWidgets()
-    for _, refresh in ipairs(ToggleRefreshers) do pcall(refresh) end
-    for _, refresh in ipairs(SliderRefreshers) do pcall(refresh) end
-    HotkeyBtn.Text = "⌨ Hotkey Toggle UI: " .. tostring(Config.ToggleHotkey) .. " (Klik untuk ubah)"
+function HubFns.refreshAllConfigWidgets()
+    for _, refresh in ipairs(HubUI.ToggleRefreshers) do pcall(refresh) end
+    for _, refresh in ipairs(HubUI.SliderRefreshers) do pcall(refresh) end
+    HubUI.HotkeyBtn.Text = "⌨ Hotkey Toggle UI: " .. tostring(Config.ToggleHotkey) .. " (Klik untuk ubah)"
     pcall(HubExt.UpdateHologramClipper, Config.ShowHologramClipper == true)
     pcall(HubExt.SetGhostRemoteSpy, Config.GhostRemoteSpy == true)
 end
 
-trackConn(HotkeyBtn.MouseButton1Click:Connect(function()
+HubFns.trackConn(HubUI.HotkeyBtn.MouseButton1Click:Connect(function()
     State.IsBindingHotkey = true
-    HotkeyBtn.Text = "⌨ Tekan tombol keyboard mana saja..."
+    HubUI.HotkeyBtn.Text = "⌨ Tekan tombol keyboard mana saja..."
 end))
 
-trackConn(ResetCfgBtn.MouseButton1Click:Connect(function()
+HubFns.trackConn(HubUI.ResetCfgBtn.MouseButton1Click:Connect(function()
     for k, v in pairs(DefaultConfig) do Config[k] = v end
-    saveConfig()
-    refreshAllConfigWidgets()
-    appendLog("Config direset ke DefaultConfig.")
-    showToast("Config direset ke default!", false)
+    HubFns.saveConfig()
+    HubFns.refreshAllConfigWidgets()
+    HubFns.appendLog("Config direset ke DefaultConfig.")
+    HubFns.showToast("Config direset ke default!", false)
 end))
 
-trackConn(ExportCfgBtn.MouseButton1Click:Connect(function()
-    ensureFolders()
+HubFns.trackConn(HubUI.ExportCfgBtn.MouseButton1Click:Connect(function()
+    HubFns.ensureFolders()
     local okEnc, jsonStr = pcall(function() return HttpService:JSONEncode(Config) end)
     if okEnc and type(jsonStr) == "string" then
         if Env.writefile then pcall(Env.writefile, CONFIG_BACKUP_PATH, jsonStr) end
         if Env.setclipboard then pcall(Env.setclipboard, jsonStr) end
-        appendLog("Backup Config JSON diekspor ke: " .. CONFIG_BACKUP_PATH)
-        showToast("Config JSON diekspor & disalin!", false)
+        HubFns.appendLog("Backup Config JSON diekspor ke: " .. CONFIG_BACKUP_PATH)
+        HubFns.showToast("Config JSON diekspor & disalin!", false)
     else
-        showToast("Gagal encode Config JSON!", true)
+        HubFns.showToast("Gagal encode Config JSON!", true)
     end
 end))
 
-trackConn(ImportCfgBtn.MouseButton1Click:Connect(function()
+HubFns.trackConn(HubUI.ImportCfgBtn.MouseButton1Click:Connect(function()
     if not (Env.isfile and Env.readfile) then
-        showToast("Executor tidak mendukung readfile!", true)
+        HubFns.showToast("Executor tidak mendukung readfile!", true)
         return
     end
     local okR, rawCfg = pcall(function()
         return Env.isfile(CONFIG_BACKUP_PATH) and Env.readfile(CONFIG_BACKUP_PATH) or nil
     end)
     if not okR or type(rawCfg) ~= "string" then
-        appendLog("File backup tidak ditemukan: " .. CONFIG_BACKUP_PATH)
-        showToast("Backup JSON tidak ditemukan!", true)
+        HubFns.appendLog("File backup tidak ditemukan: " .. CONFIG_BACKUP_PATH)
+        HubFns.showToast("Backup JSON tidak ditemukan!", true)
         return
     end
     local okD, dec = pcall(function() return HttpService:JSONDecode(rawCfg) end)
@@ -4837,144 +4927,144 @@ trackConn(ImportCfgBtn.MouseButton1Click:Connect(function()
                 Config[k] = dec[k]
             end
         end
-        saveConfig()
-        refreshAllConfigWidgets()
-        appendLog("Config JSON berhasil diimpor & diterapkan.")
-        showToast("Config JSON diimpor!", false)
+        HubFns.saveConfig()
+        HubFns.refreshAllConfigWidgets()
+        HubFns.appendLog("Config JSON berhasil diimpor & diterapkan.")
+        HubFns.showToast("Config JSON diimpor!", false)
     else
-        appendLog("ERROR: Format backup JSON tidak valid.")
-        showToast("Format JSON tidak valid!", true)
+        HubFns.appendLog("ERROR: Format backup JSON tidak valid.")
+        HubFns.showToast("Format JSON tidak valid!", true)
     end
 end))
 
 -- [Fixes Bug #4] Dedicated Full Unload Button (while ✕ minimizes safely to FloatPill)
-local UnloadBtn = Instance.new("TextButton")
-UnloadBtn.Size = UDim2.new(1, 0, 0, 36)
-UnloadBtn.BackgroundColor3 = Color3.fromRGB(128, 34, 44)
-UnloadBtn.Font = Enum.Font.GothamBold
-UnloadBtn.Text = "🛑 UNLOAD & HAPUS TOTAL HUB DARI MEMORI"
-UnloadBtn.TextColor3 = Color3.fromRGB(255, 225, 230)
-UnloadBtn.TextSize = 11
-UnloadBtn.Parent = PageStealth
-Instance.new("UICorner", UnloadBtn).CornerRadius = UDim.new(0, 8)
+HubUI.UnloadBtn = Instance.new("TextButton")
+HubUI.UnloadBtn.Size = UDim2.new(1, 0, 0, 36)
+HubUI.UnloadBtn.BackgroundColor3 = Color3.fromRGB(128, 34, 44)
+HubUI.UnloadBtn.Font = Enum.Font.GothamBold
+HubUI.UnloadBtn.Text = "🛑 UNLOAD & HAPUS TOTAL HUB DARI MEMORI"
+HubUI.UnloadBtn.TextColor3 = Color3.fromRGB(255, 225, 230)
+HubUI.UnloadBtn.TextSize = 11
+HubUI.UnloadBtn.Parent = HubUI.PageStealth
+Instance.new("UICorner", HubUI.UnloadBtn).CornerRadius = UDim.new(0, 8)
 
 -- ================================================================================
 -- TAB 5: ULTRA PRO EXTENSIONS (CHUNK-SWEEPER, REMOTEMOCK, SLIDERS, UNIVERSE & SPY)
 -- ================================================================================
-local ProfileCard = addSectionCard(PageProExt, 112)
-local ProfileTitle = Instance.new("TextLabel")
-ProfileTitle.Size = UDim2.new(1, -24, 0, 18)
-ProfileTitle.Position = UDim2.new(0, 12, 0, 6)
-ProfileTitle.BackgroundTransparency = 1
-ProfileTitle.Font = Enum.Font.GothamBold
-ProfileTitle.Text = "🎛️ Profil Ekspor, Chunk-Sweeper & Delta-Snapshot Merger"
-ProfileTitle.TextColor3 = Color3.fromRGB(255, 222, 105)
-ProfileTitle.TextSize = 12
-ProfileTitle.TextXAlignment = Enum.TextXAlignment.Left
-ProfileTitle.Parent = ProfileCard
+HubUI.ProfileCard = HubUI.addSectionCard(HubUI.PageProExt, 112)
+HubUI.ProfileTitle = Instance.new("TextLabel")
+HubUI.ProfileTitle.Size = UDim2.new(1, -24, 0, 18)
+HubUI.ProfileTitle.Position = UDim2.new(0, 12, 0, 6)
+HubUI.ProfileTitle.BackgroundTransparency = 1
+HubUI.ProfileTitle.Font = Enum.Font.GothamBold
+HubUI.ProfileTitle.Text = "🎛️ Profil Ekspor, Chunk-Sweeper & Delta-Snapshot Merger"
+HubUI.ProfileTitle.TextColor3 = Color3.fromRGB(255, 222, 105)
+HubUI.ProfileTitle.TextSize = 12
+HubUI.ProfileTitle.TextXAlignment = Enum.TextXAlignment.Left
+HubUI.ProfileTitle.Parent = HubUI.ProfileCard
 
-local ProfileBtn = Instance.new("TextButton")
-ProfileBtn.Size = UDim2.new(0.46, -8, 0, 24)
-ProfileBtn.Position = UDim2.new(0, 12, 0, 26)
-ProfileBtn.BackgroundColor3 = Color3.fromRGB(44, 38, 24)
-ProfileBtn.Font = Enum.Font.GothamSemibold
-ProfileBtn.Text = "Profil: " .. tostring(Config.ExportProfile)
-ProfileBtn.TextColor3 = Color3.fromRGB(255, 220, 105)
-ProfileBtn.TextSize = 11
-ProfileBtn.Parent = ProfileCard
-Instance.new("UICorner", ProfileBtn).CornerRadius = UDim.new(0, 6)
+HubUI.ProfileBtn = Instance.new("TextButton")
+HubUI.ProfileBtn.Size = UDim2.new(0.46, -8, 0, 24)
+HubUI.ProfileBtn.Position = UDim2.new(0, 12, 0, 26)
+HubUI.ProfileBtn.BackgroundColor3 = Color3.fromRGB(44, 38, 24)
+HubUI.ProfileBtn.Font = Enum.Font.GothamSemibold
+HubUI.ProfileBtn.Text = "Profil: " .. tostring(Config.ExportProfile)
+HubUI.ProfileBtn.TextColor3 = Color3.fromRGB(255, 220, 105)
+HubUI.ProfileBtn.TextSize = 11
+HubUI.ProfileBtn.Parent = HubUI.ProfileCard
+Instance.new("UICorner", HubUI.ProfileBtn).CornerRadius = UDim.new(0, 6)
 
-local ClipCenterBtn = Instance.new("TextButton")
-ClipCenterBtn.Size = UDim2.new(0.54, -16, 0, 24)
-ClipCenterBtn.Position = UDim2.new(0.46, 4, 0, 26)
-ClipCenterBtn.BackgroundColor3 = Color3.fromRGB(32, 64, 96)
-ClipCenterBtn.Font = Enum.Font.GothamSemibold
-ClipCenterBtn.Text = "📍 Set Pusat Clipper ke Karakter"
-ClipCenterBtn.TextColor3 = Color3.fromRGB(175, 225, 255)
-ClipCenterBtn.TextSize = 10
-ClipCenterBtn.Parent = ProfileCard
-Instance.new("UICorner", ClipCenterBtn).CornerRadius = UDim.new(0, 6)
+HubUI.ClipCenterBtn = Instance.new("TextButton")
+HubUI.ClipCenterBtn.Size = UDim2.new(0.54, -16, 0, 24)
+HubUI.ClipCenterBtn.Position = UDim2.new(0.46, 4, 0, 26)
+HubUI.ClipCenterBtn.BackgroundColor3 = Color3.fromRGB(32, 64, 96)
+HubUI.ClipCenterBtn.Font = Enum.Font.GothamSemibold
+HubUI.ClipCenterBtn.Text = "📍 Set Pusat Clipper ke Karakter"
+HubUI.ClipCenterBtn.TextColor3 = Color3.fromRGB(175, 225, 255)
+HubUI.ClipCenterBtn.TextSize = 10
+HubUI.ClipCenterBtn.Parent = HubUI.ProfileCard
+Instance.new("UICorner", HubUI.ClipCenterBtn).CornerRadius = UDim.new(0, 6)
 
-local CaptureBaseBtn = Instance.new("TextButton")
-CaptureBaseBtn.Size = UDim2.new(0.48, -8, 0, 24)
-CaptureBaseBtn.Position = UDim2.new(0, 12, 0, 54)
-CaptureBaseBtn.BackgroundColor3 = Color3.fromRGB(34, 88, 76)
-CaptureBaseBtn.Font = Enum.Font.GothamSemibold
-CaptureBaseBtn.Text = "📸 Capture Base Snapshot"
-CaptureBaseBtn.TextColor3 = Color3.fromRGB(175, 255, 225)
-CaptureBaseBtn.TextSize = 10
-CaptureBaseBtn.Parent = ProfileCard
-Instance.new("UICorner", CaptureBaseBtn).CornerRadius = UDim.new(0, 6)
+HubUI.CaptureBaseBtn = Instance.new("TextButton")
+HubUI.CaptureBaseBtn.Size = UDim2.new(0.48, -8, 0, 24)
+HubUI.CaptureBaseBtn.Position = UDim2.new(0, 12, 0, 54)
+HubUI.CaptureBaseBtn.BackgroundColor3 = Color3.fromRGB(34, 88, 76)
+HubUI.CaptureBaseBtn.Font = Enum.Font.GothamSemibold
+HubUI.CaptureBaseBtn.Text = "📸 Capture Base Snapshot"
+HubUI.CaptureBaseBtn.TextColor3 = Color3.fromRGB(175, 255, 225)
+HubUI.CaptureBaseBtn.TextSize = 10
+HubUI.CaptureBaseBtn.Parent = HubUI.ProfileCard
+Instance.new("UICorner", HubUI.CaptureBaseBtn).CornerRadius = UDim.new(0, 6)
 
-local MergeDeltaBtn = Instance.new("TextButton")
-MergeDeltaBtn.Size = UDim2.new(0.25, -6, 0, 24)
-MergeDeltaBtn.Position = UDim2.new(0.48, 4, 0, 54)
-MergeDeltaBtn.BackgroundColor3 = Color3.fromRGB(115, 76, 32)
-MergeDeltaBtn.Font = Enum.Font.GothamSemibold
-MergeDeltaBtn.Text = "🧬 Cek Delta"
-MergeDeltaBtn.TextColor3 = Color3.fromRGB(255, 230, 165)
-MergeDeltaBtn.TextSize = 10
-MergeDeltaBtn.Parent = ProfileCard
-Instance.new("UICorner", MergeDeltaBtn).CornerRadius = UDim.new(0, 6)
+HubUI.MergeDeltaBtn = Instance.new("TextButton")
+HubUI.MergeDeltaBtn.Size = UDim2.new(0.25, -6, 0, 24)
+HubUI.MergeDeltaBtn.Position = UDim2.new(0.48, 4, 0, 54)
+HubUI.MergeDeltaBtn.BackgroundColor3 = Color3.fromRGB(115, 76, 32)
+HubUI.MergeDeltaBtn.Font = Enum.Font.GothamSemibold
+HubUI.MergeDeltaBtn.Text = "🧬 Cek Delta"
+HubUI.MergeDeltaBtn.TextColor3 = Color3.fromRGB(255, 230, 165)
+HubUI.MergeDeltaBtn.TextSize = 10
+HubUI.MergeDeltaBtn.Parent = HubUI.ProfileCard
+Instance.new("UICorner", HubUI.MergeDeltaBtn).CornerRadius = UDim.new(0, 6)
 
-local ExportDeltaBtn = Instance.new("TextButton")
-ExportDeltaBtn.Size = UDim2.new(0.27, -14, 0, 24)
-ExportDeltaBtn.Position = UDim2.new(0.73, 2, 0, 54)
-ExportDeltaBtn.BackgroundColor3 = Color3.fromRGB(46, 108, 68)
-ExportDeltaBtn.Font = Enum.Font.GothamSemibold
-ExportDeltaBtn.Text = "💾 Export Delta"
-ExportDeltaBtn.TextColor3 = Color3.fromRGB(215, 255, 225)
-ExportDeltaBtn.TextSize = 10
-ExportDeltaBtn.Parent = ProfileCard
-Instance.new("UICorner", ExportDeltaBtn).CornerRadius = UDim.new(0, 6)
+HubUI.ExportDeltaBtn = Instance.new("TextButton")
+HubUI.ExportDeltaBtn.Size = UDim2.new(0.27, -14, 0, 24)
+HubUI.ExportDeltaBtn.Position = UDim2.new(0.73, 2, 0, 54)
+HubUI.ExportDeltaBtn.BackgroundColor3 = Color3.fromRGB(46, 108, 68)
+HubUI.ExportDeltaBtn.Font = Enum.Font.GothamSemibold
+HubUI.ExportDeltaBtn.Text = "💾 Export Delta"
+HubUI.ExportDeltaBtn.TextColor3 = Color3.fromRGB(215, 255, 225)
+HubUI.ExportDeltaBtn.TextSize = 10
+HubUI.ExportDeltaBtn.Parent = HubUI.ProfileCard
+Instance.new("UICorner", HubUI.ExportDeltaBtn).CornerRadius = UDim.new(0, 6)
 
-local FPSStatusLabel = Instance.new("TextLabel")
-FPSStatusLabel.Size = UDim2.new(1, -24, 0, 14)
-FPSStatusLabel.Position = UDim2.new(0, 12, 0, 81)
-FPSStatusLabel.BackgroundTransparency = 1
-FPSStatusLabel.Font = Enum.Font.Gotham
-FPSStatusLabel.Text = "⚡ FPS: 60 | Budget: 4.0ms | Rules: 0 | MockReturns: 0"
-FPSStatusLabel.TextColor3 = Color3.fromRGB(130, 235, 190)
-FPSStatusLabel.TextSize = 10
-FPSStatusLabel.TextXAlignment = Enum.TextXAlignment.Left
-FPSStatusLabel.Parent = ProfileCard
-FPSStatusLabelRef = FPSStatusLabel
+HubUI.FPSStatusLabel = Instance.new("TextLabel")
+HubUI.FPSStatusLabel.Size = UDim2.new(1, -24, 0, 14)
+HubUI.FPSStatusLabel.Position = UDim2.new(0, 12, 0, 81)
+HubUI.FPSStatusLabel.BackgroundTransparency = 1
+HubUI.FPSStatusLabel.Font = Enum.Font.Gotham
+HubUI.FPSStatusLabel.Text = "⚡ FPS: 60 | Budget: 4.0ms | Rules: 0 | MockReturns: 0"
+HubUI.FPSStatusLabel.TextColor3 = Color3.fromRGB(130, 235, 190)
+HubUI.FPSStatusLabel.TextSize = 10
+HubUI.FPSStatusLabel.TextXAlignment = Enum.TextXAlignment.Left
+HubUI.FPSStatusLabel.Parent = HubUI.ProfileCard
+HubUI.FPSStatusLabelRef = HubUI.FPSStatusLabel
 
-local SnapshotStatusLabel = Instance.new("TextLabel")
-SnapshotStatusLabel.Size = UDim2.new(1, -24, 0, 14)
-SnapshotStatusLabel.Position = UDim2.new(0, 12, 0, 95)
-SnapshotStatusLabel.BackgroundTransparency = 1
-SnapshotStatusLabel.Font = Enum.Font.Gotham
-SnapshotStatusLabel.Text = "📸 Base Snapshot: Belum direkam (Cocok untuk Tycoon/Upgrade bertahap)"
-SnapshotStatusLabel.TextColor3 = Color3.fromRGB(165, 185, 210)
-SnapshotStatusLabel.TextSize = 9
-SnapshotStatusLabel.TextXAlignment = Enum.TextXAlignment.Left
-SnapshotStatusLabel.Parent = ProfileCard
-SnapshotStatusRef = SnapshotStatusLabel
+HubUI.SnapshotStatusLabel = Instance.new("TextLabel")
+HubUI.SnapshotStatusLabel.Size = UDim2.new(1, -24, 0, 14)
+HubUI.SnapshotStatusLabel.Position = UDim2.new(0, 12, 0, 95)
+HubUI.SnapshotStatusLabel.BackgroundTransparency = 1
+HubUI.SnapshotStatusLabel.Font = Enum.Font.Gotham
+HubUI.SnapshotStatusLabel.Text = "📸 Base Snapshot: Belum direkam (Cocok untuk Tycoon/Upgrade bertahap)"
+HubUI.SnapshotStatusLabel.TextColor3 = Color3.fromRGB(165, 185, 210)
+HubUI.SnapshotStatusLabel.TextSize = 9
+HubUI.SnapshotStatusLabel.TextXAlignment = Enum.TextXAlignment.Left
+HubUI.SnapshotStatusLabel.Parent = HubUI.ProfileCard
+HubUI.SnapshotStatusRef = HubUI.SnapshotStatusLabel
 
 -- Interactive Live Sliders for Radius & Frame Budget
-addSliderRow(PageProExt, "Radius Area Clipper (Crop Map)", "stud", "AreaClipRadius", 100, 3000, 50, function()
+HubUI.addSliderRow(HubUI.PageProExt, "Radius Area Clipper (Crop Map)", "stud", "AreaClipRadius", 100, 3000, 50, function()
     if Config.ShowHologramClipper then
         HubExt.UpdateHologramClipper(true)
     end
-    if refreshMiniRadar then
-        refreshMiniRadar()
+    if HubFns.refreshMiniRadar then
+        HubFns.refreshMiniRadar()
     end
 end)
 
-addSliderRow(PageProExt, "Radius Chunk-Sweeper (Anti-StreamOut)", "stud", "ChunkSweepRadius", 300, 5000, 100)
-addSliderRow(PageProExt, "Frame Budget Anti-Freeze", "ms", "FrameBudgetMs", 1, 16, 1)
+HubUI.addSliderRow(HubUI.PageProExt, "Radius Chunk-Sweeper (Anti-StreamOut)", "stud", "ChunkSweepRadius", 300, 5000, 100)
+HubUI.addSliderRow(HubUI.PageProExt, "Frame Budget Anti-Freeze", "ms", "FrameBudgetMs", 1, 16, 1)
 
-local profileCycle = {"FullStudio", "AreaClip", "ScriptsOnly", "LitePreview"}
-trackConn(ProfileBtn.MouseButton1Click:Connect(function()
+HubUI.profileCycle = {"FullStudio", "AreaClip", "ScriptsOnly", "LitePreview"}
+HubFns.trackConn(HubUI.ProfileBtn.MouseButton1Click:Connect(function()
     local curIdx = 1
-    for i, p in ipairs(profileCycle) do
+    for i, p in ipairs(HubUI.profileCycle) do
         if p == Config.ExportProfile then
             curIdx = i
             break
         end
     end
-    local nextProf = profileCycle[(curIdx % #profileCycle) + 1]
+    local nextProf = HubUI.profileCycle[(curIdx % #HubUI.profileCycle) + 1]
     Config.ExportProfile = nextProf
     if nextProf == "FullStudio" then
         Config.IncludeWorkspace = true
@@ -4995,54 +5085,54 @@ trackConn(ProfileBtn.MouseButton1Click:Connect(function()
         Config.AreaClipRadius = 250
         Config.ExportStandaloneScripts = false
     end
-    ProfileBtn.Text = "Profil: " .. nextProf
-    saveConfig()
-    appendLog("Profil ekspor diubah ke: " .. nextProf)
+    HubUI.ProfileBtn.Text = "Profil: " .. nextProf
+    HubFns.saveConfig()
+    HubFns.appendLog("Profil ekspor diubah ke: " .. nextProf)
 end))
 
-trackConn(ClipCenterBtn.MouseButton1Click:Connect(function()
+HubFns.trackConn(HubUI.ClipCenterBtn.MouseButton1Click:Connect(function()
     local pos = HubExt.SetClipOriginToPlayer()
     Config.UseAreaClipper = true
-    saveConfig()
+    HubFns.saveConfig()
     if Config.ShowHologramClipper then
         HubExt.UpdateHologramClipper(true)
     end
-    if refreshMiniRadar then
-        refreshMiniRadar()
+    if HubFns.refreshMiniRadar then
+        HubFns.refreshMiniRadar()
     end
-    appendLog(string.format("Pusat Area Clipper dikunci di (%.1f, %.1f, %.1f) | Radius: %d stud", pos.X, pos.Y, pos.Z, Config.AreaClipRadius))
+    HubFns.appendLog(string.format("Pusat Area Clipper dikunci di (%.1f, %.1f, %.1f) | Radius: %d stud", pos.X, pos.Y, pos.Z, Config.AreaClipRadius))
 end))
 
-trackConn(CaptureBaseBtn.MouseButton1Click:Connect(function()
+HubFns.trackConn(HubUI.CaptureBaseBtn.MouseButton1Click:Connect(function()
     task.spawn(function()
         local count = HubExt.CaptureBaseSnapshot()
-        appendLog(string.format("Base Snapshot terkunci: %d objek tercatat.", count))
+        HubFns.appendLog(string.format("Base Snapshot terkunci: %d objek tercatat.", count))
     end)
 end))
 
-trackConn(MergeDeltaBtn.MouseButton1Click:Connect(function()
+HubFns.trackConn(HubUI.MergeDeltaBtn.MouseButton1Click:Connect(function()
     task.spawn(function()
         if State.BaseSnapshotCount == 0 then
-            appendLog("Capture Base Snapshot terlebih dahulu sebelum mengecek delta!")
+            HubFns.appendLog("Capture Base Snapshot terlebih dahulu sebelum mengecek delta!")
             return
         end
         local diff = HubExt.ScanDeltaDiff()
-        appendLog(string.format("Delta Scan selesai: +%d objek baru terdeteksi sejak Base Snapshot!", diff))
+        HubFns.appendLog(string.format("Delta Scan selesai: +%d objek baru terdeteksi sejak Base Snapshot!", diff))
     end)
 end))
 
-trackConn(ExportDeltaBtn.MouseButton1Click:Connect(function()
+HubFns.trackConn(HubUI.ExportDeltaBtn.MouseButton1Click:Connect(function()
     task.spawn(function()
         if State.IsRunning or State.IsScanningScripts then
-            appendLog("Tunggu proses aktif selesai sebelum mengekspor Delta.")
+            HubFns.appendLog("Tunggu proses aktif selesai sebelum mengekspor Delta.")
             return
         end
         if State.BaseSnapshotCount == 0 then
-            appendLog("Capture Base Snapshot terlebih dahulu sebelum mengekspor Delta!")
+            HubFns.appendLog("Capture Base Snapshot terlebih dahulu sebelum mengekspor Delta!")
             return
         end
-        ensureFolders()
-        local pId, pName = getPlaceInfo()
+        HubFns.ensureFolders()
+        local pId, pName = HubFns.getPlaceInfo()
         local deltaPath = string.format("%s/%s_%d_%s_DeltaMerge.rbxlx", DUMP_FOLDER, pName, pId, tostring(os.date("%Y%m%d_%H%M%S")))
         local deltaXml = {
             '<?xml version="1.0" encoding="utf-8"?>',
@@ -5057,8 +5147,8 @@ trackConn(ExportDeltaBtn.MouseButton1Click:Connect(function()
         if ws then
             local okDesc, desc = pcall(function() return ws:GetDescendants() end)
             if okDesc and type(desc) == "table" then
-                local emptyRefMap = {} :: {[Instance]: string}
-                local emptyScriptLookup = {} :: {[Instance]: ScriptEntry}
+                local emptyRefMap = {}
+                local emptyScriptLookup = {}
                 for _, item in ipairs(desc) do
                     local okP, fPath = pcall(function() return item:GetFullName() end)
                     if typeof(item) == "Instance"
@@ -5067,12 +5157,12 @@ trackConn(ExportDeltaBtn.MouseButton1Click:Connect(function()
                     then
                         local fp = HubExt.ComputeFingerprint(item)
                         if not State.BaseSnapshotFingerprints[fp] then
-                            deltaRef += 1
-                            exportedCount += 1
+                            deltaRef = deltaRef + 1
+                            exportedCount = exportedCount + 1
                             local dClass = (Config.ConvertCSGUnionFallback and (item.ClassName == "UnionOperation" or item.ClassName == "NegateOperation"))
                                 and "Part" or item.ClassName
                             table.insert(deltaXml, string.format('<Item class="%s" referent="RBX%08d"><Properties>', dClass, deltaRef))
-                            serializeSingleInstanceProperties(deltaXml, item, emptyRefMap, emptyScriptLookup)
+                            HubSer.serializeSingleInstanceProperties(deltaXml, item, emptyRefMap, emptyScriptLookup)
                             table.insert(deltaXml, "</Properties></Item>")
                         end
                     end
@@ -5085,53 +5175,53 @@ trackConn(ExportDeltaBtn.MouseButton1Click:Connect(function()
         end
         table.insert(deltaXml, "</Item></Item></roblox>")
         if exportedCount == 0 then
-            appendLog("Tidak ada objek Part baru untuk diekspor pada Delta Merge.")
+            HubFns.appendLog("Tidak ada objek Part baru untuk diekspor pada Delta Merge.")
             return
         end
         if Env.writefile then
             local okW, errW = pcall(Env.writefile, deltaPath, table.concat(deltaXml, "\n"))
             if okW then
                 State.LastSavedFile = deltaPath
-                if SnapshotStatusRef then
-                    SnapshotStatusRef.Text = string.format("💾 Delta Exported: +%d Parts baru disimpan ke %s", exportedCount, deltaPath)
+                if HubUI.SnapshotStatusRef then
+                    HubUI.SnapshotStatusRef.Text = string.format("💾 Delta Exported: +%d Parts baru disimpan ke %s", exportedCount, deltaPath)
                 end
-                appendLog(string.format("SUKSES Delta Merge: +%d Parts baru -> %s", exportedCount, deltaPath))
-                showToast(string.format("Delta Exported (+%d Parts)!", exportedCount), false)
+                HubFns.appendLog(string.format("SUKSES Delta Merge: +%d Parts baru -> %s", exportedCount, deltaPath))
+                HubFns.showToast(string.format("Delta Exported (+%d Parts)!", exportedCount), false)
             else
-                appendLog("Gagal menyimpan Delta Merge: " .. tostring(errW))
+                HubFns.appendLog("Gagal menyimpan Delta Merge: " .. tostring(errW))
             end
         end
     end)
 end))
 
-addToggleRow(PageProExt, "Autonomous Chunk-Sweeper (StreamingEnabled)", "Otomatis menyapu grid koordinat map agar area jauh terekam 100% utuh", "AutoChunkSweep")
-addToggleRow(PageProExt, "Traffic-to-Server-Script & RemoteMock Synthesizer", "Rekam RemoteEvent & Return-Value InvokeServer agar Shop/Inventory jalan di Studio", "SynthesizeServerScripts", function(active)
+HubUI.addToggleRow(HubUI.PageProExt, "Autonomous Chunk-Sweeper (StreamingEnabled)", "Otomatis menyapu grid koordinat map agar area jauh terekam 100% utuh", "AutoChunkSweep")
+HubUI.addToggleRow(HubUI.PageProExt, "Traffic-to-Server-Script & RemoteMock Synthesizer", "Rekam RemoteEvent & Return-Value InvokeServer agar Shop/Inventory jalan di Studio", "SynthesizeServerScripts", function(active)
     if active then
         HubExt.EnsureUnifiedRemoteHook()
-        appendLog("Traffic-to-Server & RemoteMock Synthesizer aktif merekam interaksi.")
+        HubFns.appendLog("Traffic-to-Server & RemoteMock Synthesizer aktif merekam interaksi.")
     end
 end)
-addToggleRow(PageProExt, "RemoteFunction Return-Value Sniffer (Mock Data)", "Sadap balasan data asli server saat InvokeServer dipanggil", "RecordRemoteReturns")
-addToggleRow(PageProExt, "AI Semantic Variable Beautifier", "Ubah nama variabel hasil dekompilasi (v1, u1, p1) menjadi nama semantik", "AIBeautifyVariables")
-addToggleRow(PageProExt, "Area Clipper (Crop Map Radius Karakter)", "Hanya salin Part/Model di dalam radius AreaClipRadius agar map raksasa ringan", "UseAreaClipper")
-addToggleRow(PageProExt, "Adaptive FPS-Guard Anti-Freeze", "Jaga budget waktu frame agar game tetap 60 FPS tanpa lag-spike", "AdaptiveFPSGuard")
-addToggleRow(PageProExt, "Auto-Inject Studio Post-Import Playability Fixer", "Sematkan modul perbaikan otomatis Lighting/PrimaryPart/Vault di .rbxlx", "InjectPostImportFixer")
-addToggleRow(PageProExt, "3D Holographic Clipper Dome (Workspace Visual)", "Tampilkan kubah holografis radius Area Clipper langsung di dunia game", "ShowHologramClipper", function(active)
+HubUI.addToggleRow(HubUI.PageProExt, "RemoteFunction Return-Value Sniffer (Mock Data)", "Sadap balasan data asli server saat InvokeServer dipanggil", "RecordRemoteReturns")
+HubUI.addToggleRow(HubUI.PageProExt, "AI Semantic Variable Beautifier", "Ubah nama variabel hasil dekompilasi (v1, u1, p1) menjadi nama semantik", "AIBeautifyVariables")
+HubUI.addToggleRow(HubUI.PageProExt, "Area Clipper (Crop Map Radius Karakter)", "Hanya salin Part/Model di dalam radius AreaClipRadius agar map raksasa ringan", "UseAreaClipper")
+HubUI.addToggleRow(HubUI.PageProExt, "Adaptive FPS-Guard Anti-Freeze", "Jaga budget waktu frame agar game tetap 60 FPS tanpa lag-spike", "AdaptiveFPSGuard")
+HubUI.addToggleRow(HubUI.PageProExt, "Auto-Inject Studio Post-Import Playability Fixer", "Sematkan modul perbaikan otomatis Lighting/PrimaryPart/Vault di .rbxlx", "InjectPostImportFixer")
+HubUI.addToggleRow(HubUI.PageProExt, "3D Holographic Clipper Dome (Workspace Visual)", "Tampilkan kubah holografis radius Area Clipper langsung di dunia game", "ShowHologramClipper", function(active)
     HubExt.UpdateHologramClipper(active)
 end)
-addToggleRow(PageProExt, "Pure-Luau Bytecode Lifter (Decompiler Fallback)", "Bongkar konstanta, service & pseudo-Luau langsung dari bytecode biner", "PureBytecodeLifter")
-addToggleRow(PageProExt, "Zero-OOM Disk Streaming Flush (appendfile)", "Tulis XML bertahap ke penyimpanan agar map >50.000 Part bebas crash RAM", "UseDiskStreamFlush")
-addToggleRow(PageProExt, "CSG UnionOperation -> Studio Part Fallback", "Konversi Union/NegateOperation agar bangunan CSG tidak bolong di Studio", "ConvertCSGUnionFallback")
-addToggleRow(PageProExt, "Asset ID Harvester (000_ASSET_MANIFEST.json)", "Kumpulkan semua MeshId, PBR Texture, SoundId & AnimationId ke manifest JSON", "HarvestAssetManifest")
-addToggleRow(PageProExt, "Auto-Wiring Obby, Door & Tycoon Synthesizer", "Otomatis pasang script KillBrick, Checkpoint, Pintu & Tombol Tycoon di Studio", "AutoWireGameplayPatterns")
-addToggleRow(PageProExt, "Anti-Kick & Anti-Teleport Clone Shield", "Blokir panggilan Kick & Teleport jebakan anti-dump selama pemindaian aktif", "EnableCloneShield")
-addToggleRow(PageProExt, "Ghost Remote Spy (Live Traffic Monitor)", "Pantau FireServer/InvokeServer secara diam-diam di panel bawah", "GhostRemoteSpy", function(active)
+HubUI.addToggleRow(HubUI.PageProExt, "Pure-Luau Bytecode Lifter (Decompiler Fallback)", "Bongkar konstanta, service & pseudo-Luau langsung dari bytecode biner", "PureBytecodeLifter")
+HubUI.addToggleRow(HubUI.PageProExt, "Zero-OOM Disk Streaming Flush (appendfile)", "Tulis XML bertahap ke penyimpanan agar map >50.000 Part bebas crash RAM", "UseDiskStreamFlush")
+HubUI.addToggleRow(HubUI.PageProExt, "CSG UnionOperation -> Studio Part Fallback", "Konversi Union/NegateOperation agar bangunan CSG tidak bolong di Studio", "ConvertCSGUnionFallback")
+HubUI.addToggleRow(HubUI.PageProExt, "Asset ID Harvester (000_ASSET_MANIFEST.json)", "Kumpulkan semua MeshId, PBR Texture, SoundId & AnimationId ke manifest JSON", "HarvestAssetManifest")
+HubUI.addToggleRow(HubUI.PageProExt, "Auto-Wiring Obby, Door & Tycoon Synthesizer", "Otomatis pasang script KillBrick, Checkpoint, Pintu & Tombol Tycoon di Studio", "AutoWireGameplayPatterns")
+HubUI.addToggleRow(HubUI.PageProExt, "Anti-Kick & Anti-Teleport Clone Shield", "Blokir panggilan Kick & Teleport jebakan anti-dump selama pemindaian aktif", "EnableCloneShield")
+HubUI.addToggleRow(HubUI.PageProExt, "Ghost Remote Spy (Live Traffic Monitor)", "Pantau FireServer/InvokeServer secara diam-diam di panel bawah", "GhostRemoteSpy", function(active)
     HubExt.SetGhostRemoteSpy(active)
 end)
 
 -- [NEW FEATURE #4] Multi-Place Universe Crawler & Sub-Place Teleporter Card
 do
-    local UniverseCard = addSectionCard(PageProExt, 118)
+    local UniverseCard = HubUI.addSectionCard(HubUI.PageProExt, 118)
     local UniverseHeader = Instance.new("TextLabel")
     UniverseHeader.Size = UDim2.new(0.62, -12, 0, 20)
     UniverseHeader.Position = UDim2.new(0, 10, 0, 6)
@@ -5170,7 +5260,7 @@ do
     UniverseListLayout.SortOrder = Enum.SortOrder.LayoutOrder
     UniverseListLayout.Parent = UniverseScroll
 
-    trackConn(ScanUniverseBtn.MouseButton1Click:Connect(function()
+    HubFns.trackConn(ScanUniverseBtn.MouseButton1Click:Connect(function()
         ScanUniverseBtn.Text = "⏳ Scanning..."
         task.spawn(function()
             local places = HubExt.ScanUniverseSubPlaces()
@@ -5190,22 +5280,22 @@ do
                 pBtn.Parent = UniverseScroll
                 Instance.new("UICorner", pBtn).CornerRadius = UDim.new(0, 5)
 
-                trackConn(pBtn.MouseButton1Click:Connect(function()
+                HubFns.trackConn(pBtn.MouseButton1Click:Connect(function()
                     if pl.PlaceId > 0 and pl.PlaceId ~= game.PlaceId then
                         Config.AutoCopyOnJoin = true
                         Config.AutoRequeueTeleport = true
-                        saveConfig()
-                        registerTeleportPersistence()
-                        appendLog(string.format("Teleport ke Sub-Place %s (%d) + Auto-Copy aktif...", pl.Name, pl.PlaceId))
+                        HubFns.saveConfig()
+                        HubFns.registerTeleportPersistence()
+                        HubFns.appendLog(string.format("Teleport ke Sub-Place %s (%d) + Auto-Copy aktif...", pl.Name, pl.PlaceId))
                         pcall(function()
                             TeleportService:Teleport(pl.PlaceId, LocalPlayer)
                         end)
                     else
-                        appendLog("Anda sudah berada di Place ini.")
+                        HubFns.appendLog("Anda sudah berada di Place ini.")
                     end
                 end))
             end
-            appendLog(string.format("Universe Crawler menemukan %d sub-place dalam game ini.", #places))
+            HubFns.appendLog(string.format("Universe Crawler menemukan %d sub-place dalam game ini.", #places))
             ScanUniverseBtn.Text = "🔎 Scan Sub-Places"
         end)
     end))
@@ -5213,7 +5303,7 @@ end
 
 -- Interactive 2D Top-Down Mini-Radar Card
 do
-    local RadarCard = addSectionCard(PageProExt, 126)
+    local RadarCard = HubUI.addSectionCard(HubUI.PageProExt, 126)
     local RadarHeader = Instance.new("TextLabel")
     RadarHeader.Size = UDim2.new(0.66, -12, 0, 20)
     RadarHeader.Position = UDim2.new(0, 10, 0, 6)
@@ -5245,7 +5335,7 @@ do
     RadarCanvas.Parent = RadarCard
     Instance.new("UICorner", RadarCanvas).CornerRadius = UDim.new(0, 6)
 
-    refreshMiniRadar = function()
+    HubFns.refreshMiniRadar = function()
         for _, ch in ipairs(RadarCanvas:GetChildren()) do
             if ch:IsA("GuiObject") then ch:Destroy() end
         end
@@ -5264,7 +5354,7 @@ do
         local plotted = 0
         for _, obj in ipairs(workspace:GetChildren()) do
             if obj:IsA("Model") or obj:IsA("BasePart") then
-                local pos: Vector3? = nil
+                local pos = nil
                 if obj:IsA("BasePart") then
                     pos = obj.Position
                 else
@@ -5275,7 +5365,7 @@ do
                     local dx = (pos.X - origin.X) / (range * 2)
                     local dz = (pos.Z - origin.Z) / (range * 2)
                     if math.abs(dx) <= 0.48 and math.abs(dz) <= 0.48 then
-                        plotted += 1
+                        plotted = plotted + 1
                         local blip = Instance.new("Frame")
                         blip.Size = UDim2.new(0, 5, 0, 5)
                         blip.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -5291,17 +5381,17 @@ do
         end
     end
 
-    trackConn(RefreshRadarBtn.MouseButton1Click:Connect(function()
-        refreshMiniRadar()
+    HubFns.trackConn(RefreshRadarBtn.MouseButton1Click:Connect(function()
+        HubFns.refreshMiniRadar()
         if Config.ShowHologramClipper then
             HubExt.UpdateHologramClipper(true)
         end
-        appendLog("2D Top-Down Radar diperbarui di sekitar posisi karakter.")
+        HubFns.appendLog("2D Top-Down Radar diperbarui di sekitar posisi karakter.")
     end))
 end
 
 do
-    local SpyCard = addSectionCard(PageProExt, 128)
+    local SpyCard = HubUI.addSectionCard(HubUI.PageProExt, 128)
     local SpyHeader = Instance.new("TextLabel")
     SpyHeader.Size = UDim2.new(0.36, -10, 0, 22)
     SpyHeader.Position = UDim2.new(0, 10, 0, 6)
@@ -5369,38 +5459,38 @@ do
     RemoteSpyBox.TextXAlignment = Enum.TextXAlignment.Left
     RemoteSpyBox.TextYAlignment = Enum.TextYAlignment.Top
     RemoteSpyBox.Parent = SpyScroll
-    RemoteSpyBoxRef = RemoteSpyBox
+    HubUI.RemoteSpyBoxRef = RemoteSpyBox
 
-    trackConn(MapRemoteBtn.MouseButton1Click:Connect(function()
+    HubFns.trackConn(MapRemoteBtn.MouseButton1Click:Connect(function()
         if #State.ScriptCatalog == 0 then
-            scanAllScriptsInMap()
+            HubFns.scanAllScriptsInMap()
         end
         local flowText, remCount = HubExt.BuildRemoteFlowMap(State.ScriptCatalog)
         RemoteSpyBox.Text = flowText
-        appendLog(string.format("Remote Flow Mapper selesai: %d RemoteEvent/Function dipetakan.", remCount))
+        HubFns.appendLog(string.format("Remote Flow Mapper selesai: %d RemoteEvent/Function dipetakan.", remCount))
     end))
 
-    trackConn(CopySpyBtn.MouseButton1Click:Connect(function()
+    HubFns.trackConn(CopySpyBtn.MouseButton1Click:Connect(function()
         if Env.setclipboard and #RemoteSpyBox.Text > 0 then
             pcall(Env.setclipboard, RemoteSpyBox.Text)
-            appendLog("Log Remote Spy / Flow Map disalin ke clipboard!")
-            showToast("Log Ghost Spy disalin!", false)
+            HubFns.appendLog("Log Remote Spy / Flow Map disalin ke clipboard!")
+            HubFns.showToast("Log Ghost Spy disalin!", false)
         end
     end))
 
-    trackConn(CopySnippetBtn.MouseButton1Click:Connect(function()
+    HubFns.trackConn(CopySnippetBtn.MouseButton1Click:Connect(function()
         if #State.LastSpySnippet == 0 then
-            appendLog("Belum ada traffic Remote yang tertangkap untuk dibuat snippet.")
-            showToast("Belum ada panggilan Remote!", true)
+            HubFns.appendLog("Belum ada traffic Remote yang tertangkap untuk dibuat snippet.")
+            HubFns.showToast("Belum ada panggilan Remote!", true)
             return
         end
         if Env.setclipboard then
             pcall(Env.setclipboard, State.LastSpySnippet)
-            appendLog("Snippet FireServer/InvokeServer disalin ke clipboard!")
-            showToast("Snippet Remote disalin!", false)
+            HubFns.appendLog("Snippet FireServer/InvokeServer disalin ke clipboard!")
+            HubFns.showToast("Snippet Remote disalin!", false)
         else
-            appendLog("Executor tidak mendukung setclipboard().")
-            showToast("setclipboard tidak tersedia!", true)
+            HubFns.appendLog("Executor tidak mendukung setclipboard().")
+            HubFns.showToast("setclipboard tidak tersedia!", true)
         end
     end))
 end
@@ -5409,19 +5499,19 @@ end
 -- TAB 6: LOG & ROBLOX STUDIO FILE PATH
 -- ================================================================================
 do
-    local LogCard = addSectionCard(PageLogs, 250)
-    LogBox = Instance.new("TextLabel")
-    LogBox.Size = UDim2.new(1, -20, 1, -20)
-    LogBox.Position = UDim2.new(0, 10, 0, 10)
-    LogBox.BackgroundTransparency = 1
-    LogBox.Font = Enum.Font.Code
-    LogBox.Text = "[BimSakSin Hub APEX v9.0] Siap. Tekan RightShift atau ✕ untuk sembunyikan ke Floating Pill."
-    LogBox.TextColor3 = Color3.fromRGB(215, 232, 210)
-    LogBox.TextSize = 11
-    LogBox.TextWrapped = true
-    LogBox.TextXAlignment = Enum.TextXAlignment.Left
-    LogBox.TextYAlignment = Enum.TextYAlignment.Top
-    LogBox.Parent = LogCard
+    local LogCard = HubUI.addSectionCard(HubUI.PageLogs, 250)
+    HubUI.LogBox = Instance.new("TextLabel")
+    HubUI.LogBox.Size = UDim2.new(1, -20, 1, -20)
+    HubUI.LogBox.Position = UDim2.new(0, 10, 0, 10)
+    HubUI.LogBox.BackgroundTransparency = 1
+    HubUI.LogBox.Font = Enum.Font.Code
+    HubUI.LogBox.Text = "[BimSakSin Hub APEX v9.0] Siap. Tekan RightShift atau ✕ untuk sembunyikan ke Floating Pill."
+    HubUI.LogBox.TextColor3 = Color3.fromRGB(215, 232, 210)
+    HubUI.LogBox.TextSize = 11
+    HubUI.LogBox.TextWrapped = true
+    HubUI.LogBox.TextXAlignment = Enum.TextXAlignment.Left
+    HubUI.LogBox.TextYAlignment = Enum.TextYAlignment.Top
+    HubUI.LogBox.Parent = LogCard
 
     local CopyPathBtn = Instance.new("TextButton")
     CopyPathBtn.Size = UDim2.new(1, 0, 0, 34)
@@ -5430,16 +5520,16 @@ do
     CopyPathBtn.Text = "📋 Salin Lokasi File .RBXLX Studio ke Clipboard"
     CopyPathBtn.TextColor3 = Color3.fromRGB(255, 220, 105)
     CopyPathBtn.TextSize = 12
-    CopyPathBtn.Parent = PageLogs
+    CopyPathBtn.Parent = HubUI.PageLogs
     Instance.new("UICorner", CopyPathBtn).CornerRadius = UDim.new(0, 8)
 
-    trackConn(CopyPathBtn.MouseButton1Click:Connect(function()
+    HubFns.trackConn(CopyPathBtn.MouseButton1Click:Connect(function()
         if Env.setclipboard then
             pcall(Env.setclipboard, State.LastSavedFile)
-            appendLog("Path file Studio disalin: " .. State.LastSavedFile)
-            showToast("Path file disalin ke clipboard!", false)
+            HubFns.appendLog("Path file Studio disalin: " .. State.LastSavedFile)
+            HubFns.showToast("Path file disalin ke clipboard!", false)
         else
-            appendLog("Lokasi file: " .. State.LastSavedFile)
+            HubFns.appendLog("Lokasi file: " .. State.LastSavedFile)
         end
     end))
 end
@@ -5447,11 +5537,11 @@ end
 -- ================================================================================
 -- 9. CORE TWO-PASS STUDIO .RBXLX & WHOLE-MAP SCRIPT ENGINE
 -- ================================================================================
-local function updateDashboard(pct: number, statusText: string)
+function HubFns.updateDashboard(pct, statusText)
     local clamped = math.clamp(pct, 0, 1)
-    ProgLabel.Text = string.format("Status: %s (%d%%)", statusText, math.floor(clamped * 100))
-    ProgFill.Size = UDim2.new(clamped, 0, 1, 0)
-    StatsRow.Text = string.format(
+    HubUI.ProgLabel.Text = string.format("Status: %s (%d%%)", statusText, math.floor(clamped * 100))
+    HubUI.ProgFill.Size = UDim2.new(clamped, 0, 1, 0)
+    HubUI.StatsRow.Text = string.format(
         "Instances: %d  |  Parts: %d  |  Models: %d  |  Scripts: %d  |  Ukuran: %.1f KB",
         State.TotalScanned,
         State.TotalParts,
@@ -5461,20 +5551,20 @@ local function updateDashboard(pct: number, statusText: string)
     )
 end
 
-serializeSingleInstanceProperties = function(
-    xmlBuf: {string},
-    inst: Instance,
-    refMap: {[Instance]: string},
-    scriptLookup: {[Instance]: ScriptEntry}
+HubSer.serializeSingleInstanceProperties = function(
+    xmlBuf,
+    inst,
+    refMap,
+    scriptLookup
 )
-    table.insert(xmlBuf, string.format('<string name="Name">%s</string>', escapeXml(inst.Name)))
+    table.insert(xmlBuf, string.format('<string name="Name">%s</string>', HubSer.escapeXml(inst.Name)))
 
     if Config.SerializeAttributesAndTags then
-        local attrB64 = serializeAttributesBinary(inst)
+        local attrB64 = HubBin.serializeAttributesBinary(inst)
         if attrB64 then
             table.insert(xmlBuf, string.format('<BinaryString name="AttributesSerialize">%s</BinaryString>', attrB64))
         end
-        local tagsB64 = serializeTagsBinary(inst)
+        local tagsB64 = HubBin.serializeTagsBinary(inst)
         if tagsB64 then
             table.insert(xmlBuf, string.format('<BinaryString name="Tags">%s</BinaryString>', tagsB64))
         end
@@ -5482,31 +5572,31 @@ serializeSingleInstanceProperties = function(
 
     pcall(function()
         if inst:IsA("Workspace") then
-            table.insert(xmlBuf, string.format("<float name=\"Gravity\">%s</float>", formatFloat(inst.Gravity)))
-            table.insert(xmlBuf, string.format("<float name=\"FallenPartsDestroyHeight\">%s</float>", formatFloat(inst.FallenPartsDestroyHeight)))
+            table.insert(xmlBuf, string.format("<float name=\"Gravity\">%s</float>", HubSer.formatFloat(inst.Gravity)))
+            table.insert(xmlBuf, string.format("<float name=\"FallenPartsDestroyHeight\">%s</float>", HubSer.formatFloat(inst.FallenPartsDestroyHeight)))
             table.insert(xmlBuf, string.format("<bool name=\"StreamingEnabled\">%s</bool>", tostring(inst.StreamingEnabled)))
         elseif inst:IsA("Terrain") and Config.IncludeTerrain then
-            serializeColor3(xmlBuf, "WaterColor", inst.WaterColor)
-            table.insert(xmlBuf, string.format("<float name=\"WaterReflectance\">%s</float>", formatFloat(inst.WaterReflectance)))
-            table.insert(xmlBuf, string.format("<float name=\"WaterTransparency\">%s</float>", formatFloat(inst.WaterTransparency)))
-            table.insert(xmlBuf, string.format("<float name=\"WaterWaveSize\">%s</float>", formatFloat(inst.WaterWaveSize)))
-            table.insert(xmlBuf, string.format("<float name=\"WaterWaveSpeed\">%s</float>", formatFloat(inst.WaterWaveSpeed)))
+            HubSer.serializeColor3(xmlBuf, "WaterColor", inst.WaterColor)
+            table.insert(xmlBuf, string.format("<float name=\"WaterReflectance\">%s</float>", HubSer.formatFloat(inst.WaterReflectance)))
+            table.insert(xmlBuf, string.format("<float name=\"WaterTransparency\">%s</float>", HubSer.formatFloat(inst.WaterTransparency)))
+            table.insert(xmlBuf, string.format("<float name=\"WaterWaveSize\">%s</float>", HubSer.formatFloat(inst.WaterWaveSize)))
+            table.insert(xmlBuf, string.format("<float name=\"WaterWaveSpeed\">%s</float>", HubSer.formatFloat(inst.WaterWaveSpeed)))
             pcall(function()
-                table.insert(xmlBuf, string.format("<bool name=\"Decoration\">%s</bool>", tostring((inst :: any).Decoration)))
+                table.insert(xmlBuf, string.format("<bool name=\"Decoration\">%s</bool>", tostring((inst ).Decoration)))
             end)
         elseif inst:IsA("Camera") then
-            serializeCFrame(xmlBuf, "CFrame", inst.CFrame)
-            serializeCFrame(xmlBuf, "Focus", inst.Focus)
-            table.insert(xmlBuf, string.format("<float name=\"FieldOfView\">%s</float>", formatFloat(inst.FieldOfView)))
+            HubSer.serializeCFrame(xmlBuf, "CFrame", inst.CFrame)
+            HubSer.serializeCFrame(xmlBuf, "Focus", inst.Focus)
+            table.insert(xmlBuf, string.format("<float name=\"FieldOfView\">%s</float>", HubSer.formatFloat(inst.FieldOfView)))
         elseif inst:IsA("Model") then
-            State.TotalModels += 1
+            State.TotalModels = State.TotalModels + 1
             local pivotOk, pivotCf = pcall(function() return inst:GetPivot() end)
             if pivotOk and typeof(pivotCf) == "CFrame" then
-                serializeCFrame(xmlBuf, "WorldPivot", pivotCf)
+                HubSer.serializeCFrame(xmlBuf, "WorldPivot", pivotCf)
             end
-            serializeRef(xmlBuf, "PrimaryPart", inst.PrimaryPart, refMap)
+            HubSer.serializeRef(xmlBuf, "PrimaryPart", inst.PrimaryPart, refMap)
         elseif inst:IsA("BasePart") then
-            State.TotalParts += 1
+            State.TotalParts = State.TotalParts + 1
             local shouldAnchor = inst.Anchored
             if Config.ForceAnchorStaticParts and not shouldAnchor then
                 local hasJoint = false
@@ -5526,37 +5616,37 @@ serializeSingleInstanceProperties = function(
             table.insert(xmlBuf, string.format("<bool name=\"CanQuery\">%s</bool>", tostring(inst.CanQuery)))
             table.insert(xmlBuf, string.format("<bool name=\"CastShadow\">%s</bool>", tostring(inst.CastShadow)))
             table.insert(xmlBuf, string.format("<bool name=\"Massless\">%s</bool>", tostring(inst.Massless)))
-            serializeColor3Uint8(xmlBuf, "Color3uint8", inst.Color)
+            HubSer.serializeColor3Uint8(xmlBuf, "Color3uint8", inst.Color)
             table.insert(xmlBuf, string.format("<token name=\"Material\">%d</token>", inst.Material.Value))
             pcall(function()
-                if type((inst :: any).MaterialVariant) == "string" and #(inst :: any).MaterialVariant > 0 then
-                    table.insert(xmlBuf, string.format('<string name="MaterialVariant">%s</string>', escapeXml((inst :: any).MaterialVariant)))
+                if type((inst ).MaterialVariant) == "string" and #(inst ).MaterialVariant > 0 then
+                    table.insert(xmlBuf, string.format('<string name="MaterialVariant">%s</string>', HubSer.escapeXml((inst ).MaterialVariant)))
                 end
             end)
-            table.insert(xmlBuf, string.format("<float name=\"Reflectance\">%s</float>", formatFloat(inst.Reflectance)))
-            table.insert(xmlBuf, string.format("<float name=\"Transparency\">%s</float>", formatFloat(inst.Transparency)))
-            serializeCFrame(xmlBuf, "CFrame", inst.CFrame)
-            serializeVector3(xmlBuf, "size", inst.Size)
-            serializeVector3(xmlBuf, "Velocity", inst.AssemblyLinearVelocity)
-            serializeVector3(xmlBuf, "RotVelocity", inst.AssemblyAngularVelocity)
+            table.insert(xmlBuf, string.format("<float name=\"Reflectance\">%s</float>", HubSer.formatFloat(inst.Reflectance)))
+            table.insert(xmlBuf, string.format("<float name=\"Transparency\">%s</float>", HubSer.formatFloat(inst.Transparency)))
+            HubSer.serializeCFrame(xmlBuf, "CFrame", inst.CFrame)
+            HubSer.serializeVector3(xmlBuf, "size", inst.Size)
+            HubSer.serializeVector3(xmlBuf, "Velocity", inst.AssemblyLinearVelocity)
+            HubSer.serializeVector3(xmlBuf, "RotVelocity", inst.AssemblyAngularVelocity)
             table.insert(xmlBuf, string.format("<token name=\"TopSurface\">%d</token>", inst.TopSurface.Value))
             table.insert(xmlBuf, string.format("<token name=\"BottomSurface\">%d</token>", inst.BottomSurface.Value))
             pcall(function()
-                local cg = (inst :: any).CollisionGroup
+                local cg = (inst ).CollisionGroup
                 if type(cg) == "string" and #cg > 0 then
-                    table.insert(xmlBuf, string.format('<string name="CollisionGroup">%s</string>', escapeXml(cg)))
+                    table.insert(xmlBuf, string.format('<string name="CollisionGroup">%s</string>', HubSer.escapeXml(cg)))
                 end
             end)
 
             if inst:IsA("Part") then
                 table.insert(xmlBuf, string.format("<token name=\"shape\">%d</token>", inst.Shape.Value))
             elseif inst:IsA("MeshPart") then
-                table.insert(xmlBuf, string.format('<Content name="MeshId"><url>%s</url></Content>', escapeXml(inst.MeshId)))
-                table.insert(xmlBuf, string.format('<Content name="TextureID"><url>%s</url></Content>', escapeXml(inst.TextureID)))
+                table.insert(xmlBuf, string.format('<Content name="MeshId"><url>%s</url></Content>', HubSer.escapeXml(inst.MeshId)))
+                table.insert(xmlBuf, string.format('<Content name="TextureID"><url>%s</url></Content>', HubSer.escapeXml(inst.TextureID)))
                 table.insert(xmlBuf, string.format("<bool name=\"DoubleSided\">%s</bool>", tostring(inst.DoubleSided)))
                 pcall(function()
-                    table.insert(xmlBuf, string.format("<token name=\"RenderFidelity\">%d</token>", (inst :: any).RenderFidelity.Value))
-                    table.insert(xmlBuf, string.format("<token name=\"CollisionFidelity\">%d</token>", (inst :: any).CollisionFidelity.Value))
+                    table.insert(xmlBuf, string.format("<token name=\"RenderFidelity\">%d</token>", (inst ).RenderFidelity.Value))
+                    table.insert(xmlBuf, string.format("<token name=\"CollisionFidelity\">%d</token>", (inst ).CollisionFidelity.Value))
                 end)
             elseif inst:IsA("TrussPart") then
                 table.insert(xmlBuf, string.format("<token name=\"Style\">%d</token>", inst.Style.Value))
@@ -5565,38 +5655,38 @@ serializeSingleInstanceProperties = function(
                 table.insert(xmlBuf, string.format("<bool name=\"Neutral\">%s</bool>", tostring(inst.Neutral)))
                 table.insert(xmlBuf, string.format("<int name=\"Duration\">%d</int>", inst.Duration))
             elseif inst:IsA("VehicleSeat") then
-                table.insert(xmlBuf, string.format("<float name=\"MaxSpeed\">%s</float>", formatFloat(inst.MaxSpeed)))
-                table.insert(xmlBuf, string.format("<float name=\"Torque\">%s</float>", formatFloat(inst.Torque)))
-                table.insert(xmlBuf, string.format("<float name=\"TurnSpeed\">%s</float>", formatFloat(inst.TurnSpeed)))
+                table.insert(xmlBuf, string.format("<float name=\"MaxSpeed\">%s</float>", HubSer.formatFloat(inst.MaxSpeed)))
+                table.insert(xmlBuf, string.format("<float name=\"Torque\">%s</float>", HubSer.formatFloat(inst.Torque)))
+                table.insert(xmlBuf, string.format("<float name=\"TurnSpeed\">%s</float>", HubSer.formatFloat(inst.TurnSpeed)))
             end
         elseif inst:IsA("SpecialMesh") then
             table.insert(xmlBuf, string.format("<token name=\"MeshType\">%d</token>", inst.MeshType.Value))
-            table.insert(xmlBuf, string.format('<Content name="MeshId"><url>%s</url></Content>', escapeXml(inst.MeshId)))
-            table.insert(xmlBuf, string.format('<Content name="TextureId"><url>%s</url></Content>', escapeXml(inst.TextureId)))
-            serializeVector3(xmlBuf, "Scale", inst.Scale)
-            serializeVector3(xmlBuf, "Offset", inst.Offset)
-            serializeVector3(xmlBuf, "VertexColor", inst.VertexColor)
+            table.insert(xmlBuf, string.format('<Content name="MeshId"><url>%s</url></Content>', HubSer.escapeXml(inst.MeshId)))
+            table.insert(xmlBuf, string.format('<Content name="TextureId"><url>%s</url></Content>', HubSer.escapeXml(inst.TextureId)))
+            HubSer.serializeVector3(xmlBuf, "Scale", inst.Scale)
+            HubSer.serializeVector3(xmlBuf, "Offset", inst.Offset)
+            HubSer.serializeVector3(xmlBuf, "VertexColor", inst.VertexColor)
         elseif inst:IsA("Decal") or inst:IsA("Texture") then
-            table.insert(xmlBuf, string.format('<Content name="Texture"><url>%s</url></Content>', escapeXml(inst.Texture)))
-            serializeColor3(xmlBuf, "Color3", inst.Color3)
-            table.insert(xmlBuf, string.format("<float name=\"Transparency\">%s</float>", formatFloat(inst.Transparency)))
+            table.insert(xmlBuf, string.format('<Content name="Texture"><url>%s</url></Content>', HubSer.escapeXml(inst.Texture)))
+            HubSer.serializeColor3(xmlBuf, "Color3", inst.Color3)
+            table.insert(xmlBuf, string.format("<float name=\"Transparency\">%s</float>", HubSer.formatFloat(inst.Transparency)))
             table.insert(xmlBuf, string.format("<token name=\"Face\">%d</token>", inst.Face.Value))
             if inst:IsA("Texture") then
-                table.insert(xmlBuf, string.format("<float name=\"StudsPerTileU\">%s</float>", formatFloat(inst.StudsPerTileU)))
-                table.insert(xmlBuf, string.format("<float name=\"StudsPerTileV\">%s</float>", formatFloat(inst.StudsPerTileV)))
+                table.insert(xmlBuf, string.format("<float name=\"StudsPerTileU\">%s</float>", HubSer.formatFloat(inst.StudsPerTileU)))
+                table.insert(xmlBuf, string.format("<float name=\"StudsPerTileV\">%s</float>", HubSer.formatFloat(inst.StudsPerTileV)))
             end
         elseif inst:IsA("SurfaceAppearance") then
-            table.insert(xmlBuf, string.format('<Content name="ColorMap"><url>%s</url></Content>', escapeXml(inst.ColorMap)))
-            table.insert(xmlBuf, string.format('<Content name="MetalnessMap"><url>%s</url></Content>', escapeXml(inst.MetalnessMap)))
-            table.insert(xmlBuf, string.format('<Content name="NormalMap"><url>%s</url></Content>', escapeXml(inst.NormalMap)))
-            table.insert(xmlBuf, string.format('<Content name="RoughnessMap"><url>%s</url></Content>', escapeXml(inst.RoughnessMap)))
+            table.insert(xmlBuf, string.format('<Content name="ColorMap"><url>%s</url></Content>', HubSer.escapeXml(inst.ColorMap)))
+            table.insert(xmlBuf, string.format('<Content name="MetalnessMap"><url>%s</url></Content>', HubSer.escapeXml(inst.MetalnessMap)))
+            table.insert(xmlBuf, string.format('<Content name="NormalMap"><url>%s</url></Content>', HubSer.escapeXml(inst.NormalMap)))
+            table.insert(xmlBuf, string.format('<Content name="RoughnessMap"><url>%s</url></Content>', HubSer.escapeXml(inst.RoughnessMap)))
             table.insert(xmlBuf, string.format("<token name=\"AlphaMode\">%d</token>", inst.AlphaMode.Value))
         elseif inst:IsA("Shirt") then
-            table.insert(xmlBuf, string.format('<Content name="ShirtTemplate"><url>%s</url></Content>', escapeXml(inst.ShirtTemplate)))
+            table.insert(xmlBuf, string.format('<Content name="ShirtTemplate"><url>%s</url></Content>', HubSer.escapeXml(inst.ShirtTemplate)))
         elseif inst:IsA("Pants") then
-            table.insert(xmlBuf, string.format('<Content name="PantsTemplate"><url>%s</url></Content>', escapeXml(inst.PantsTemplate)))
+            table.insert(xmlBuf, string.format('<Content name="PantsTemplate"><url>%s</url></Content>', HubSer.escapeXml(inst.PantsTemplate)))
         elseif inst:IsA("ShirtGraphic") then
-            table.insert(xmlBuf, string.format('<Content name="Graphic"><url>%s</url></Content>', escapeXml(inst.Graphic)))
+            table.insert(xmlBuf, string.format('<Content name="Graphic"><url>%s</url></Content>', HubSer.escapeXml(inst.Graphic)))
         elseif inst:IsA("BodyColors") then
             table.insert(xmlBuf, string.format("<int name=\"HeadColor\">%d</int>", inst.HeadColor.Number))
             table.insert(xmlBuf, string.format("<int name=\"TorsoColor\">%d</int>", inst.TorsoColor.Number))
@@ -5605,135 +5695,135 @@ serializeSingleInstanceProperties = function(
             table.insert(xmlBuf, string.format("<int name=\"LeftLegColor\">%d</int>", inst.LeftLegColor.Number))
             table.insert(xmlBuf, string.format("<int name=\"RightLegColor\">%d</int>", inst.RightLegColor.Number))
         elseif inst:IsA("Humanoid") then
-            table.insert(xmlBuf, string.format("<float name=\"Health\">%s</float>", formatFloat(inst.Health)))
-            table.insert(xmlBuf, string.format("<float name=\"MaxHealth\">%s</float>", formatFloat(inst.MaxHealth)))
-            table.insert(xmlBuf, string.format("<float name=\"WalkSpeed\">%s</float>", formatFloat(inst.WalkSpeed)))
-            table.insert(xmlBuf, string.format("<float name=\"JumpPower\">%s</float>", formatFloat(inst.JumpPower)))
-            table.insert(xmlBuf, string.format("<float name=\"JumpHeight\">%s</float>", formatFloat(inst.JumpHeight)))
+            table.insert(xmlBuf, string.format("<float name=\"Health\">%s</float>", HubSer.formatFloat(inst.Health)))
+            table.insert(xmlBuf, string.format("<float name=\"MaxHealth\">%s</float>", HubSer.formatFloat(inst.MaxHealth)))
+            table.insert(xmlBuf, string.format("<float name=\"WalkSpeed\">%s</float>", HubSer.formatFloat(inst.WalkSpeed)))
+            table.insert(xmlBuf, string.format("<float name=\"JumpPower\">%s</float>", HubSer.formatFloat(inst.JumpPower)))
+            table.insert(xmlBuf, string.format("<float name=\"JumpHeight\">%s</float>", HubSer.formatFloat(inst.JumpHeight)))
             table.insert(xmlBuf, string.format("<bool name=\"UseJumpPower\">%s</bool>", tostring(inst.UseJumpPower)))
             table.insert(xmlBuf, string.format("<token name=\"RigType\">%d</token>", inst.RigType.Value))
-            table.insert(xmlBuf, string.format("<float name=\"HipHeight\">%s</float>", formatFloat(inst.HipHeight)))
+            table.insert(xmlBuf, string.format("<float name=\"HipHeight\">%s</float>", HubSer.formatFloat(inst.HipHeight)))
         elseif inst:IsA("Light") then
-            serializeColor3(xmlBuf, "Color", inst.Color)
-            table.insert(xmlBuf, string.format("<float name=\"Brightness\">%s</float>", formatFloat(inst.Brightness)))
+            HubSer.serializeColor3(xmlBuf, "Color", inst.Color)
+            table.insert(xmlBuf, string.format("<float name=\"Brightness\">%s</float>", HubSer.formatFloat(inst.Brightness)))
             table.insert(xmlBuf, string.format("<bool name=\"Enabled\">%s</bool>", tostring(inst.Enabled)))
             table.insert(xmlBuf, string.format("<bool name=\"Shadows\">%s</bool>", tostring(inst.Shadows)))
             if inst:IsA("PointLight") then
-                table.insert(xmlBuf, string.format("<float name=\"Range\">%s</float>", formatFloat(inst.Range)))
+                table.insert(xmlBuf, string.format("<float name=\"Range\">%s</float>", HubSer.formatFloat(inst.Range)))
             elseif inst:IsA("SpotLight") or inst:IsA("SurfaceLight") then
-                table.insert(xmlBuf, string.format("<float name=\"Range\">%s</float>", formatFloat(inst.Range)))
-                table.insert(xmlBuf, string.format("<float name=\"Angle\">%s</float>", formatFloat(inst.Angle)))
+                table.insert(xmlBuf, string.format("<float name=\"Range\">%s</float>", HubSer.formatFloat(inst.Range)))
+                table.insert(xmlBuf, string.format("<float name=\"Angle\">%s</float>", HubSer.formatFloat(inst.Angle)))
                 table.insert(xmlBuf, string.format("<token name=\"Face\">%d</token>", inst.Face.Value))
             end
         elseif inst:IsA("Lighting") then
-            serializeColor3(xmlBuf, "Ambient", inst.Ambient)
-            serializeColor3(xmlBuf, "OutdoorAmbient", inst.OutdoorAmbient)
-            serializeColor3(xmlBuf, "ColorShift_Top", inst.ColorShift_Top)
-            serializeColor3(xmlBuf, "ColorShift_Bottom", inst.ColorShift_Bottom)
-            serializeColor3(xmlBuf, "FogColor", inst.FogColor)
-            table.insert(xmlBuf, string.format("<float name=\"FogStart\">%s</float>", formatFloat(inst.FogStart)))
-            table.insert(xmlBuf, string.format("<float name=\"FogEnd\">%s</float>", formatFloat(inst.FogEnd)))
-            table.insert(xmlBuf, string.format("<float name=\"Brightness\">%s</float>", formatFloat(inst.Brightness)))
-            table.insert(xmlBuf, string.format("<float name=\"ClockTime\">%s</float>", formatFloat(inst.ClockTime)))
-            table.insert(xmlBuf, string.format("<float name=\"GeographicLatitude\">%s</float>", formatFloat(inst.GeographicLatitude)))
-            table.insert(xmlBuf, string.format("<float name=\"ExposureCompensation\">%s</float>", formatFloat(inst.ExposureCompensation)))
+            HubSer.serializeColor3(xmlBuf, "Ambient", inst.Ambient)
+            HubSer.serializeColor3(xmlBuf, "OutdoorAmbient", inst.OutdoorAmbient)
+            HubSer.serializeColor3(xmlBuf, "ColorShift_Top", inst.ColorShift_Top)
+            HubSer.serializeColor3(xmlBuf, "ColorShift_Bottom", inst.ColorShift_Bottom)
+            HubSer.serializeColor3(xmlBuf, "FogColor", inst.FogColor)
+            table.insert(xmlBuf, string.format("<float name=\"FogStart\">%s</float>", HubSer.formatFloat(inst.FogStart)))
+            table.insert(xmlBuf, string.format("<float name=\"FogEnd\">%s</float>", HubSer.formatFloat(inst.FogEnd)))
+            table.insert(xmlBuf, string.format("<float name=\"Brightness\">%s</float>", HubSer.formatFloat(inst.Brightness)))
+            table.insert(xmlBuf, string.format("<float name=\"ClockTime\">%s</float>", HubSer.formatFloat(inst.ClockTime)))
+            table.insert(xmlBuf, string.format("<float name=\"GeographicLatitude\">%s</float>", HubSer.formatFloat(inst.GeographicLatitude)))
+            table.insert(xmlBuf, string.format("<float name=\"ExposureCompensation\">%s</float>", HubSer.formatFloat(inst.ExposureCompensation)))
             table.insert(xmlBuf, string.format("<bool name=\"GlobalShadows\">%s</bool>", tostring(inst.GlobalShadows)))
-            table.insert(xmlBuf, string.format("<float name=\"EnvironmentDiffuseScale\">%s</float>", formatFloat(inst.EnvironmentDiffuseScale)))
-            table.insert(xmlBuf, string.format("<float name=\"EnvironmentSpecularScale\">%s</float>", formatFloat(inst.EnvironmentSpecularScale)))
+            table.insert(xmlBuf, string.format("<float name=\"EnvironmentDiffuseScale\">%s</float>", HubSer.formatFloat(inst.EnvironmentDiffuseScale)))
+            table.insert(xmlBuf, string.format("<float name=\"EnvironmentSpecularScale\">%s</float>", HubSer.formatFloat(inst.EnvironmentSpecularScale)))
         elseif inst:IsA("Atmosphere") then
-            table.insert(xmlBuf, string.format("<float name=\"Density\">%s</float>", formatFloat(inst.Density)))
-            table.insert(xmlBuf, string.format("<float name=\"Offset\">%s</float>", formatFloat(inst.Offset)))
-            serializeColor3(xmlBuf, "Color", inst.Color)
-            serializeColor3(xmlBuf, "Decay", inst.Decay)
-            table.insert(xmlBuf, string.format("<float name=\"Glare\">%s</float>", formatFloat(inst.Glare)))
-            table.insert(xmlBuf, string.format("<float name=\"Haze\">%s</float>", formatFloat(inst.Haze)))
+            table.insert(xmlBuf, string.format("<float name=\"Density\">%s</float>", HubSer.formatFloat(inst.Density)))
+            table.insert(xmlBuf, string.format("<float name=\"Offset\">%s</float>", HubSer.formatFloat(inst.Offset)))
+            HubSer.serializeColor3(xmlBuf, "Color", inst.Color)
+            HubSer.serializeColor3(xmlBuf, "Decay", inst.Decay)
+            table.insert(xmlBuf, string.format("<float name=\"Glare\">%s</float>", HubSer.formatFloat(inst.Glare)))
+            table.insert(xmlBuf, string.format("<float name=\"Haze\">%s</float>", HubSer.formatFloat(inst.Haze)))
         elseif inst:IsA("Sky") then
-            table.insert(xmlBuf, string.format('<Content name="SkyboxBk"><url>%s</url></Content>', escapeXml(inst.SkyboxBk)))
-            table.insert(xmlBuf, string.format('<Content name="SkyboxDn"><url>%s</url></Content>', escapeXml(inst.SkyboxDn)))
-            table.insert(xmlBuf, string.format('<Content name="SkyboxFt"><url>%s</url></Content>', escapeXml(inst.SkyboxFt)))
-            table.insert(xmlBuf, string.format('<Content name="SkyboxLf"><url>%s</url></Content>', escapeXml(inst.SkyboxLf)))
-            table.insert(xmlBuf, string.format('<Content name="SkyboxRt"><url>%s</url></Content>', escapeXml(inst.SkyboxRt)))
-            table.insert(xmlBuf, string.format('<Content name="SkyboxUp"><url>%s</url></Content>', escapeXml(inst.SkyboxUp)))
+            table.insert(xmlBuf, string.format('<Content name="SkyboxBk"><url>%s</url></Content>', HubSer.escapeXml(inst.SkyboxBk)))
+            table.insert(xmlBuf, string.format('<Content name="SkyboxDn"><url>%s</url></Content>', HubSer.escapeXml(inst.SkyboxDn)))
+            table.insert(xmlBuf, string.format('<Content name="SkyboxFt"><url>%s</url></Content>', HubSer.escapeXml(inst.SkyboxFt)))
+            table.insert(xmlBuf, string.format('<Content name="SkyboxLf"><url>%s</url></Content>', HubSer.escapeXml(inst.SkyboxLf)))
+            table.insert(xmlBuf, string.format('<Content name="SkyboxRt"><url>%s</url></Content>', HubSer.escapeXml(inst.SkyboxRt)))
+            table.insert(xmlBuf, string.format('<Content name="SkyboxUp"><url>%s</url></Content>', HubSer.escapeXml(inst.SkyboxUp)))
             table.insert(xmlBuf, string.format("<bool name=\"CelestialBodiesShown\">%s</bool>", tostring(inst.CelestialBodiesShown)))
         elseif inst:IsA("BloomEffect") then
             table.insert(xmlBuf, string.format("<bool name=\"Enabled\">%s</bool>", tostring(inst.Enabled)))
-            table.insert(xmlBuf, string.format("<float name=\"Intensity\">%s</float>", formatFloat(inst.Intensity)))
-            table.insert(xmlBuf, string.format("<float name=\"Size\">%s</float>", formatFloat(inst.Size)))
-            table.insert(xmlBuf, string.format("<float name=\"Threshold\">%s</float>", formatFloat(inst.Threshold)))
+            table.insert(xmlBuf, string.format("<float name=\"Intensity\">%s</float>", HubSer.formatFloat(inst.Intensity)))
+            table.insert(xmlBuf, string.format("<float name=\"Size\">%s</float>", HubSer.formatFloat(inst.Size)))
+            table.insert(xmlBuf, string.format("<float name=\"Threshold\">%s</float>", HubSer.formatFloat(inst.Threshold)))
         elseif inst:IsA("SunRaysEffect") then
             table.insert(xmlBuf, string.format("<bool name=\"Enabled\">%s</bool>", tostring(inst.Enabled)))
-            table.insert(xmlBuf, string.format("<float name=\"Intensity\">%s</float>", formatFloat(inst.Intensity)))
-            table.insert(xmlBuf, string.format("<float name=\"Spread\">%s</float>", formatFloat(inst.Spread)))
+            table.insert(xmlBuf, string.format("<float name=\"Intensity\">%s</float>", HubSer.formatFloat(inst.Intensity)))
+            table.insert(xmlBuf, string.format("<float name=\"Spread\">%s</float>", HubSer.formatFloat(inst.Spread)))
         elseif inst:IsA("ColorCorrectionEffect") then
             table.insert(xmlBuf, string.format("<bool name=\"Enabled\">%s</bool>", tostring(inst.Enabled)))
-            table.insert(xmlBuf, string.format("<float name=\"Brightness\">%s</float>", formatFloat(inst.Brightness)))
-            table.insert(xmlBuf, string.format("<float name=\"Contrast\">%s</float>", formatFloat(inst.Contrast)))
-            table.insert(xmlBuf, string.format("<float name=\"Saturation\">%s</float>", formatFloat(inst.Saturation)))
-            serializeColor3(xmlBuf, "TintColor", inst.TintColor)
+            table.insert(xmlBuf, string.format("<float name=\"Brightness\">%s</float>", HubSer.formatFloat(inst.Brightness)))
+            table.insert(xmlBuf, string.format("<float name=\"Contrast\">%s</float>", HubSer.formatFloat(inst.Contrast)))
+            table.insert(xmlBuf, string.format("<float name=\"Saturation\">%s</float>", HubSer.formatFloat(inst.Saturation)))
+            HubSer.serializeColor3(xmlBuf, "TintColor", inst.TintColor)
         elseif inst:IsA("BlurEffect") then
             table.insert(xmlBuf, string.format("<bool name=\"Enabled\">%s</bool>", tostring(inst.Enabled)))
-            table.insert(xmlBuf, string.format("<float name=\"Size\">%s</float>", formatFloat(inst.Size)))
+            table.insert(xmlBuf, string.format("<float name=\"Size\">%s</float>", HubSer.formatFloat(inst.Size)))
         elseif inst:IsA("ParticleEmitter") then
-            table.insert(xmlBuf, string.format('<Content name="Texture"><url>%s</url></Content>', escapeXml(inst.Texture)))
-            serializeColorSequence(xmlBuf, "Color", inst.Color)
-            serializeNumberSequence(xmlBuf, "Size", inst.Size)
-            serializeNumberSequence(xmlBuf, "Transparency", inst.Transparency)
-            serializeNumberRange(xmlBuf, "Lifetime", inst.Lifetime)
-            serializeNumberRange(xmlBuf, "Speed", inst.Speed)
-            table.insert(xmlBuf, string.format("<float name=\"Rate\">%s</float>", formatFloat(inst.Rate)))
+            table.insert(xmlBuf, string.format('<Content name="Texture"><url>%s</url></Content>', HubSer.escapeXml(inst.Texture)))
+            HubSer.serializeColorSequence(xmlBuf, "Color", inst.Color)
+            HubSer.serializeNumberSequence(xmlBuf, "Size", inst.Size)
+            HubSer.serializeNumberSequence(xmlBuf, "Transparency", inst.Transparency)
+            HubSer.serializeNumberRange(xmlBuf, "Lifetime", inst.Lifetime)
+            HubSer.serializeNumberRange(xmlBuf, "Speed", inst.Speed)
+            table.insert(xmlBuf, string.format("<float name=\"Rate\">%s</float>", HubSer.formatFloat(inst.Rate)))
             table.insert(xmlBuf, string.format("<bool name=\"Enabled\">%s</bool>", tostring(inst.Enabled)))
         elseif inst:IsA("Beam") then
-            table.insert(xmlBuf, string.format('<Content name="Texture"><url>%s</url></Content>', escapeXml(inst.Texture)))
-            serializeColorSequence(xmlBuf, "Color", inst.Color)
-            serializeNumberSequence(xmlBuf, "Transparency", inst.Transparency)
-            table.insert(xmlBuf, string.format("<float name=\"Width0\">%s</float>", formatFloat(inst.Width0)))
-            table.insert(xmlBuf, string.format("<float name=\"Width1\">%s</float>", formatFloat(inst.Width1)))
-            serializeRef(xmlBuf, "Attachment0", inst.Attachment0, refMap)
-            serializeRef(xmlBuf, "Attachment1", inst.Attachment1, refMap)
+            table.insert(xmlBuf, string.format('<Content name="Texture"><url>%s</url></Content>', HubSer.escapeXml(inst.Texture)))
+            HubSer.serializeColorSequence(xmlBuf, "Color", inst.Color)
+            HubSer.serializeNumberSequence(xmlBuf, "Transparency", inst.Transparency)
+            table.insert(xmlBuf, string.format("<float name=\"Width0\">%s</float>", HubSer.formatFloat(inst.Width0)))
+            table.insert(xmlBuf, string.format("<float name=\"Width1\">%s</float>", HubSer.formatFloat(inst.Width1)))
+            HubSer.serializeRef(xmlBuf, "Attachment0", inst.Attachment0, refMap)
+            HubSer.serializeRef(xmlBuf, "Attachment1", inst.Attachment1, refMap)
             table.insert(xmlBuf, string.format("<bool name=\"Enabled\">%s</bool>", tostring(inst.Enabled)))
         elseif inst:IsA("Trail") then
-            table.insert(xmlBuf, string.format('<Content name="Texture"><url>%s</url></Content>', escapeXml(inst.Texture)))
-            serializeColorSequence(xmlBuf, "Color", inst.Color)
-            serializeNumberSequence(xmlBuf, "Transparency", inst.Transparency)
-            table.insert(xmlBuf, string.format("<float name=\"Lifetime\">%s</float>", formatFloat(inst.Lifetime)))
-            serializeRef(xmlBuf, "Attachment0", inst.Attachment0, refMap)
-            serializeRef(xmlBuf, "Attachment1", inst.Attachment1, refMap)
+            table.insert(xmlBuf, string.format('<Content name="Texture"><url>%s</url></Content>', HubSer.escapeXml(inst.Texture)))
+            HubSer.serializeColorSequence(xmlBuf, "Color", inst.Color)
+            HubSer.serializeNumberSequence(xmlBuf, "Transparency", inst.Transparency)
+            table.insert(xmlBuf, string.format("<float name=\"Lifetime\">%s</float>", HubSer.formatFloat(inst.Lifetime)))
+            HubSer.serializeRef(xmlBuf, "Attachment0", inst.Attachment0, refMap)
+            HubSer.serializeRef(xmlBuf, "Attachment1", inst.Attachment1, refMap)
             table.insert(xmlBuf, string.format("<bool name=\"Enabled\">%s</bool>", tostring(inst.Enabled)))
         elseif inst:IsA("Highlight") then
             table.insert(xmlBuf, string.format("<bool name=\"Enabled\">%s</bool>", tostring(inst.Enabled)))
-            serializeColor3(xmlBuf, "FillColor", inst.FillColor)
-            table.insert(xmlBuf, string.format("<float name=\"FillTransparency\">%s</float>", formatFloat(inst.FillTransparency)))
-            serializeColor3(xmlBuf, "OutlineColor", inst.OutlineColor)
-            table.insert(xmlBuf, string.format("<float name=\"OutlineTransparency\">%s</float>", formatFloat(inst.OutlineTransparency)))
+            HubSer.serializeColor3(xmlBuf, "FillColor", inst.FillColor)
+            table.insert(xmlBuf, string.format("<float name=\"FillTransparency\">%s</float>", HubSer.formatFloat(inst.FillTransparency)))
+            HubSer.serializeColor3(xmlBuf, "OutlineColor", inst.OutlineColor)
+            table.insert(xmlBuf, string.format("<float name=\"OutlineTransparency\">%s</float>", HubSer.formatFloat(inst.OutlineTransparency)))
         elseif inst:IsA("Attachment") then
-            serializeCFrame(xmlBuf, "CFrame", inst.CFrame)
+            HubSer.serializeCFrame(xmlBuf, "CFrame", inst.CFrame)
         elseif inst:IsA("WeldConstraint") then
-            serializeRef(xmlBuf, "Part0", inst.Part0, refMap)
-            serializeRef(xmlBuf, "Part1", inst.Part1, refMap)
+            HubSer.serializeRef(xmlBuf, "Part0", inst.Part0, refMap)
+            HubSer.serializeRef(xmlBuf, "Part1", inst.Part1, refMap)
             table.insert(xmlBuf, string.format("<bool name=\"Enabled\">%s</bool>", tostring(inst.Enabled)))
         elseif inst:IsA("JointInstance") then
-            serializeRef(xmlBuf, "Part0", inst.Part0, refMap)
-            serializeRef(xmlBuf, "Part1", inst.Part1, refMap)
-            serializeCFrame(xmlBuf, "C0", inst.C0)
-            serializeCFrame(xmlBuf, "C1", inst.C1)
+            HubSer.serializeRef(xmlBuf, "Part0", inst.Part0, refMap)
+            HubSer.serializeRef(xmlBuf, "Part1", inst.Part1, refMap)
+            HubSer.serializeCFrame(xmlBuf, "C0", inst.C0)
+            HubSer.serializeCFrame(xmlBuf, "C1", inst.C1)
         elseif inst:IsA("Constraint") then
-            serializeRef(xmlBuf, "Attachment0", inst.Attachment0, refMap)
-            serializeRef(xmlBuf, "Attachment1", inst.Attachment1, refMap)
+            HubSer.serializeRef(xmlBuf, "Attachment0", inst.Attachment0, refMap)
+            HubSer.serializeRef(xmlBuf, "Attachment1", inst.Attachment1, refMap)
             table.insert(xmlBuf, string.format("<bool name=\"Enabled\">%s</bool>", tostring(inst.Enabled)))
             table.insert(xmlBuf, string.format("<bool name=\"Visible\">%s</bool>", tostring(inst.Visible)))
         elseif inst:IsA("ProximityPrompt") then
-            table.insert(xmlBuf, string.format('<string name="ActionText">%s</string>', escapeXml(inst.ActionText)))
-            table.insert(xmlBuf, string.format('<string name="ObjectText">%s</string>', escapeXml(inst.ObjectText)))
-            table.insert(xmlBuf, string.format("<float name=\"HoldDuration\">%s</float>", formatFloat(inst.HoldDuration)))
-            table.insert(xmlBuf, string.format("<float name=\"MaxActivationDistance\">%s</float>", formatFloat(inst.MaxActivationDistance)))
+            table.insert(xmlBuf, string.format('<string name="ActionText">%s</string>', HubSer.escapeXml(inst.ActionText)))
+            table.insert(xmlBuf, string.format('<string name="ObjectText">%s</string>', HubSer.escapeXml(inst.ObjectText)))
+            table.insert(xmlBuf, string.format("<float name=\"HoldDuration\">%s</float>", HubSer.formatFloat(inst.HoldDuration)))
+            table.insert(xmlBuf, string.format("<float name=\"MaxActivationDistance\">%s</float>", HubSer.formatFloat(inst.MaxActivationDistance)))
             table.insert(xmlBuf, string.format("<bool name=\"Enabled\">%s</bool>", tostring(inst.Enabled)))
         elseif inst:IsA("ClickDetector") then
-            table.insert(xmlBuf, string.format("<float name=\"MaxActivationDistance\">%s</float>", formatFloat(inst.MaxActivationDistance)))
-            table.insert(xmlBuf, string.format('<Content name="CursorIcon"><url>%s</url></Content>', escapeXml(inst.CursorIcon)))
+            table.insert(xmlBuf, string.format("<float name=\"MaxActivationDistance\">%s</float>", HubSer.formatFloat(inst.MaxActivationDistance)))
+            table.insert(xmlBuf, string.format('<Content name="CursorIcon"><url>%s</url></Content>', HubSer.escapeXml(inst.CursorIcon)))
         elseif inst:IsA("Sound") then
-            table.insert(xmlBuf, string.format('<Content name="SoundId"><url>%s</url></Content>', escapeXml(inst.SoundId)))
-            table.insert(xmlBuf, string.format("<float name=\"Volume\">%s</float>", formatFloat(inst.Volume)))
-            table.insert(xmlBuf, string.format("<float name=\"PlaybackSpeed\">%s</float>", formatFloat(inst.PlaybackSpeed)))
+            table.insert(xmlBuf, string.format('<Content name="SoundId"><url>%s</url></Content>', HubSer.escapeXml(inst.SoundId)))
+            table.insert(xmlBuf, string.format("<float name=\"Volume\">%s</float>", HubSer.formatFloat(inst.Volume)))
+            table.insert(xmlBuf, string.format("<float name=\"PlaybackSpeed\">%s</float>", HubSer.formatFloat(inst.PlaybackSpeed)))
             table.insert(xmlBuf, string.format("<bool name=\"Looped\">%s</bool>", tostring(inst.Looped)))
             table.insert(xmlBuf, string.format("<bool name=\"Playing\">%s</bool>", tostring(inst.Playing)))
         elseif inst:IsA("ScreenGui") then
@@ -5746,73 +5836,73 @@ serializeSingleInstanceProperties = function(
             end)
         elseif inst:IsA("BillboardGui") then
             table.insert(xmlBuf, string.format("<bool name=\"Enabled\">%s</bool>", tostring(inst.Enabled)))
-            serializeUDim2(xmlBuf, "Size", inst.Size)
-            serializeVector3(xmlBuf, "StudsOffset", inst.StudsOffset)
-            table.insert(xmlBuf, string.format("<float name=\"MaxDistance\">%s</float>", formatFloat(inst.MaxDistance)))
+            HubSer.serializeUDim2(xmlBuf, "Size", inst.Size)
+            HubSer.serializeVector3(xmlBuf, "StudsOffset", inst.StudsOffset)
+            table.insert(xmlBuf, string.format("<float name=\"MaxDistance\">%s</float>", HubSer.formatFloat(inst.MaxDistance)))
             table.insert(xmlBuf, string.format("<bool name=\"AlwaysOnTop\">%s</bool>", tostring(inst.AlwaysOnTop)))
         elseif inst:IsA("SurfaceGui") then
             table.insert(xmlBuf, string.format("<bool name=\"Enabled\">%s</bool>", tostring(inst.Enabled)))
             table.insert(xmlBuf, string.format("<token name=\"Face\">%d</token>", inst.Face.Value))
-            serializeVector2(xmlBuf, "CanvasSize", inst.CanvasSize)
+            HubSer.serializeVector2(xmlBuf, "CanvasSize", inst.CanvasSize)
         elseif inst:IsA("GuiObject") then
-            serializeUDim2(xmlBuf, "Position", inst.Position)
-            serializeUDim2(xmlBuf, "Size", inst.Size)
-            serializeVector2(xmlBuf, "AnchorPoint", inst.AnchorPoint)
-            serializeColor3(xmlBuf, "BackgroundColor3", inst.BackgroundColor3)
-            table.insert(xmlBuf, string.format("<float name=\"BackgroundTransparency\">%s</float>", formatFloat(inst.BackgroundTransparency)))
-            serializeColor3(xmlBuf, "BorderColor3", inst.BorderColor3)
+            HubSer.serializeUDim2(xmlBuf, "Position", inst.Position)
+            HubSer.serializeUDim2(xmlBuf, "Size", inst.Size)
+            HubSer.serializeVector2(xmlBuf, "AnchorPoint", inst.AnchorPoint)
+            HubSer.serializeColor3(xmlBuf, "BackgroundColor3", inst.BackgroundColor3)
+            table.insert(xmlBuf, string.format("<float name=\"BackgroundTransparency\">%s</float>", HubSer.formatFloat(inst.BackgroundTransparency)))
+            HubSer.serializeColor3(xmlBuf, "BorderColor3", inst.BorderColor3)
             table.insert(xmlBuf, string.format("<int name=\"BorderSizePixel\">%d</int>", inst.BorderSizePixel))
             table.insert(xmlBuf, string.format("<bool name=\"Visible\">%s</bool>", tostring(inst.Visible)))
             table.insert(xmlBuf, string.format("<int name=\"ZIndex\">%d</int>", inst.ZIndex))
             table.insert(xmlBuf, string.format("<int name=\"LayoutOrder\">%d</int>", inst.LayoutOrder))
             table.insert(xmlBuf, string.format("<bool name=\"ClipsDescendants\">%s</bool>", tostring(inst.ClipsDescendants)))
             if inst:IsA("TextLabel") or inst:IsA("TextButton") or inst:IsA("TextBox") then
-                table.insert(xmlBuf, string.format('<string name="Text">%s</string>', escapeXml(inst.Text)))
-                serializeColor3(xmlBuf, "TextColor3", inst.TextColor3)
-                table.insert(xmlBuf, string.format("<float name=\"TextSize\">%s</float>", formatFloat(inst.TextSize)))
+                table.insert(xmlBuf, string.format('<string name="Text">%s</string>', HubSer.escapeXml(inst.Text)))
+                HubSer.serializeColor3(xmlBuf, "TextColor3", inst.TextColor3)
+                table.insert(xmlBuf, string.format("<float name=\"TextSize\">%s</float>", HubSer.formatFloat(inst.TextSize)))
                 table.insert(xmlBuf, string.format("<bool name=\"TextScaled\">%s</bool>", tostring(inst.TextScaled)))
                 table.insert(xmlBuf, string.format("<bool name=\"TextWrapped\">%s</bool>", tostring(inst.TextWrapped)))
                 pcall(function()
-                    table.insert(xmlBuf, string.format("<bool name=\"RichText\">%s</bool>", tostring((inst :: any).RichText)))
+                    table.insert(xmlBuf, string.format("<bool name=\"RichText\">%s</bool>", tostring((inst ).RichText)))
                 end)
                 table.insert(xmlBuf, string.format("<token name=\"TextXAlignment\">%d</token>", inst.TextXAlignment.Value))
                 table.insert(xmlBuf, string.format("<token name=\"TextYAlignment\">%d</token>", inst.TextYAlignment.Value))
                 pcall(function()
-                    serializeColor3(xmlBuf, "TextStrokeColor3", (inst :: any).TextStrokeColor3)
-                    table.insert(xmlBuf, string.format("<float name=\"TextStrokeTransparency\">%s</float>", formatFloat((inst :: any).TextStrokeTransparency)))
+                    HubSer.serializeColor3(xmlBuf, "TextStrokeColor3", (inst ).TextStrokeColor3)
+                    table.insert(xmlBuf, string.format("<float name=\"TextStrokeTransparency\">%s</float>", HubSer.formatFloat((inst ).TextStrokeTransparency)))
                 end)
                 -- [Fixes Bug #3] Preserve Font & FontFace in Studio .rbxlx
                 pcall(function()
                     table.insert(xmlBuf, string.format("<token name=\"Font\">%d</token>", inst.Font.Value))
                 end)
                 pcall(function()
-                    local ff = (inst :: any).FontFace
+                    local ff = (inst ).FontFace
                     if ff and type(ff.Family) == "string" then
                         table.insert(xmlBuf, string.format(
                             '<Font name="FontFace"><Family><url>%s</url></Family><Weight>%d</Weight><Style>%s</Style></Font>',
-                            escapeXml(ff.Family),
+                            HubSer.escapeXml(ff.Family),
                             ff.Weight.Value,
                             tostring(ff.Style.Name)
                         ))
                     end
                 end)
             elseif inst:IsA("ImageLabel") or inst:IsA("ImageButton") then
-                table.insert(xmlBuf, string.format('<Content name="Image"><url>%s</url></Content>', escapeXml(inst.Image)))
-                serializeColor3(xmlBuf, "ImageColor3", inst.ImageColor3)
-                table.insert(xmlBuf, string.format("<float name=\"ImageTransparency\">%s</float>", formatFloat(inst.ImageTransparency)))
+                table.insert(xmlBuf, string.format('<Content name="Image"><url>%s</url></Content>', HubSer.escapeXml(inst.Image)))
+                HubSer.serializeColor3(xmlBuf, "ImageColor3", inst.ImageColor3)
+                table.insert(xmlBuf, string.format("<float name=\"ImageTransparency\">%s</float>", HubSer.formatFloat(inst.ImageTransparency)))
                 table.insert(xmlBuf, string.format("<token name=\"ScaleType\">%d</token>", inst.ScaleType.Value))
                 pcall(function()
-                    local sc = (inst :: any).SliceCenter
+                    local sc = (inst ).SliceCenter
                     if typeof(sc) == "Rect" then
                         table.insert(xmlBuf, string.format(
                             '<Rect2D name="SliceCenter"><min><X>%s</X><Y>%s</Y></min><max><X>%s</X><Y>%s</Y></max></Rect2D>',
-                            formatFloat(sc.Min.X), formatFloat(sc.Min.Y), formatFloat(sc.Max.X), formatFloat(sc.Max.Y)
+                            HubSer.formatFloat(sc.Min.X), HubSer.formatFloat(sc.Min.Y), HubSer.formatFloat(sc.Max.X), HubSer.formatFloat(sc.Max.Y)
                         ))
                     end
-                    table.insert(xmlBuf, string.format("<float name=\"SliceScale\">%s</float>", formatFloat((inst :: any).SliceScale)))
+                    table.insert(xmlBuf, string.format("<float name=\"SliceScale\">%s</float>", HubSer.formatFloat((inst ).SliceScale)))
                 end)
             elseif inst:IsA("ScrollingFrame") then
-                serializeUDim2(xmlBuf, "CanvasSize", inst.CanvasSize)
+                HubSer.serializeUDim2(xmlBuf, "CanvasSize", inst.CanvasSize)
                 table.insert(xmlBuf, string.format("<int name=\"ScrollBarThickness\">%d</int>", inst.ScrollBarThickness))
                 table.insert(xmlBuf, string.format("<token name=\"AutomaticCanvasSize\">%d</token>", inst.AutomaticCanvasSize.Value))
             end
@@ -5822,74 +5912,75 @@ serializeSingleInstanceProperties = function(
                 end)
             end
         elseif inst:IsA("UICorner") then
-            serializeUDim(xmlBuf, "CornerRadius", inst.CornerRadius)
+            HubSer.serializeUDim(xmlBuf, "CornerRadius", inst.CornerRadius)
         elseif inst:IsA("UIStroke") then
-            serializeColor3(xmlBuf, "Color", inst.Color)
-            table.insert(xmlBuf, string.format("<float name=\"Thickness\">%s</float>", formatFloat(inst.Thickness)))
-            table.insert(xmlBuf, string.format("<float name=\"Transparency\">%s</float>", formatFloat(inst.Transparency)))
+            HubSer.serializeColor3(xmlBuf, "Color", inst.Color)
+            table.insert(xmlBuf, string.format("<float name=\"Thickness\">%s</float>", HubSer.formatFloat(inst.Thickness)))
+            table.insert(xmlBuf, string.format("<float name=\"Transparency\">%s</float>", HubSer.formatFloat(inst.Transparency)))
         elseif inst:IsA("UIGradient") then
-            serializeColorSequence(xmlBuf, "Color", inst.Color)
-            serializeNumberSequence(xmlBuf, "Transparency", inst.Transparency)
-            table.insert(xmlBuf, string.format("<float name=\"Rotation\">%s</float>", formatFloat(inst.Rotation)))
+            HubSer.serializeColorSequence(xmlBuf, "Color", inst.Color)
+            HubSer.serializeNumberSequence(xmlBuf, "Transparency", inst.Transparency)
+            table.insert(xmlBuf, string.format("<float name=\"Rotation\">%s</float>", HubSer.formatFloat(inst.Rotation)))
         elseif inst:IsA("UIPadding") then
-            serializeUDim(xmlBuf, "PaddingTop", inst.PaddingTop)
-            serializeUDim(xmlBuf, "PaddingBottom", inst.PaddingBottom)
-            serializeUDim(xmlBuf, "PaddingLeft", inst.PaddingLeft)
-            serializeUDim(xmlBuf, "PaddingRight", inst.PaddingRight)
+            HubSer.serializeUDim(xmlBuf, "PaddingTop", inst.PaddingTop)
+            HubSer.serializeUDim(xmlBuf, "PaddingBottom", inst.PaddingBottom)
+            HubSer.serializeUDim(xmlBuf, "PaddingLeft", inst.PaddingLeft)
+            HubSer.serializeUDim(xmlBuf, "PaddingRight", inst.PaddingRight)
         elseif inst:IsA("UIListLayout") then
-            serializeUDim(xmlBuf, "Padding", inst.Padding)
+            HubSer.serializeUDim(xmlBuf, "Padding", inst.Padding)
             table.insert(xmlBuf, string.format("<token name=\"FillDirection\">%d</token>", inst.FillDirection.Value))
             table.insert(xmlBuf, string.format("<token name=\"SortOrder\">%d</token>", inst.SortOrder.Value))
             table.insert(xmlBuf, string.format("<token name=\"HorizontalAlignment\">%d</token>", inst.HorizontalAlignment.Value))
             table.insert(xmlBuf, string.format("<token name=\"VerticalAlignment\">%d</token>", inst.VerticalAlignment.Value))
         elseif inst:IsA("UIGridLayout") then
-            serializeUDim2(xmlBuf, "CellPadding", inst.CellPadding)
-            serializeUDim2(xmlBuf, "CellSize", inst.CellSize)
+            HubSer.serializeUDim2(xmlBuf, "CellPadding", inst.CellPadding)
+            HubSer.serializeUDim2(xmlBuf, "CellSize", inst.CellSize)
             table.insert(xmlBuf, string.format("<token name=\"SortOrder\">%d</token>", inst.SortOrder.Value))
         elseif inst:IsA("UIAspectRatioConstraint") then
-            table.insert(xmlBuf, string.format("<float name=\"AspectRatio\">%s</float>", formatFloat(inst.AspectRatio)))
+            table.insert(xmlBuf, string.format("<float name=\"AspectRatio\">%s</float>", HubSer.formatFloat(inst.AspectRatio)))
         elseif inst:IsA("UIScale") then
-            table.insert(xmlBuf, string.format("<float name=\"Scale\">%s</float>", formatFloat(inst.Scale)))
+            table.insert(xmlBuf, string.format("<float name=\"Scale\">%s</float>", HubSer.formatFloat(inst.Scale)))
         elseif inst:IsA("ValueBase") then
             if inst:IsA("StringValue") then
-                table.insert(xmlBuf, string.format('<string name="Value">%s</string>', escapeXml(inst.Value)))
+                table.insert(xmlBuf, string.format('<string name="Value">%s</string>', HubSer.escapeXml(inst.Value)))
             elseif inst:IsA("IntValue") then
                 table.insert(xmlBuf, string.format("<int64 name=\"Value\">%d</int64>", inst.Value))
             elseif inst:IsA("NumberValue") then
-                table.insert(xmlBuf, string.format("<double name=\"Value\">%s</double>", formatFloat(inst.Value)))
+                table.insert(xmlBuf, string.format("<double name=\"Value\">%s</double>", HubSer.formatFloat(inst.Value)))
             elseif inst:IsA("BoolValue") then
                 table.insert(xmlBuf, string.format("<bool name=\"Value\">%s</bool>", tostring(inst.Value)))
             elseif inst:IsA("Color3Value") then
-                serializeColor3(xmlBuf, "Value", inst.Value)
+                HubSer.serializeColor3(xmlBuf, "Value", inst.Value)
             elseif inst:IsA("Vector3Value") then
-                serializeVector3(xmlBuf, "Value", inst.Value)
+                HubSer.serializeVector3(xmlBuf, "Value", inst.Value)
             elseif inst:IsA("CFrameValue") then
-                serializeCFrame(xmlBuf, "Value", inst.Value)
+                HubSer.serializeCFrame(xmlBuf, "Value", inst.Value)
             elseif inst:IsA("ObjectValue") then
-                serializeRef(xmlBuf, "Value", inst.Value, refMap)
+                HubSer.serializeRef(xmlBuf, "Value", inst.Value, refMap)
             end
         elseif inst:IsA("Team") then
             table.insert(xmlBuf, string.format("<int name=\"TeamColor\">%d</int>", inst.TeamColor.Number))
             table.insert(xmlBuf, string.format("<bool name=\"AutoAssignable\">%s</bool>", tostring(inst.AutoAssignable)))
         elseif inst:IsA("LuaSourceContainer") and Config.ExtractScripts then
             local entry = scriptLookup[inst]
-            local srcCode: string
-            local unlockMethod: string
+            local srcCode
+            local unlockMethod
+            local _unusedReport
             if entry then
-                srcCode, _, unlockMethod = AICore.OpenScript(entry)
+                srcCode, _unusedReport, unlockMethod = AICore.OpenScript(entry)
             else
-                local tempEntry: ScriptEntry = {
+                local tempEntry = {
                     Id = 0,
-                    Instance = inst :: LuaSourceContainer,
+                    Instance = inst,
                     VirtualKey = nil,
                     Name = inst.Name,
                     ClassName = inst.ClassName,
-                    FullPath = formatInstancePath(inst),
+                    FullPath = HubFns.formatInstancePath(inst),
                     OriginCategory = "Inline",
                     IsNilParented = false,
                     IsVirtualOrphan = false,
                 }
-                srcCode, _, unlockMethod = AICore.OpenScript(tempEntry)
+                srcCode, _unusedReport, unlockMethod = AICore.OpenScript(tempEntry)
             end
             if Config.DisableReconstructedScripts and inst:IsA("LocalScript") then
                 local isReconstructed = (unlockMethod ~= "Direct Source Property" and unlockMethod ~= "APEX AI + Native Decompiler")
@@ -5898,36 +5989,36 @@ serializeSingleInstanceProperties = function(
                     table.insert(xmlBuf, '<bool name="Disabled">true</bool>')
                 end
             end
-            table.insert(xmlBuf, string.format('<ProtectedString name="Source">%s</ProtectedString>', wrapCData(srcCode)))
+            table.insert(xmlBuf, string.format('<ProtectedString name="Source">%s</ProtectedString>', HubSer.wrapCData(srcCode)))
         end
     end)
 end
 
-exportSingleServiceRBXLX = function(serviceName: string)
+HubFns.exportSingleServiceRBXLX = function(serviceName)
     if State.IsRunning or State.IsScanningScripts then
-        appendLog("Tunggu proses aktif selesai sebelum Split Export.")
-        showToast("Tunggu proses aktif selesai!", true)
+        HubFns.appendLog("Tunggu proses aktif selesai sebelum Split Export.")
+        HubFns.showToast("Tunggu proses aktif selesai!", true)
         return
     end
     local svc = safeGetService(serviceName)
     if not svc then
-        appendLog("Service tidak ditemukan: " .. serviceName)
-        showToast("Service tidak ditemukan!", true)
+        HubFns.appendLog("Service tidak ditemukan: " .. serviceName)
+        HubFns.showToast("Service tidak ditemukan!", true)
         return
     end
     State.IsRunning = true
     State.CancelRequested = false
     task.spawn(function()
         local okRun, runErr = xpcall(function()
-            ensureFolders()
-            local pId, pName = getPlaceInfo()
+            HubFns.ensureFolders()
+            local pId, pName = HubFns.getPlaceInfo()
             local outPath = string.format("%s/%s_%d_%s_Split_%s.rbxlx", DUMP_FOLDER, pName, pId, tostring(os.date("%Y%m%d_%H%M%S")), serviceName)
-            appendLog(string.format("Memulai Split Export untuk '%s'...", serviceName))
-            updateDashboard(0.1, "Split Export: Mengindeks " .. serviceName .. "...")
+            HubFns.appendLog(string.format("Memulai Split Export untuk '%s'...", serviceName))
+            HubFns.updateDashboard(0.1, "Split Export: Mengindeks " .. serviceName .. "...")
 
-            local refMap = {} :: {[Instance]: string}
+            local refMap = {}
             local refCounter = 0
-            local scriptLookup = {} :: {[Instance]: ScriptEntry}
+            local scriptLookup = {}
             for _, entry in ipairs(State.ScriptCatalog) do
                 if entry.Instance then
                     scriptLookup[entry.Instance] = entry
@@ -5935,20 +6026,20 @@ exportSingleServiceRBXLX = function(serviceName: string)
             end
 
             local lastYield = os.clock()
-            local function indexRefs(root: Instance)
-                local stack: {Instance} = { root }
+            local function indexRefs(root)
+                local stack = { root }
                 while #stack > 0 do
                     if State.CancelRequested then return end
-                    local curr = table.remove(stack) :: Instance
-                    refCounter += 1
+                    local curr = table.remove(stack)
+                    refCounter = refCounter + 1
                     refMap[curr] = string.format("RBX%08d", refCounter)
                     local okC, ch = pcall(function() return curr:GetChildren() end)
                     if okC and type(ch) == "table" then
                         for i = #ch, 1, -1 do
                             local c = ch[i]
                             if typeof(c) == "Instance"
-                                and SUPPORTED_CLASSES[c.ClassName]
-                                and c ~= ScreenGui
+                                and HubSer.SUPPORTED_CLASSES[c.ClassName]
+                                and c ~= HubUI.ScreenGui
                                 and not c.Name:find("BimSakSin", 1, true)
                                 and Players:GetPlayerFromCharacter(c) == nil
                             then
@@ -5972,31 +6063,31 @@ exportSingleServiceRBXLX = function(serviceName: string)
             }
             local totalEst = math.max(refCounter, 1)
             local scanned = 0
-            local function serNode(inst: Instance)
+            local function serNode(inst)
                 if State.CancelRequested then return end
                 local exportClass = inst.ClassName
                 if Config.ConvertCSGUnionFallback and (exportClass == "UnionOperation" or exportClass == "NegateOperation") then
                     exportClass = "Part"
                 end
-                if not SUPPORTED_CLASSES[exportClass] then return end
+                if not HubSer.SUPPORTED_CLASSES[exportClass] then return end
                 local rid = refMap[inst]
                 if not rid then
-                    refCounter += 1
+                    refCounter = refCounter + 1
                     rid = string.format("RBX%08d", refCounter)
                     refMap[inst] = rid
                 end
-                scanned += 1
+                scanned = scanned + 1
                 if scanned % 150 == 0 then
-                    updateDashboard(0.15 + (scanned / totalEst) * 0.78, "Split Export " .. serviceName .. ": " .. inst.Name)
+                    HubFns.updateDashboard(0.15 + (scanned / totalEst) * 0.78, "Split Export " .. serviceName .. ": " .. inst.Name)
                 end
                 table.insert(xml, string.format('<Item class="%s" referent="%s"><Properties>', exportClass, rid))
-                serializeSingleInstanceProperties(xml, inst, refMap, scriptLookup)
+                HubSer.serializeSingleInstanceProperties(xml, inst, refMap, scriptLookup)
                 table.insert(xml, "</Properties>")
                 local okC, ch = pcall(function() return inst:GetChildren() end)
                 if okC and type(ch) == "table" then
                     for _, c in ipairs(ch) do
                         if typeof(c) == "Instance"
-                            and c ~= ScreenGui
+                            and c ~= HubUI.ScreenGui
                             and not c.Name:find("BimSakSin", 1, true)
                             and Players:GetPlayerFromCharacter(c) == nil
                         then
@@ -6014,8 +6105,8 @@ exportSingleServiceRBXLX = function(serviceName: string)
             table.insert(xml, "</roblox>")
 
             if State.CancelRequested then
-                updateDashboard(0, "Split Export dibatalkan")
-                appendLog("Split Export " .. serviceName .. " dibatalkan.")
+                HubFns.updateDashboard(0, "Split Export dibatalkan")
+                HubFns.appendLog("Split Export " .. serviceName .. " dibatalkan.")
                 return
             end
 
@@ -6024,33 +6115,31 @@ exportSingleServiceRBXLX = function(serviceName: string)
                 local okW, errW = pcall(Env.writefile, outPath, content)
                 if okW then
                     State.LastSavedFile = outPath
-                    updateDashboard(1, "Split Export selesai: " .. serviceName)
-                    appendLog(string.format("SUKSES Split Export %s (%.2f MB) -> %s", serviceName, #content / 1048576, outPath))
-                    showToast("Split Export " .. serviceName .. " selesai!", false)
+                    HubFns.updateDashboard(1, "Split Export selesai: " .. serviceName)
+                    HubFns.appendLog(string.format("SUKSES Split Export %s (%.2f MB) -> %s", serviceName, #content / 1048576, outPath))
+                    HubFns.showToast("Split Export " .. serviceName .. " selesai!", false)
                 else
-                    appendLog("ERROR Split Export " .. serviceName .. ": " .. tostring(errW))
-                    showToast("Gagal Split Export " .. serviceName, true)
+                    HubFns.appendLog("ERROR Split Export " .. serviceName .. ": " .. tostring(errW))
+                    HubFns.showToast("Gagal Split Export " .. serviceName, true)
                 end
             else
-                appendLog("WARNING: Executor tidak mendukung writefile().")
-                showToast("writefile() tidak tersedia!", true)
+                HubFns.appendLog("WARNING: Executor tidak mendukung writefile().")
+                HubFns.showToast("writefile() tidak tersedia!", true)
             end
-        end, function(err)
-            return debug.traceback(tostring(err), 2)
-        end)
+        end, safeTraceback)
         if not okRun then
             local msg = "Split Export error (" .. serviceName .. "): " .. tostring(runErr):sub(1, 200)
             table.insert(State.RuntimeErrors, msg)
-            appendLog(msg)
-            showToast("Split Export gagal! Cek Tab Log.", true)
+            HubFns.appendLog(msg)
+            HubFns.showToast("Split Export gagal! Cek Tab Log.", true)
         end
         State.IsRunning = false
     end)
 end
 
-local function executeFullStudioRemoteCopy()
+function HubFns.executeFullStudioRemoteCopy()
     if State.IsRunning or State.IsScanningScripts then
-        appendLog("Proses penyalinan/pemindaian sedang berjalan!")
+        HubFns.appendLog("Proses penyalinan/pemindaian sedang berjalan!")
         return
     end
 
@@ -6067,8 +6156,8 @@ local function executeFullStudioRemoteCopy()
     State.HarvestedAssetsCount = 0
     State.AutoWiredCount = 0
     State.AppendFailCount = 0
-    table.clear(State.RuntimeErrors)
-    StartBtn.Text = "⏳ MENYALIN & MEMBONGKAR..."
+    tblClear(State.RuntimeErrors)
+    HubUI.StartBtn.Text = "⏳ MENYALIN & MEMBONGKAR..."
 
     if Config.EnableCloneShield then
         HubExt.EnableCloneShield()
@@ -6076,17 +6165,17 @@ local function executeFullStudioRemoteCopy()
 
     task.spawn(function()
         local okRun, runErr = xpcall(function()
-        ensureFolders()
-        local pId, pName = getPlaceInfo()
+        HubFns.ensureFolders()
+        local pId, pName = HubFns.getPlaceInfo()
         local timestamp = tostring(os.date("%Y%m%d_%H%M%S"))
         local baseFileName = string.format("%s_%d_%s_StudioFull", pName, pId, timestamp)
         local rbxlxPath = string.format("%s/%s.rbxlx", DUMP_FOLDER, baseFileName)
 
-        appendLog(string.format("Memulai Full Studio Remote-Copy APEX v9.0 untuk '%s'...", pName))
-        updateDashboard(0.02, "Menginisialisasi Studio Engine...")
+        HubFns.appendLog(string.format("Memulai Full Studio Remote-Copy APEX v9.0 untuk '%s'...", pName))
+        HubFns.updateDashboard(0.02, "Menginisialisasi Studio Engine...")
 
         if Config.PreferNativeSaveInstance and Env.saveinstance then
-            appendLog("Mode Native saveinstance() aktif, memanggil serializer native...")
+            HubFns.appendLog("Mode Native saveinstance() aktif, memanggil serializer native...")
             pcall(Env.saveinstance, {
                 FilePath = DUMP_FOLDER .. "/" .. baseFileName,
                 Decompile = true,
@@ -6097,29 +6186,29 @@ local function executeFullStudioRemoteCopy()
         end
 
         if Config.AutoChunkSweep and Config.IncludeWorkspace and not Config.UseAreaClipper then
-            appendLog("Menjalankan Autonomous Chunk-Sweeper (StreamingEnabled Conqueror)...")
+            HubFns.appendLog("Menjalankan Autonomous Chunk-Sweeper (StreamingEnabled Conqueror)...")
             local swept = HubExt.RunAutonomousChunkSweep(function(pct, msg)
-                updateDashboard(0.02 + pct * 0.14, msg)
+                HubFns.updateDashboard(0.02 + pct * 0.14, msg)
             end)
-            appendLog(string.format("Chunk-Sweeper selesai: %d zona grid berhasil dimuat penuh.", swept))
+            HubFns.appendLog(string.format("Chunk-Sweeper selesai: %d zona grid berhasil dimuat penuh.", swept))
         end
 
         if Config.CaptureLiveAnimations then
             local anims = HubExt.CaptureLiveAnimations()
             if #anims > 0 then
-                appendLog(string.format("VFXAndRigCloner: %d track animasi NPC/Rig aktif berhasil direkam!", #anims))
+                HubFns.appendLog(string.format("VFXAndRigCloner: %d track animasi NPC/Rig aktif berhasil direkam!", #anims))
             end
         end
 
-        updateDashboard(0.16, "Menjalankan 7-Pass Whole-Map & VM Script Breacher...")
-        local catalog = scanAllScriptsInMap(function(pct, status)
-            updateDashboard(0.16 + pct * 0.16, status)
+        HubFns.updateDashboard(0.16, "Menjalankan 7-Pass Whole-Map & VM Script Breacher...")
+        local catalog = HubFns.scanAllScriptsInMap(function(pct, status)
+            HubFns.updateDashboard(0.16 + pct * 0.16, status)
         end)
         State.TotalScripts = #catalog
-        renderScriptCatalog()
-        appendLog(string.format("7-Pass Breacher mengindeks %d script (Services + Nil + Orphaned VM + GC).", #catalog))
+        HubFns.renderScriptCatalog()
+        HubFns.appendLog(string.format("7-Pass Breacher mengindeks %d script (Services + Nil + Orphaned VM + GC).", #catalog))
 
-        local scriptLookup = {} :: {[Instance]: ScriptEntry}
+        local scriptLookup = {}
         for _, entry in ipairs(catalog) do
             if entry.Instance then
                 scriptLookup[entry.Instance] = entry
@@ -6131,11 +6220,11 @@ local function executeFullStudioRemoteCopy()
                 if State.CancelRequested then break end
                 AICore.OpenScript(entry)
                 if i % 5 == 0 or i == #catalog then
-                    updateDashboard(0.32 + (i / #catalog) * 0.16, string.format("APEX AI Membobol Script (%d/%d): %s", i, #catalog, entry.Name))
+                    HubFns.updateDashboard(0.32 + (i / #catalog) * 0.16, string.format("APEX AI Membobol Script (%d/%d): %s", i, #catalog, entry.Name))
                     task.wait()
                 end
             end
-            renderScriptCatalog()
+            HubFns.renderScriptCatalog()
         end
 
         if Config.MapRemoteFlows then
@@ -6143,7 +6232,7 @@ local function executeFullStudioRemoteCopy()
             if Env.writefile then
                 pcall(Env.writefile, string.format("%s/%s_RemoteFlowMap.txt", DUMP_FOLDER, baseFileName), flowReport)
             end
-            appendLog(string.format("Remote Flow Mapper memetakan %d RemoteEvent/Function.", remCount))
+            HubFns.appendLog(string.format("Remote Flow Mapper memetakan %d RemoteEvent/Function.", remCount))
         end
 
         if Config.HarvestAssetManifest then
@@ -6151,11 +6240,11 @@ local function executeFullStudioRemoteCopy()
             if Env.writefile then
                 pcall(Env.writefile, string.format("%s/%s_ASSET_MANIFEST.json", DUMP_FOLDER, baseFileName), manifestJson)
             end
-            appendLog(string.format("Asset ID Harvester: %d Mesh/Texture/Sound/Anim ID diekspor ke JSON.", assetTotal))
+            HubFns.appendLog(string.format("Asset ID Harvester: %d Mesh/Texture/Sound/Anim ID diekspor ke JSON.", assetTotal))
         end
 
-        local servicesToClone: { {svc: Instance, className: string} } = {}
-        local function addServiceTarget(svcName: string, enabled: boolean)
+        local servicesToClone = {}
+        local function addServiceTarget(svcName, enabled)
             if not enabled then return end
             local svc = safeGetService(svcName)
             if svc then
@@ -6173,17 +6262,17 @@ local function executeFullStudioRemoteCopy()
         addServiceTarget("SoundService", Config.IncludeSoundAndTeams)
         addServiceTarget("Teams", Config.IncludeSoundAndTeams)
 
-        updateDashboard(0.50, "Pass 1/2: Memetakan Referent ID (PrimaryPart, Welds, Attachments)...")
-        local refMap = {} :: {[Instance]: string}
+        HubFns.updateDashboard(0.50, "Pass 1/2: Memetakan Referent ID (PrimaryPart, Welds, Attachments)...")
+        local refMap = {}
         local refCounter = 0
         local lastYield = os.clock()
 
-        local function registerReferents(root: Instance)
-            local stack: {Instance} = { root }
+        local function registerReferents(root)
+            local stack = { root }
             while #stack > 0 do
                 if State.CancelRequested then return end
-                local curr = table.remove(stack) :: Instance
-                refCounter += 1
+                local curr = table.remove(stack)
+                refCounter = refCounter + 1
                 refMap[curr] = string.format("RBX%08d", refCounter)
 
                 local ok, children = pcall(function()
@@ -6193,8 +6282,8 @@ local function executeFullStudioRemoteCopy()
                     for i = #children, 1, -1 do
                         local child = children[i]
                         if typeof(child) == "Instance"
-                            and SUPPORTED_CLASSES[child.ClassName]
-                            and child ~= ScreenGui
+                            and HubSer.SUPPORTED_CLASSES[child.ClassName]
+                            and child ~= HubUI.ScreenGui
                             and not child.Name:find("BimSakSin", 1, true)
                             and Players:GetPlayerFromCharacter(child) == nil
                         then
@@ -6215,7 +6304,7 @@ local function executeFullStudioRemoteCopy()
         end
 
         local totalEstimated = math.max(refCounter, 1)
-        updateDashboard(0.56, string.format("Pass 2/2: Serializing %d Instances ke Studio .RBXLX...", totalEstimated))
+        HubFns.updateDashboard(0.56, string.format("Pass 2/2: Serializing %d Instances ke Studio .RBXLX...", totalEstimated))
 
         local xml = {
             '<?xml version="1.0" encoding="utf-8"?>',
@@ -6226,12 +6315,12 @@ local function executeFullStudioRemoteCopy()
 
         local canStreamToDisk = (Config.UseDiskStreamFlush == true and Env.writefile ~= nil and Env.appendfile ~= nil)
         local streamInitialized = false
-        local function writeChunkWithRetry(path: string, data: string, isAppend: boolean): (boolean, any)
+        local function writeChunkWithRetry(path, data, isAppend)
             local writer = isAppend and Env.appendfile or Env.writefile
             if not writer then
                 return false, "Writer function nil"
             end
-            local lastErr: any = nil
+            local lastErr = nil
             for attempt = 1, 3 do
                 local ok, err = pcall(writer, path, data)
                 if ok then
@@ -6243,7 +6332,7 @@ local function executeFullStudioRemoteCopy()
             return false, lastErr
         end
 
-        local function flushXmlChunk(forceFinal: boolean?)
+        local function flushXmlChunk(forceFinal)
             if not canStreamToDisk then
                 return
             end
@@ -6251,21 +6340,21 @@ local function executeFullStudioRemoteCopy()
                 return
             end
             local chunkStr = table.concat(xml, "\n") .. "\n"
-            table.clear(xml)
+            tblClear(xml)
             local okW, errW = writeChunkWithRetry(rbxlxPath, chunkStr, streamInitialized)
             if okW then
                 streamInitialized = true
-                State.TotalBytes += #chunkStr
+                State.TotalBytes = State.TotalBytes + #chunkStr
             else
-                State.AppendFailCount += 1
+                State.AppendFailCount = State.AppendFailCount + 1
                 local errMsg = string.format("Disk stream chunk gagal (#%d): %s", State.AppendFailCount, tostring(errW))
                 table.insert(State.RuntimeErrors, errMsg)
-                appendLog("ERROR " .. errMsg)
-                showToast("Gagal menulis chunk .rbxlx! Cek Tab Log.", true)
+                HubFns.appendLog("ERROR " .. errMsg)
+                HubFns.showToast("Gagal menulis chunk .rbxlx! Cek Tab Log.", true)
             end
         end
 
-        local function serializeNode(inst: Instance, isRootService: boolean)
+        local function serializeNode(inst, isRootService)
             if State.CancelRequested then return end
 
             if not isRootService and not HubExt.IsInstanceWithinClip(inst) then
@@ -6277,7 +6366,7 @@ local function executeFullStudioRemoteCopy()
                 local wasSplit, nextRef = HubExt.TrySerializeHollowCSGUnion(xml, inst, refCounter, refMap)
                 refCounter = nextRef
                 if wasSplit then
-                    State.TotalScanned += 1
+                    State.TotalScanned = State.TotalScanned + 1
                     flushXmlChunk(false)
                     return
                 end
@@ -6287,35 +6376,35 @@ local function executeFullStudioRemoteCopy()
             if Config.ConvertCSGUnionFallback and (exportClass == "UnionOperation" or exportClass == "NegateOperation") then
                 exportClass = "Part"
             end
-            if not SUPPORTED_CLASSES[exportClass] then
+            if not HubSer.SUPPORTED_CLASSES[exportClass] then
                 return
             end
 
             local refId = refMap[inst]
             if not refId then
-                refCounter += 1
+                refCounter = refCounter + 1
                 refId = string.format("RBX%08d", refCounter)
                 refMap[inst] = refId
             end
 
-            State.TotalScanned += 1
+            State.TotalScanned = State.TotalScanned + 1
             if State.TotalScanned % 160 == 0 then
-                updateDashboard(0.56 + (State.TotalScanned / totalEstimated) * 0.34, "Menyalin: " .. inst.Name)
+                HubFns.updateDashboard(0.56 + (State.TotalScanned / totalEstimated) * 0.34, "Menyalin: " .. inst.Name)
             end
 
             table.insert(xml, string.format('<Item class="%s" referent="%s">', exportClass, refId))
             table.insert(xml, "<Properties>")
-            serializeSingleInstanceProperties(xml, inst, refMap, scriptLookup)
+            HubSer.serializeSingleInstanceProperties(xml, inst, refMap, scriptLookup)
             table.insert(xml, "</Properties>")
 
             if isRootService and inst.ClassName == "Workspace" and Config.IncludeTerrain and Config.ConvertTerrainGreedyMesh then
-                appendLog("Mengonversi Terrain Voxel ke 3D GreedyMesh Parts...")
+                HubFns.appendLog("Mengonversi Terrain Voxel ke 3D GreedyMesh Parts...")
                 local nextRef, greedyCount = HubExt.SerializeTerrainGreedyMesh(xml, refCounter, function(pct, msg)
-                    updateDashboard(0.56 + pct * 0.12, msg)
+                    HubFns.updateDashboard(0.56 + pct * 0.12, msg)
                 end)
                 refCounter = nextRef
                 if greedyCount > 0 then
-                    appendLog(string.format("Terrain GreedyMesh selesai: %d Part 3D akurat dibuat.", greedyCount))
+                    HubFns.appendLog(string.format("Terrain GreedyMesh selesai: %d Part 3D akurat dibuat.", greedyCount))
                 end
             end
 
@@ -6325,7 +6414,7 @@ local function executeFullStudioRemoteCopy()
             if ok and type(children) == "table" then
                 for _, child in ipairs(children) do
                     if typeof(child) == "Instance"
-                        and child ~= ScreenGui
+                        and child ~= HubUI.ScreenGui
                         and not child.Name:find("BimSakSin", 1, true)
                         and Players:GetPlayerFromCharacter(child) == nil
                     then
@@ -6349,18 +6438,18 @@ local function executeFullStudioRemoteCopy()
 
         -- Inject ServerStorage Vault for Nil-Parented, Orphaned VM & Reconstructed Server Scripts
         if Config.IncludePlayerAndNilScripts and Config.ExtractScripts then
-            refCounter += 1
+            refCounter = refCounter + 1
             table.insert(xml, string.format('<Item class="ServerStorage" referent="RBX%08d">', refCounter))
             table.insert(xml, '<Properties><string name="Name">ServerStorage</string></Properties>')
 
-            refCounter += 1
+            refCounter = refCounter + 1
             table.insert(xml, string.format('<Item class="Folder" referent="RBX%08d">', refCounter))
             table.insert(xml, '<Properties><string name="Name">BimSakSin_RecoveredScripts_Organized</string></Properties>')
 
-            local categoryGroups: {[string]: {ScriptEntry}} = {}
+            local categoryGroups = {}
             for _, entry in ipairs(catalog) do
                 if entry.IsNilParented or entry.IsVirtualOrphan or entry.OriginCategory == "VM_Active" or entry.OriginCategory == "GC_Recovered" then
-                    local grpName = sanitizeFileName(entry.OriginCategory)
+                    local grpName = HubFns.sanitizeFileName(entry.OriginCategory)
                     if not categoryGroups[grpName] then
                         categoryGroups[grpName] = {}
                     end
@@ -6369,19 +6458,19 @@ local function executeFullStudioRemoteCopy()
             end
 
             for grpName, entries in pairs(categoryGroups) do
-                refCounter += 1
+                refCounter = refCounter + 1
                 table.insert(xml, string.format('<Item class="Folder" referent="RBX%08d">', refCounter))
-                table.insert(xml, string.format('<Properties><string name="Name">%s</string></Properties>', escapeXml(grpName)))
+                table.insert(xml, string.format('<Properties><string name="Name">%s</string></Properties>', HubSer.escapeXml(grpName)))
 
                 for _, entry in ipairs(entries) do
-                    refCounter += 1
+                    refCounter = refCounter + 1
                     local srcCode = AICore.OpenScript(entry)
                     local sClass = (entry.ClassName == "Script" or entry.ClassName == "LocalScript" or entry.ClassName == "ModuleScript")
                         and entry.ClassName or "LocalScript"
                     table.insert(xml, string.format('<Item class="%s" referent="RBX%08d">', sClass, refCounter))
                     table.insert(xml, "<Properties>")
-                    table.insert(xml, string.format('<string name="Name">%s</string>', escapeXml(entry.Name)))
-                    table.insert(xml, string.format('<ProtectedString name="Source">%s</ProtectedString>', wrapCData(srcCode)))
+                    table.insert(xml, string.format('<string name="Name">%s</string>', HubSer.escapeXml(entry.Name)))
+                    table.insert(xml, string.format('<ProtectedString name="Source">%s</ProtectedString>', HubSer.wrapCData(srcCode)))
                     table.insert(xml, "</Properties></Item>")
                 end
 
@@ -6389,12 +6478,12 @@ local function executeFullStudioRemoteCopy()
             end
 
             if Config.InjectPostImportFixer then
-                refCounter += 1
+                refCounter = refCounter + 1
                 local fixerSrc = HubExt.GeneratePostImportFixerSource(pName, pId)
                 table.insert(xml, string.format('<Item class="ModuleScript" referent="RBX%08d">', refCounter))
                 table.insert(xml, "<Properties>")
                 table.insert(xml, '<string name="Name">BimSakSin_PostImportAutoFixer</string>')
-                table.insert(xml, string.format('<ProtectedString name="Source">%s</ProtectedString>', wrapCData(fixerSrc)))
+                table.insert(xml, string.format('<ProtectedString name="Source">%s</ProtectedString>', HubSer.wrapCData(fixerSrc)))
                 table.insert(xml, "</Properties></Item>")
             end
 
@@ -6403,43 +6492,43 @@ local function executeFullStudioRemoteCopy()
 
         -- Inject ServerScriptService for Synthesized Remote Handlers, Live Animations & Auto-Wired Gameplay
         if Config.SynthesizeServerScripts or Config.AutoWireGameplayPatterns or #State.CapturedAnimations > 0 then
-            refCounter += 1
+            refCounter = refCounter + 1
             table.insert(xml, string.format('<Item class="ServerScriptService" referent="RBX%08d">', refCounter))
             table.insert(xml, '<Properties><string name="Name">ServerScriptService</string></Properties>')
 
             if Config.SynthesizeServerScripts then
-                refCounter += 1
+                refCounter = refCounter + 1
                 local synthSrc = HubExt.GenerateSynthesizedServerSource(pName, pId)
                 table.insert(xml, string.format('<Item class="Script" referent="RBX%08d">', refCounter))
                 table.insert(xml, "<Properties>")
                 table.insert(xml, '<string name="Name">BimSakSin_SynthesizedRemoteServer</string>')
                 table.insert(xml, '<bool name="Disabled">false</bool>')
-                table.insert(xml, string.format('<ProtectedString name="Source">%s</ProtectedString>', wrapCData(synthSrc)))
+                table.insert(xml, string.format('<ProtectedString name="Source">%s</ProtectedString>', HubSer.wrapCData(synthSrc)))
                 table.insert(xml, "</Properties></Item>")
             end
 
             if #State.CapturedAnimations > 0 then
-                refCounter += 1
+                refCounter = refCounter + 1
                 local animPlayerSrc = HubExt.GenerateLiveAnimationPlayerSource(pName, pId)
                 table.insert(xml, string.format('<Item class="Script" referent="RBX%08d">', refCounter))
                 table.insert(xml, "<Properties>")
                 table.insert(xml, '<string name="Name">BimSakSin_LiveNPCAnimationPlayer</string>')
                 table.insert(xml, '<bool name="Disabled">false</bool>')
-                table.insert(xml, string.format('<ProtectedString name="Source">%s</ProtectedString>', wrapCData(animPlayerSrc)))
+                table.insert(xml, string.format('<ProtectedString name="Source">%s</ProtectedString>', HubSer.wrapCData(animPlayerSrc)))
                 table.insert(xml, "</Properties></Item>")
             end
 
             if Config.AutoWireGameplayPatterns then
                 local wiredSrc, wiredCount = HubExt.GenerateAutoWiredGameplaySource(pName, pId)
                 if wiredCount > 0 then
-                    refCounter += 1
+                    refCounter = refCounter + 1
                     table.insert(xml, string.format('<Item class="Script" referent="RBX%08d">', refCounter))
                     table.insert(xml, "<Properties>")
                     table.insert(xml, '<string name="Name">BimSakSin_AutoWiredGameplayEngine</string>')
                     table.insert(xml, '<bool name="Disabled">false</bool>')
-                    table.insert(xml, string.format('<ProtectedString name="Source">%s</ProtectedString>', wrapCData(wiredSrc)))
+                    table.insert(xml, string.format('<ProtectedString name="Source">%s</ProtectedString>', HubSer.wrapCData(wiredSrc)))
                     table.insert(xml, "</Properties></Item>")
-                    appendLog(string.format("Auto-Wiring Gameplay: %d elemen (Obby/Door/Tycoon/KillBrick) otomatis dihidupkan!", wiredCount))
+                    HubFns.appendLog(string.format("Auto-Wiring Gameplay: %d elemen (Obby/Door/Tycoon/KillBrick) otomatis dihidupkan!", wiredCount))
                 end
             end
 
@@ -6449,14 +6538,14 @@ local function executeFullStudioRemoteCopy()
         table.insert(xml, "</roblox>")
 
         if State.CancelRequested then
-            updateDashboard(0, "Dibatalkan oleh pengguna")
-            appendLog("Proses penyalinan dihentikan oleh pengguna.")
+            HubFns.updateDashboard(0, "Dibatalkan oleh pengguna")
+            HubFns.appendLog("Proses penyalinan dihentikan oleh pengguna.")
             State.IsRunning = false
-            StartBtn.Text = "👑 COPY FULL MAP + BONGKAR SEMUA SCRIPT (.RBXLX)"
+            HubUI.StartBtn.Text = "👑 COPY FULL MAP + BONGKAR SEMUA SCRIPT (.RBXLX)"
             return
         end
 
-        updateDashboard(0.94, "Menulis File Roblox Studio (.rbxlx) & Bundle Script...")
+        HubFns.updateDashboard(0.94, "Menulis File Roblox Studio (.rbxlx) & Bundle Script...")
         local finalBytes = 0
         if canStreamToDisk then
             flushXmlChunk(true)
@@ -6468,9 +6557,9 @@ local function executeFullStudioRemoteCopy()
             if Env.writefile then
                 local ok, err = pcall(Env.writefile, rbxlxPath, finalXml)
                 if not ok then
-                    appendLog("ERROR menulis .rbxlx: " .. tostring(err))
+                    HubFns.appendLog("ERROR menulis .rbxlx: " .. tostring(err))
                     State.IsRunning = false
-                    StartBtn.Text = "👑 COPY FULL MAP + BONGKAR SEMUA SCRIPT (.RBXLX)"
+                    HubUI.StartBtn.Text = "👑 COPY FULL MAP + BONGKAR SEMUA SCRIPT (.RBXLX)"
                     return
                 end
             end
@@ -6479,15 +6568,15 @@ local function executeFullStudioRemoteCopy()
         if Env.writefile then
             State.LastSavedFile = rbxlxPath
             if State.AppendFailCount > 0 then
-                appendLog(string.format("PERINGATAN: %d chunk gagal ditulis saat streaming! File mungkin tidak lengkap: %s", State.AppendFailCount, rbxlxPath))
+                HubFns.appendLog(string.format("PERINGATAN: %d chunk gagal ditulis saat streaming! File mungkin tidak lengkap: %s", State.AppendFailCount, rbxlxPath))
             else
-                appendLog(string.format("SUKSES! File Studio disimpan: %s (%.2f MB)", rbxlxPath, finalBytes / 1048576))
+                HubFns.appendLog(string.format("SUKSES! File Studio disimpan: %s (%.2f MB)", rbxlxPath, finalBytes / 1048576))
             end
             if State.CSGSplitCount > 0 then
-                appendLog(string.format("Smart CSG Splitter: %d pintu/lengkungan UnionOperation dipecah jadi passable Parts.", State.CSGSplitCount))
+                HubFns.appendLog(string.format("Smart CSG Splitter: %d pintu/lengkungan UnionOperation dipecah jadi passable Parts.", State.CSGSplitCount))
             end
             if State.ClippedOutParts > 0 then
-                appendLog(string.format("Area Clipper aktif: %d Part di luar radius %d stud dipangkas.", State.ClippedOutParts, Config.AreaClipRadius))
+                HubFns.appendLog(string.format("Area Clipper aktif: %d Part di luar radius %d stud dipangkas.", State.ClippedOutParts, Config.AreaClipRadius))
             end
 
             if Config.ExportStandaloneScripts and #catalog > 0 then
@@ -6511,7 +6600,7 @@ local function executeFullStudioRemoteCopy()
                     local header = string.format("--[[ ==========================================================================\n[%03d] %s | Metode: %s\n%s\nPath: %s\n========================================================================== ]]\n\n%s", i, entry.Name, method, report, entry.FullPath, code)
                     table.insert(masterParts, header)
                     table.insert(masterParts, "\n\n")
-                    local sPath = string.format("%s/%03d_%s_%s.lua", scriptDir, i, entry.ClassName, sanitizeFileName(entry.Name))
+                    local sPath = string.format("%s/%03d_%s_%s.lua", scriptDir, i, entry.ClassName, HubFns.sanitizeFileName(entry.Name))
                     pcall(Env.writefile, sPath, header)
                     if i % 10 == 0 then
                         task.wait()
@@ -6519,11 +6608,11 @@ local function executeFullStudioRemoteCopy()
                 end
 
                 pcall(Env.writefile, scriptDir .. "/000_ALL_UNLOCKED_SCRIPTS_MASTER.lua", table.concat(masterParts, ""))
-                appendLog(string.format("Seluruh %d script + Master Bundle diekspor ke: %s", #catalog, scriptDir))
+                HubFns.appendLog(string.format("Seluruh %d script + Master Bundle diekspor ke: %s", #catalog, scriptDir))
             end
 
             if Config.ExportSummaryReport then
-                local methodCounts: {[string]: number} = {}
+                local methodCounts = {}
                 for _, entry in ipairs(catalog) do
                     local m = entry.UnlockMethod or "Unknown"
                     methodCounts[m] = (methodCounts[m] or 0) + 1
@@ -6555,62 +6644,60 @@ local function executeFullStudioRemoteCopy()
                 end
                 local repPath = string.format("%s/%s_REPORT.txt", DUMP_FOLDER, baseFileName)
                 pcall(Env.writefile, repPath, table.concat(repLines, "\n"))
-                appendLog("Summary Report disimpan: " .. repPath)
+                HubFns.appendLog("Summary Report disimpan: " .. repPath)
             end
         else
-            appendLog("WARNING: Executor tidak mendukung writefile().")
+            HubFns.appendLog("WARNING: Executor tidak mendukung writefile().")
         end
 
-        updateDashboard(1, State.AppendFailCount > 0 and "Selesai dengan peringatan chunk (cek Log)" or "Selesai! Siap Dibuka Langsung di Roblox Studio")
+        HubFns.updateDashboard(1, State.AppendFailCount > 0 and "Selesai dengan peringatan chunk (cek Log)" or "Selesai! Siap Dibuka Langsung di Roblox Studio")
         if State.AppendFailCount > 0 then
-            showToast(string.format("Selesai, tapi %d chunk gagal!", State.AppendFailCount), true)
+            HubFns.showToast(string.format("Selesai, tapi %d chunk gagal!", State.AppendFailCount), true)
         else
-            showToast(string.format("Export selesai (%.2f MB)!", finalBytes / 1048576), false)
+            HubFns.showToast(string.format("Export selesai (%.2f MB)!", finalBytes / 1048576), false)
         end
-        end, function(err)
-            return debug.traceback(tostring(err), 2)
-        end)
+        end, safeTraceback)
         if not okRun then
             local errTxt = "ERROR Engine tertangkap aman: " .. tostring(runErr):sub(1, 220)
             table.insert(State.RuntimeErrors, errTxt)
-            appendLog(errTxt)
-            updateDashboard(0, "Terhenti karena error executor (lihat Tab Log)")
-            showToast("Engine error! Cek Tab Log.", true)
+            HubFns.appendLog(errTxt)
+            HubFns.updateDashboard(0, "Terhenti karena error executor (lihat Tab Log)")
+            HubFns.showToast("Engine error! Cek Tab Log.", true)
         end
         if not Config.EnableCloneShield then
             HubExt.DisableCloneShield()
         end
         State.IsRunning = false
-        StartBtn.Text = "👑 COPY FULL MAP + BONGKAR SEMUA SCRIPT (.RBXLX)"
+        HubUI.StartBtn.Text = "👑 COPY FULL MAP + BONGKAR SEMUA SCRIPT (.RBXLX)"
     end)
 end
 
 -- ================================================================================
 -- 10. EVENT WIRING & STEALTH CLEANUP REGISTRY
 -- ================================================================================
-trackConn(StartBtn.MouseButton1Click:Connect(executeFullStudioRemoteCopy))
+HubFns.trackConn(HubUI.StartBtn.MouseButton1Click:Connect(HubFns.executeFullStudioRemoteCopy))
 
-trackConn(StopBtn.MouseButton1Click:Connect(function()
+HubFns.trackConn(HubUI.StopBtn.MouseButton1Click:Connect(function()
     if State.IsRunning or State.IsSweepingChunks then
         State.CancelRequested = true
-        appendLog("Permintaan STOP dikirim...")
+        HubFns.appendLog("Permintaan STOP dikirim...")
     end
 end))
 
-trackConn(MinBtn.MouseButton1Click:Connect(function()
+HubFns.trackConn(HubUI.MinBtn.MouseButton1Click:Connect(function()
     State.IsMinimized = not State.IsMinimized
     if State.IsMinimized then
-        MainFrame.Size = UDim2.new(0, 640, 0, 50)
-        Sidebar.Visible = false
-        ContentArea.Visible = false
+        HubUI.MainFrame.Size = UDim2.new(0, 640, 0, 50)
+        HubUI.Sidebar.Visible = false
+        HubUI.ContentArea.Visible = false
     else
-        MainFrame.Size = UDim2.new(0, 640, 0, 446)
-        Sidebar.Visible = true
-        ContentArea.Visible = true
+        HubUI.MainFrame.Size = UDim2.new(0, 640, 0, 446)
+        HubUI.Sidebar.Visible = true
+        HubUI.ContentArea.Visible = true
     end
 end))
 
-local function destroyHub()
+function HubFns.destroyHub()
     State.CancelRequested = true
     HubExt.RestoreHooks()
     HubExt.DisableCloneShield()
@@ -6620,45 +6707,50 @@ local function destroyHub()
             conn:Disconnect()
         end)
     end
-    table.clear(State.Connections)
-    table.clear(State.LogoCallbacks)
-    table.clear(ToggleRefreshers)
-    table.clear(SliderRefreshers)
-    if ScreenGui then
+    tblClear(State.Connections)
+    tblClear(State.LogoCallbacks)
+    tblClear(HubUI.ToggleRefreshers)
+    tblClear(HubUI.SliderRefreshers)
+    if HubUI.ScreenGui then
         pcall(function()
-            ScreenGui:Destroy()
+            HubUI.ScreenGui:Destroy()
         end)
     end
 end
 
 -- [Fixes Bug #4] CloseBtn (✕) hides safely to FloatPill; UnloadBtn completely destroys Hub
-trackConn(CloseBtn.MouseButton1Click:Connect(function()
-    MainFrame.Visible = false
-    FloatPill.Visible = true
+HubFns.trackConn(HubUI.CloseBtn.MouseButton1Click:Connect(function()
+    HubUI.MainFrame.Visible = false
+    HubUI.FloatPill.Visible = true
 end))
 
-trackConn(UnloadBtn.MouseButton1Click:Connect(destroyHub))
+HubFns.trackConn(HubUI.UnloadBtn.MouseButton1Click:Connect(HubFns.destroyHub))
 
-trackConn(UserInputService.InputBegan:Connect(function(input, gameProcessed)
+HubFns.trackConn(UserInputService.InputBegan:Connect(function(input, gameProcessed)
     if State.IsBindingHotkey and input.UserInputType == Enum.UserInputType.Keyboard and input.KeyCode ~= Enum.KeyCode.Unknown then
         State.IsBindingHotkey = false
         Config.ToggleHotkey = input.KeyCode.Name
-        saveConfig()
-        HotkeyBtn.Text = "⌨ Hotkey Toggle UI: " .. tostring(Config.ToggleHotkey) .. " (Klik untuk ubah)"
-        appendLog("Hotkey Toggle UI diubah ke: " .. input.KeyCode.Name)
-        showToast("Hotkey diubah ke " .. input.KeyCode.Name, false)
+        HubFns.saveConfig()
+        HubUI.HotkeyBtn.Text = "⌨ Hotkey Toggle UI: " .. tostring(Config.ToggleHotkey) .. " (Klik untuk ubah)"
+        HubFns.appendLog("Hotkey Toggle UI diubah ke: " .. input.KeyCode.Name)
+        HubFns.showToast("Hotkey diubah ke " .. input.KeyCode.Name, false)
         return
     end
-    local targetKey = (Enum.KeyCode :: any)[Config.ToggleHotkey] or Enum.KeyCode.RightShift
+    local okKey, targetKey = pcall(function()
+        return Enum.KeyCode[Config.ToggleHotkey]
+    end)
+    if not okKey or not targetKey then
+        targetKey = Enum.KeyCode.RightShift
+    end
     if not gameProcessed and input.KeyCode == targetKey then
-        local nextVisible = not MainFrame.Visible
-        MainFrame.Visible = nextVisible
-        FloatPill.Visible = not nextVisible
+        local nextVisible = not HubUI.MainFrame.Visible
+        HubUI.MainFrame.Visible = nextVisible
+        HubUI.FloatPill.Visible = not nextVisible
     end
 end))
 
 StealthStore[REGISTRY_TOKEN] = {
-    Destroy = destroyHub,
+    Destroy = HubFns.destroyHub,
     Version = "9.2.0-APEX",
 }
 
@@ -6669,9 +6761,9 @@ end
 if Config.ShowHologramClipper then
     HubExt.UpdateHologramClipper(true)
 end
-refreshMiniRadar()
+HubFns.refreshMiniRadar()
 
-appendLog("BimSakSin Hub APEX v9.2 siap digunakan (Patched + Split Export + Filter + Snippet + Report + Config JSON + Hotkey).")
+HubFns.appendLog("BimSakSin Hub APEX v9.2 Fixed-v2 siap digunakan (Universal-Safe + Low-Register + Guarded Hooks).")
 if Config.AutoCopyOnJoin then
-    task.delay(1.8, executeFullStudioRemoteCopy)
+    task.delay(1.8, HubFns.executeFullStudioRemoteCopy)
 end

@@ -5130,311 +5130,319 @@ addToggleRow(PageProExt, "Ghost Remote Spy (Live Traffic Monitor)", "Pantau Fire
 end)
 
 -- [NEW FEATURE #4] Multi-Place Universe Crawler & Sub-Place Teleporter Card
-local UniverseCard = addSectionCard(PageProExt, 118)
-local UniverseHeader = Instance.new("TextLabel")
-UniverseHeader.Size = UDim2.new(0.62, -12, 0, 20)
-UniverseHeader.Position = UDim2.new(0, 10, 0, 6)
-UniverseHeader.BackgroundTransparency = 1
-UniverseHeader.Font = Enum.Font.GothamBold
-UniverseHeader.Text = "🌐 Multi-Place Universe Crawler"
-UniverseHeader.TextColor3 = Color3.fromRGB(255, 222, 105)
-UniverseHeader.TextSize = 11
-UniverseHeader.TextXAlignment = Enum.TextXAlignment.Left
-UniverseHeader.Parent = UniverseCard
+do
+    local UniverseCard = addSectionCard(PageProExt, 118)
+    local UniverseHeader = Instance.new("TextLabel")
+    UniverseHeader.Size = UDim2.new(0.62, -12, 0, 20)
+    UniverseHeader.Position = UDim2.new(0, 10, 0, 6)
+    UniverseHeader.BackgroundTransparency = 1
+    UniverseHeader.Font = Enum.Font.GothamBold
+    UniverseHeader.Text = "🌐 Multi-Place Universe Crawler"
+    UniverseHeader.TextColor3 = Color3.fromRGB(255, 222, 105)
+    UniverseHeader.TextSize = 11
+    UniverseHeader.TextXAlignment = Enum.TextXAlignment.Left
+    UniverseHeader.Parent = UniverseCard
 
-local ScanUniverseBtn = Instance.new("TextButton")
-ScanUniverseBtn.Size = UDim2.new(0.38, -10, 0, 20)
-ScanUniverseBtn.Position = UDim2.new(0.62, 0, 0, 6)
-ScanUniverseBtn.BackgroundColor3 = Color3.fromRGB(36, 98, 168)
-ScanUniverseBtn.Font = Enum.Font.GothamBold
-ScanUniverseBtn.Text = "🔎 Scan Sub-Places"
-ScanUniverseBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-ScanUniverseBtn.TextSize = 10
-ScanUniverseBtn.Parent = UniverseCard
-Instance.new("UICorner", ScanUniverseBtn).CornerRadius = UDim.new(0, 5)
+    local ScanUniverseBtn = Instance.new("TextButton")
+    ScanUniverseBtn.Size = UDim2.new(0.38, -10, 0, 20)
+    ScanUniverseBtn.Position = UDim2.new(0.62, 0, 0, 6)
+    ScanUniverseBtn.BackgroundColor3 = Color3.fromRGB(36, 98, 168)
+    ScanUniverseBtn.Font = Enum.Font.GothamBold
+    ScanUniverseBtn.Text = "🔎 Scan Sub-Places"
+    ScanUniverseBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    ScanUniverseBtn.TextSize = 10
+    ScanUniverseBtn.Parent = UniverseCard
+    Instance.new("UICorner", ScanUniverseBtn).CornerRadius = UDim.new(0, 5)
 
-local UniverseScroll = Instance.new("ScrollingFrame")
-UniverseScroll.Size = UDim2.new(1, -20, 0, 82)
-UniverseScroll.Position = UDim2.new(0, 10, 0, 30)
-UniverseScroll.BackgroundColor3 = Color3.fromRGB(11, 14, 20)
-UniverseScroll.BorderSizePixel = 0
-UniverseScroll.ScrollBarThickness = 4
-UniverseScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
-UniverseScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
-UniverseScroll.Parent = UniverseCard
-Instance.new("UICorner", UniverseScroll).CornerRadius = UDim.new(0, 6)
+    local UniverseScroll = Instance.new("ScrollingFrame")
+    UniverseScroll.Size = UDim2.new(1, -20, 0, 82)
+    UniverseScroll.Position = UDim2.new(0, 10, 0, 30)
+    UniverseScroll.BackgroundColor3 = Color3.fromRGB(11, 14, 20)
+    UniverseScroll.BorderSizePixel = 0
+    UniverseScroll.ScrollBarThickness = 4
+    UniverseScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+    UniverseScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+    UniverseScroll.Parent = UniverseCard
+    Instance.new("UICorner", UniverseScroll).CornerRadius = UDim.new(0, 6)
 
-local UniverseListLayout = Instance.new("UIListLayout")
-UniverseListLayout.Padding = UDim.new(0, 4)
-UniverseListLayout.SortOrder = Enum.SortOrder.LayoutOrder
-UniverseListLayout.Parent = UniverseScroll
+    local UniverseListLayout = Instance.new("UIListLayout")
+    UniverseListLayout.Padding = UDim.new(0, 4)
+    UniverseListLayout.SortOrder = Enum.SortOrder.LayoutOrder
+    UniverseListLayout.Parent = UniverseScroll
 
-trackConn(ScanUniverseBtn.MouseButton1Click:Connect(function()
-    ScanUniverseBtn.Text = "⏳ Scanning..."
-    task.spawn(function()
-        local places = HubExt.ScanUniverseSubPlaces()
-        for _, ch in ipairs(UniverseScroll:GetChildren()) do
-            if ch:IsA("TextButton") then ch:Destroy() end
-        end
-        for idx, pl in ipairs(places) do
-            local pBtn = Instance.new("TextButton")
-            pBtn.LayoutOrder = idx
-            pBtn.Size = UDim2.new(1, -6, 0, 24)
-            pBtn.BackgroundColor3 = Color3.fromRGB(24, 30, 42)
-            pBtn.Font = Enum.Font.Gotham
-            pBtn.Text = string.format("  🚀 [%d] %s  (Klik Teleport & Auto-Copy)", pl.PlaceId, pl.Name)
-            pBtn.TextColor3 = Color3.fromRGB(175, 225, 255)
-            pBtn.TextSize = 10
-            pBtn.TextXAlignment = Enum.TextXAlignment.Left
-            pBtn.Parent = UniverseScroll
-            Instance.new("UICorner", pBtn).CornerRadius = UDim.new(0, 5)
-
-            trackConn(pBtn.MouseButton1Click:Connect(function()
-                if pl.PlaceId > 0 and pl.PlaceId ~= game.PlaceId then
-                    Config.AutoCopyOnJoin = true
-                    Config.AutoRequeueTeleport = true
-                    saveConfig()
-                    registerTeleportPersistence()
-                    appendLog(string.format("Teleport ke Sub-Place %s (%d) + Auto-Copy aktif...", pl.Name, pl.PlaceId))
-                    pcall(function()
-                        TeleportService:Teleport(pl.PlaceId, LocalPlayer)
-                    end)
-                else
-                    appendLog("Anda sudah berada di Place ini.")
-                end
-            end))
-        end
-        appendLog(string.format("Universe Crawler menemukan %d sub-place dalam game ini.", #places))
-        ScanUniverseBtn.Text = "🔎 Scan Sub-Places"
-    end)
-end))
-
--- Interactive 2D Top-Down Mini-Radar Card
-local RadarCard = addSectionCard(PageProExt, 126)
-local RadarHeader = Instance.new("TextLabel")
-RadarHeader.Size = UDim2.new(0.66, -12, 0, 20)
-RadarHeader.Position = UDim2.new(0, 10, 0, 6)
-RadarHeader.BackgroundTransparency = 1
-RadarHeader.Font = Enum.Font.GothamBold
-RadarHeader.Text = "📡 Interactive 2D Top-Down Map Radar"
-RadarHeader.TextColor3 = Color3.fromRGB(255, 222, 105)
-RadarHeader.TextSize = 11
-RadarHeader.TextXAlignment = Enum.TextXAlignment.Left
-RadarHeader.Parent = RadarCard
-
-local RefreshRadarBtn = Instance.new("TextButton")
-RefreshRadarBtn.Size = UDim2.new(0.34, -10, 0, 20)
-RefreshRadarBtn.Position = UDim2.new(0.66, 0, 0, 6)
-RefreshRadarBtn.BackgroundColor3 = Color3.fromRGB(36, 98, 168)
-RefreshRadarBtn.Font = Enum.Font.GothamBold
-RefreshRadarBtn.Text = "🔄 Scan Radar"
-RefreshRadarBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-RefreshRadarBtn.TextSize = 10
-RefreshRadarBtn.Parent = RadarCard
-Instance.new("UICorner", RefreshRadarBtn).CornerRadius = UDim.new(0, 5)
-
-local RadarCanvas = Instance.new("Frame")
-RadarCanvas.Size = UDim2.new(1, -20, 0, 90)
-RadarCanvas.Position = UDim2.new(0, 10, 0, 30)
-RadarCanvas.BackgroundColor3 = Color3.fromRGB(10, 14, 21)
-RadarCanvas.BorderSizePixel = 0
-RadarCanvas.ClipsDescendants = true
-RadarCanvas.Parent = RadarCard
-Instance.new("UICorner", RadarCanvas).CornerRadius = UDim.new(0, 6)
-
-refreshMiniRadar = function()
-    for _, ch in ipairs(RadarCanvas:GetChildren()) do
-        if ch:IsA("GuiObject") then ch:Destroy() end
-    end
-    local origin = HubExt.GetClipOrigin()
-    local range = math.max(tonumber(Config.AreaClipRadius) or 500, 150)
-
-    local centerDot = Instance.new("Frame")
-    centerDot.Size = UDim2.new(0, 8, 0, 8)
-    centerDot.AnchorPoint = Vector2.new(0.5, 0.5)
-    centerDot.Position = UDim2.new(0.5, 0, 0.5, 0)
-    centerDot.BackgroundColor3 = Color3.fromRGB(255, 215, 70)
-    centerDot.BorderSizePixel = 0
-    centerDot.Parent = RadarCanvas
-    Instance.new("UICorner", centerDot).CornerRadius = UDim.new(1, 0)
-
-    local plotted = 0
-    for _, obj in ipairs(workspace:GetChildren()) do
-        if obj:IsA("Model") or obj:IsA("BasePart") then
-            local pos: Vector3? = nil
-            if obj:IsA("BasePart") then
-                pos = obj.Position
-            else
-                local okP, cf = pcall(function() return obj:GetPivot() end)
-                if okP and typeof(cf) == "CFrame" then pos = cf.Position end
+    trackConn(ScanUniverseBtn.MouseButton1Click:Connect(function()
+        ScanUniverseBtn.Text = "⏳ Scanning..."
+        task.spawn(function()
+            local places = HubExt.ScanUniverseSubPlaces()
+            for _, ch in ipairs(UniverseScroll:GetChildren()) do
+                if ch:IsA("TextButton") then ch:Destroy() end
             end
-            if pos then
-                local dx = (pos.X - origin.X) / (range * 2)
-                local dz = (pos.Z - origin.Z) / (range * 2)
-                if math.abs(dx) <= 0.48 and math.abs(dz) <= 0.48 then
-                    plotted += 1
-                    local blip = Instance.new("Frame")
-                    blip.Size = UDim2.new(0, 5, 0, 5)
-                    blip.AnchorPoint = Vector2.new(0.5, 0.5)
-                    blip.Position = UDim2.new(0.5 + dx, 0, 0.5 + dz, 0)
-                    blip.BackgroundColor3 = obj:IsA("Model") and Color3.fromRGB(80, 225, 185) or Color3.fromRGB(120, 175, 245)
-                    blip.BorderSizePixel = 0
-                    blip.Parent = RadarCanvas
-                    Instance.new("UICorner", blip).CornerRadius = UDim.new(1, 0)
-                    if plotted >= 65 then break end
-                end
+            for idx, pl in ipairs(places) do
+                local pBtn = Instance.new("TextButton")
+                pBtn.LayoutOrder = idx
+                pBtn.Size = UDim2.new(1, -6, 0, 24)
+                pBtn.BackgroundColor3 = Color3.fromRGB(24, 30, 42)
+                pBtn.Font = Enum.Font.Gotham
+                pBtn.Text = string.format("  🚀 [%d] %s  (Klik Teleport & Auto-Copy)", pl.PlaceId, pl.Name)
+                pBtn.TextColor3 = Color3.fromRGB(175, 225, 255)
+                pBtn.TextSize = 10
+                pBtn.TextXAlignment = Enum.TextXAlignment.Left
+                pBtn.Parent = UniverseScroll
+                Instance.new("UICorner", pBtn).CornerRadius = UDim.new(0, 5)
+
+                trackConn(pBtn.MouseButton1Click:Connect(function()
+                    if pl.PlaceId > 0 and pl.PlaceId ~= game.PlaceId then
+                        Config.AutoCopyOnJoin = true
+                        Config.AutoRequeueTeleport = true
+                        saveConfig()
+                        registerTeleportPersistence()
+                        appendLog(string.format("Teleport ke Sub-Place %s (%d) + Auto-Copy aktif...", pl.Name, pl.PlaceId))
+                        pcall(function()
+                            TeleportService:Teleport(pl.PlaceId, LocalPlayer)
+                        end)
+                    else
+                        appendLog("Anda sudah berada di Place ini.")
+                    end
+                end))
             end
-        end
-    end
+            appendLog(string.format("Universe Crawler menemukan %d sub-place dalam game ini.", #places))
+            ScanUniverseBtn.Text = "🔎 Scan Sub-Places"
+        end)
+    end))
 end
 
-trackConn(RefreshRadarBtn.MouseButton1Click:Connect(function()
-    refreshMiniRadar()
-    if Config.ShowHologramClipper then
-        HubExt.UpdateHologramClipper(true)
+-- Interactive 2D Top-Down Mini-Radar Card
+do
+    local RadarCard = addSectionCard(PageProExt, 126)
+    local RadarHeader = Instance.new("TextLabel")
+    RadarHeader.Size = UDim2.new(0.66, -12, 0, 20)
+    RadarHeader.Position = UDim2.new(0, 10, 0, 6)
+    RadarHeader.BackgroundTransparency = 1
+    RadarHeader.Font = Enum.Font.GothamBold
+    RadarHeader.Text = "📡 Interactive 2D Top-Down Map Radar"
+    RadarHeader.TextColor3 = Color3.fromRGB(255, 222, 105)
+    RadarHeader.TextSize = 11
+    RadarHeader.TextXAlignment = Enum.TextXAlignment.Left
+    RadarHeader.Parent = RadarCard
+
+    local RefreshRadarBtn = Instance.new("TextButton")
+    RefreshRadarBtn.Size = UDim2.new(0.34, -10, 0, 20)
+    RefreshRadarBtn.Position = UDim2.new(0.66, 0, 0, 6)
+    RefreshRadarBtn.BackgroundColor3 = Color3.fromRGB(36, 98, 168)
+    RefreshRadarBtn.Font = Enum.Font.GothamBold
+    RefreshRadarBtn.Text = "🔄 Scan Radar"
+    RefreshRadarBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    RefreshRadarBtn.TextSize = 10
+    RefreshRadarBtn.Parent = RadarCard
+    Instance.new("UICorner", RefreshRadarBtn).CornerRadius = UDim.new(0, 5)
+
+    local RadarCanvas = Instance.new("Frame")
+    RadarCanvas.Size = UDim2.new(1, -20, 0, 90)
+    RadarCanvas.Position = UDim2.new(0, 10, 0, 30)
+    RadarCanvas.BackgroundColor3 = Color3.fromRGB(10, 14, 21)
+    RadarCanvas.BorderSizePixel = 0
+    RadarCanvas.ClipsDescendants = true
+    RadarCanvas.Parent = RadarCard
+    Instance.new("UICorner", RadarCanvas).CornerRadius = UDim.new(0, 6)
+
+    refreshMiniRadar = function()
+        for _, ch in ipairs(RadarCanvas:GetChildren()) do
+            if ch:IsA("GuiObject") then ch:Destroy() end
+        end
+        local origin = HubExt.GetClipOrigin()
+        local range = math.max(tonumber(Config.AreaClipRadius) or 500, 150)
+
+        local centerDot = Instance.new("Frame")
+        centerDot.Size = UDim2.new(0, 8, 0, 8)
+        centerDot.AnchorPoint = Vector2.new(0.5, 0.5)
+        centerDot.Position = UDim2.new(0.5, 0, 0.5, 0)
+        centerDot.BackgroundColor3 = Color3.fromRGB(255, 215, 70)
+        centerDot.BorderSizePixel = 0
+        centerDot.Parent = RadarCanvas
+        Instance.new("UICorner", centerDot).CornerRadius = UDim.new(1, 0)
+
+        local plotted = 0
+        for _, obj in ipairs(workspace:GetChildren()) do
+            if obj:IsA("Model") or obj:IsA("BasePart") then
+                local pos: Vector3? = nil
+                if obj:IsA("BasePart") then
+                    pos = obj.Position
+                else
+                    local okP, cf = pcall(function() return obj:GetPivot() end)
+                    if okP and typeof(cf) == "CFrame" then pos = cf.Position end
+                end
+                if pos then
+                    local dx = (pos.X - origin.X) / (range * 2)
+                    local dz = (pos.Z - origin.Z) / (range * 2)
+                    if math.abs(dx) <= 0.48 and math.abs(dz) <= 0.48 then
+                        plotted += 1
+                        local blip = Instance.new("Frame")
+                        blip.Size = UDim2.new(0, 5, 0, 5)
+                        blip.AnchorPoint = Vector2.new(0.5, 0.5)
+                        blip.Position = UDim2.new(0.5 + dx, 0, 0.5 + dz, 0)
+                        blip.BackgroundColor3 = obj:IsA("Model") and Color3.fromRGB(80, 225, 185) or Color3.fromRGB(120, 175, 245)
+                        blip.BorderSizePixel = 0
+                        blip.Parent = RadarCanvas
+                        Instance.new("UICorner", blip).CornerRadius = UDim.new(1, 0)
+                        if plotted >= 65 then break end
+                    end
+                end
+            end
+        end
     end
-    appendLog("2D Top-Down Radar diperbarui di sekitar posisi karakter.")
-end))
 
-local SpyCard = addSectionCard(PageProExt, 128)
-local SpyHeader = Instance.new("TextLabel")
-SpyHeader.Size = UDim2.new(0.36, -10, 0, 22)
-SpyHeader.Position = UDim2.new(0, 10, 0, 6)
-SpyHeader.BackgroundTransparency = 1
-SpyHeader.Font = Enum.Font.GothamBold
-SpyHeader.Text = "👻 Ghost Spy & Flow"
-SpyHeader.TextColor3 = Color3.fromRGB(255, 222, 105)
-SpyHeader.TextSize = 10
-SpyHeader.TextTruncate = Enum.TextTruncate.AtEnd
-SpyHeader.TextXAlignment = Enum.TextXAlignment.Left
-SpyHeader.Parent = SpyCard
+    trackConn(RefreshRadarBtn.MouseButton1Click:Connect(function()
+        refreshMiniRadar()
+        if Config.ShowHologramClipper then
+            HubExt.UpdateHologramClipper(true)
+        end
+        appendLog("2D Top-Down Radar diperbarui di sekitar posisi karakter.")
+    end))
+end
 
-local MapRemoteBtn = Instance.new("TextButton")
-MapRemoteBtn.Size = UDim2.new(0.20, -4, 0, 22)
-MapRemoteBtn.Position = UDim2.new(0.36, 0, 0, 6)
-MapRemoteBtn.BackgroundColor3 = Color3.fromRGB(36, 98, 168)
-MapRemoteBtn.Font = Enum.Font.GothamBold
-MapRemoteBtn.Text = "🗺 Flow"
-MapRemoteBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-MapRemoteBtn.TextSize = 10
-MapRemoteBtn.Parent = SpyCard
-Instance.new("UICorner", MapRemoteBtn).CornerRadius = UDim.new(0, 5)
+do
+    local SpyCard = addSectionCard(PageProExt, 128)
+    local SpyHeader = Instance.new("TextLabel")
+    SpyHeader.Size = UDim2.new(0.36, -10, 0, 22)
+    SpyHeader.Position = UDim2.new(0, 10, 0, 6)
+    SpyHeader.BackgroundTransparency = 1
+    SpyHeader.Font = Enum.Font.GothamBold
+    SpyHeader.Text = "👻 Ghost Spy & Flow"
+    SpyHeader.TextColor3 = Color3.fromRGB(255, 222, 105)
+    SpyHeader.TextSize = 10
+    SpyHeader.TextTruncate = Enum.TextTruncate.AtEnd
+    SpyHeader.TextXAlignment = Enum.TextXAlignment.Left
+    SpyHeader.Parent = SpyCard
 
-local CopySpyBtn = Instance.new("TextButton")
-CopySpyBtn.Size = UDim2.new(0.19, -4, 0, 22)
-CopySpyBtn.Position = UDim2.new(0.56, 2, 0, 6)
-CopySpyBtn.BackgroundColor3 = Color3.fromRGB(48, 56, 74)
-CopySpyBtn.Font = Enum.Font.GothamSemibold
-CopySpyBtn.Text = "📋 Log"
-CopySpyBtn.TextColor3 = Color3.fromRGB(210, 230, 255)
-CopySpyBtn.TextSize = 10
-CopySpyBtn.Parent = SpyCard
-Instance.new("UICorner", CopySpyBtn).CornerRadius = UDim.new(0, 5)
+    local MapRemoteBtn = Instance.new("TextButton")
+    MapRemoteBtn.Size = UDim2.new(0.20, -4, 0, 22)
+    MapRemoteBtn.Position = UDim2.new(0.36, 0, 0, 6)
+    MapRemoteBtn.BackgroundColor3 = Color3.fromRGB(36, 98, 168)
+    MapRemoteBtn.Font = Enum.Font.GothamBold
+    MapRemoteBtn.Text = "🗺 Flow"
+    MapRemoteBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    MapRemoteBtn.TextSize = 10
+    MapRemoteBtn.Parent = SpyCard
+    Instance.new("UICorner", MapRemoteBtn).CornerRadius = UDim.new(0, 5)
 
-local CopySnippetBtn = Instance.new("TextButton")
-CopySnippetBtn.Size = UDim2.new(0.25, -12, 0, 22)
-CopySnippetBtn.Position = UDim2.new(0.75, 4, 0, 6)
-CopySnippetBtn.BackgroundColor3 = Color3.fromRGB(46, 108, 68)
-CopySnippetBtn.Font = Enum.Font.GothamBold
-CopySnippetBtn.Text = "⚡ Snippet"
-CopySnippetBtn.TextColor3 = Color3.fromRGB(220, 255, 225)
-CopySnippetBtn.TextSize = 10
-CopySnippetBtn.Parent = SpyCard
-Instance.new("UICorner", CopySnippetBtn).CornerRadius = UDim.new(0, 5)
+    local CopySpyBtn = Instance.new("TextButton")
+    CopySpyBtn.Size = UDim2.new(0.19, -4, 0, 22)
+    CopySpyBtn.Position = UDim2.new(0.56, 2, 0, 6)
+    CopySpyBtn.BackgroundColor3 = Color3.fromRGB(48, 56, 74)
+    CopySpyBtn.Font = Enum.Font.GothamSemibold
+    CopySpyBtn.Text = "📋 Log"
+    CopySpyBtn.TextColor3 = Color3.fromRGB(210, 230, 255)
+    CopySpyBtn.TextSize = 10
+    CopySpyBtn.Parent = SpyCard
+    Instance.new("UICorner", CopySpyBtn).CornerRadius = UDim.new(0, 5)
 
-local SpyScroll = Instance.new("ScrollingFrame")
-SpyScroll.Size = UDim2.new(1, -20, 0, 90)
-SpyScroll.Position = UDim2.new(0, 10, 0, 32)
-SpyScroll.BackgroundColor3 = Color3.fromRGB(11, 14, 20)
-SpyScroll.BorderSizePixel = 0
-SpyScroll.ScrollBarThickness = 4
-SpyScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
-SpyScroll.AutomaticCanvasSize = Enum.AutomaticSize.XY
-SpyScroll.Parent = SpyCard
-Instance.new("UICorner", SpyScroll).CornerRadius = UDim.new(0, 6)
+    local CopySnippetBtn = Instance.new("TextButton")
+    CopySnippetBtn.Size = UDim2.new(0.25, -12, 0, 22)
+    CopySnippetBtn.Position = UDim2.new(0.75, 4, 0, 6)
+    CopySnippetBtn.BackgroundColor3 = Color3.fromRGB(46, 108, 68)
+    CopySnippetBtn.Font = Enum.Font.GothamBold
+    CopySnippetBtn.Text = "⚡ Snippet"
+    CopySnippetBtn.TextColor3 = Color3.fromRGB(220, 255, 225)
+    CopySnippetBtn.TextSize = 10
+    CopySnippetBtn.Parent = SpyCard
+    Instance.new("UICorner", CopySnippetBtn).CornerRadius = UDim.new(0, 5)
 
-local RemoteSpyBox = Instance.new("TextLabel")
-RemoteSpyBox.Size = UDim2.new(0, 0, 0, 0)
-RemoteSpyBox.AutomaticSize = Enum.AutomaticSize.XY
-RemoteSpyBox.BackgroundTransparency = 1
-RemoteSpyBox.Font = Enum.Font.Code
-RemoteSpyBox.Text = "[GhostSpy] Aktifkan toggle di atas untuk memantau RemoteEvent, atau klik 'Map Flow'."
-RemoteSpyBox.TextColor3 = Color3.fromRGB(175, 235, 195)
-RemoteSpyBox.TextSize = 10
-RemoteSpyBox.TextXAlignment = Enum.TextXAlignment.Left
-RemoteSpyBox.TextYAlignment = Enum.TextYAlignment.Top
-RemoteSpyBox.Parent = SpyScroll
-RemoteSpyBoxRef = RemoteSpyBox
+    local SpyScroll = Instance.new("ScrollingFrame")
+    SpyScroll.Size = UDim2.new(1, -20, 0, 90)
+    SpyScroll.Position = UDim2.new(0, 10, 0, 32)
+    SpyScroll.BackgroundColor3 = Color3.fromRGB(11, 14, 20)
+    SpyScroll.BorderSizePixel = 0
+    SpyScroll.ScrollBarThickness = 4
+    SpyScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+    SpyScroll.AutomaticCanvasSize = Enum.AutomaticSize.XY
+    SpyScroll.Parent = SpyCard
+    Instance.new("UICorner", SpyScroll).CornerRadius = UDim.new(0, 6)
 
-trackConn(MapRemoteBtn.MouseButton1Click:Connect(function()
-    if #State.ScriptCatalog == 0 then
-        scanAllScriptsInMap()
-    end
-    local flowText, remCount = HubExt.BuildRemoteFlowMap(State.ScriptCatalog)
-    RemoteSpyBox.Text = flowText
-    appendLog(string.format("Remote Flow Mapper selesai: %d RemoteEvent/Function dipetakan.", remCount))
-end))
+    local RemoteSpyBox = Instance.new("TextLabel")
+    RemoteSpyBox.Size = UDim2.new(0, 0, 0, 0)
+    RemoteSpyBox.AutomaticSize = Enum.AutomaticSize.XY
+    RemoteSpyBox.BackgroundTransparency = 1
+    RemoteSpyBox.Font = Enum.Font.Code
+    RemoteSpyBox.Text = "[GhostSpy] Aktifkan toggle di atas untuk memantau RemoteEvent, atau klik 'Map Flow'."
+    RemoteSpyBox.TextColor3 = Color3.fromRGB(175, 235, 195)
+    RemoteSpyBox.TextSize = 10
+    RemoteSpyBox.TextXAlignment = Enum.TextXAlignment.Left
+    RemoteSpyBox.TextYAlignment = Enum.TextYAlignment.Top
+    RemoteSpyBox.Parent = SpyScroll
+    RemoteSpyBoxRef = RemoteSpyBox
 
-trackConn(CopySpyBtn.MouseButton1Click:Connect(function()
-    if Env.setclipboard and #RemoteSpyBox.Text > 0 then
-        pcall(Env.setclipboard, RemoteSpyBox.Text)
-        appendLog("Log Remote Spy / Flow Map disalin ke clipboard!")
-        showToast("Log Ghost Spy disalin!", false)
-    end
-end))
+    trackConn(MapRemoteBtn.MouseButton1Click:Connect(function()
+        if #State.ScriptCatalog == 0 then
+            scanAllScriptsInMap()
+        end
+        local flowText, remCount = HubExt.BuildRemoteFlowMap(State.ScriptCatalog)
+        RemoteSpyBox.Text = flowText
+        appendLog(string.format("Remote Flow Mapper selesai: %d RemoteEvent/Function dipetakan.", remCount))
+    end))
 
-trackConn(CopySnippetBtn.MouseButton1Click:Connect(function()
-    if #State.LastSpySnippet == 0 then
-        appendLog("Belum ada traffic Remote yang tertangkap untuk dibuat snippet.")
-        showToast("Belum ada panggilan Remote!", true)
-        return
-    end
-    if Env.setclipboard then
-        pcall(Env.setclipboard, State.LastSpySnippet)
-        appendLog("Snippet FireServer/InvokeServer disalin ke clipboard!")
-        showToast("Snippet Remote disalin!", false)
-    else
-        appendLog("Executor tidak mendukung setclipboard().")
-        showToast("setclipboard tidak tersedia!", true)
-    end
-end))
+    trackConn(CopySpyBtn.MouseButton1Click:Connect(function()
+        if Env.setclipboard and #RemoteSpyBox.Text > 0 then
+            pcall(Env.setclipboard, RemoteSpyBox.Text)
+            appendLog("Log Remote Spy / Flow Map disalin ke clipboard!")
+            showToast("Log Ghost Spy disalin!", false)
+        end
+    end))
+
+    trackConn(CopySnippetBtn.MouseButton1Click:Connect(function()
+        if #State.LastSpySnippet == 0 then
+            appendLog("Belum ada traffic Remote yang tertangkap untuk dibuat snippet.")
+            showToast("Belum ada panggilan Remote!", true)
+            return
+        end
+        if Env.setclipboard then
+            pcall(Env.setclipboard, State.LastSpySnippet)
+            appendLog("Snippet FireServer/InvokeServer disalin ke clipboard!")
+            showToast("Snippet Remote disalin!", false)
+        else
+            appendLog("Executor tidak mendukung setclipboard().")
+            showToast("setclipboard tidak tersedia!", true)
+        end
+    end))
+end
 
 -- ================================================================================
 -- TAB 6: LOG & ROBLOX STUDIO FILE PATH
 -- ================================================================================
-local LogCard = addSectionCard(PageLogs, 250)
-LogBox = Instance.new("TextLabel")
-LogBox.Size = UDim2.new(1, -20, 1, -20)
-LogBox.Position = UDim2.new(0, 10, 0, 10)
-LogBox.BackgroundTransparency = 1
-LogBox.Font = Enum.Font.Code
-LogBox.Text = "[BimSakSin Hub APEX v9.0] Siap. Tekan RightShift atau ✕ untuk sembunyikan ke Floating Pill."
-LogBox.TextColor3 = Color3.fromRGB(215, 232, 210)
-LogBox.TextSize = 11
-LogBox.TextWrapped = true
-LogBox.TextXAlignment = Enum.TextXAlignment.Left
-LogBox.TextYAlignment = Enum.TextYAlignment.Top
-LogBox.Parent = LogCard
+do
+    local LogCard = addSectionCard(PageLogs, 250)
+    LogBox = Instance.new("TextLabel")
+    LogBox.Size = UDim2.new(1, -20, 1, -20)
+    LogBox.Position = UDim2.new(0, 10, 0, 10)
+    LogBox.BackgroundTransparency = 1
+    LogBox.Font = Enum.Font.Code
+    LogBox.Text = "[BimSakSin Hub APEX v9.0] Siap. Tekan RightShift atau ✕ untuk sembunyikan ke Floating Pill."
+    LogBox.TextColor3 = Color3.fromRGB(215, 232, 210)
+    LogBox.TextSize = 11
+    LogBox.TextWrapped = true
+    LogBox.TextXAlignment = Enum.TextXAlignment.Left
+    LogBox.TextYAlignment = Enum.TextYAlignment.Top
+    LogBox.Parent = LogCard
 
-local CopyPathBtn = Instance.new("TextButton")
-CopyPathBtn.Size = UDim2.new(1, 0, 0, 34)
-CopyPathBtn.BackgroundColor3 = Color3.fromRGB(44, 38, 24)
-CopyPathBtn.Font = Enum.Font.GothamSemibold
-CopyPathBtn.Text = "📋 Salin Lokasi File .RBXLX Studio ke Clipboard"
-CopyPathBtn.TextColor3 = Color3.fromRGB(255, 220, 105)
-CopyPathBtn.TextSize = 12
-CopyPathBtn.Parent = PageLogs
-Instance.new("UICorner", CopyPathBtn).CornerRadius = UDim.new(0, 8)
+    local CopyPathBtn = Instance.new("TextButton")
+    CopyPathBtn.Size = UDim2.new(1, 0, 0, 34)
+    CopyPathBtn.BackgroundColor3 = Color3.fromRGB(44, 38, 24)
+    CopyPathBtn.Font = Enum.Font.GothamSemibold
+    CopyPathBtn.Text = "📋 Salin Lokasi File .RBXLX Studio ke Clipboard"
+    CopyPathBtn.TextColor3 = Color3.fromRGB(255, 220, 105)
+    CopyPathBtn.TextSize = 12
+    CopyPathBtn.Parent = PageLogs
+    Instance.new("UICorner", CopyPathBtn).CornerRadius = UDim.new(0, 8)
 
-trackConn(CopyPathBtn.MouseButton1Click:Connect(function()
-    if Env.setclipboard then
-        pcall(Env.setclipboard, State.LastSavedFile)
-        appendLog("Path file Studio disalin: " .. State.LastSavedFile)
-        showToast("Path file disalin ke clipboard!", false)
-    else
-        appendLog("Lokasi file: " .. State.LastSavedFile)
-    end
-end))
+    trackConn(CopyPathBtn.MouseButton1Click:Connect(function()
+        if Env.setclipboard then
+            pcall(Env.setclipboard, State.LastSavedFile)
+            appendLog("Path file Studio disalin: " .. State.LastSavedFile)
+            showToast("Path file disalin ke clipboard!", false)
+        else
+            appendLog("Lokasi file: " .. State.LastSavedFile)
+        end
+    end))
+end
 
 -- ================================================================================
 -- 9. CORE TWO-PASS STUDIO .RBXLX & WHOLE-MAP SCRIPT ENGINE

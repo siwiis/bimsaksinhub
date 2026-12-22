@@ -396,7 +396,7 @@ local State = {
 }
 
 function HubFns.ensureFolders()
-    if Env.makefolder and Env.isfolder then
+    if Env.makefolder then
         pcall(function()
             local dirs = {
                 ROOT_FOLDER,
@@ -643,6 +643,12 @@ function HubFns.registerTeleportPersistence()
         task.wait(1.0)
         if typeof(isfile) == "function" and typeof(readfile) == "function" and typeof(loadstring) == "function" then
             local candidates = {
+                "BimSakSinHub/BimSakSin_Hub_RemoteCopy_v9.5_APEX_Pro_Complete_FINAL_AUDITED.lua",
+                "BimSakSin_Hub_RemoteCopy_v9.5_APEX_Pro_Complete_FINAL_AUDITED.lua",
+                "BimSakSinHub/BimSakSin_Hub_RemoteCopy_v9.5_APEX_Pro_Complete_FIXED_FINAL.lua",
+                "BimSakSin_Hub_RemoteCopy_v9.5_APEX_Pro_Complete_FIXED_FINAL.lua",
+                "BimSakSinHub/BimSakSin_Hub_RemoteCopy_v9.5_APEX_Pro_Complete_FIXED_FINAL.lua.txt",
+                "BimSakSin_Hub_RemoteCopy_v9.5_APEX_Pro_Complete_FIXED_FINAL.lua.txt",
                 "BimSakSinHub/BimSakSin_Hub_RemoteCopy_v9.5_APEX_Pro_Complete.lua",
                 "BimSakSin_Hub_RemoteCopy_v9.5_APEX_Pro_Complete.lua",
                 "BimSakSinHub/BimSakSin_Hub_RemoteCopy_v9.5_APEX_Pro_Fixed.lua",
@@ -2973,8 +2979,11 @@ function HubExt.TrySerializeHollowCSGUnion(inst, xmlBuf, nextRefFn, refMap)
             SpotLight = true, SurfaceLight = true, WeldConstraint = true, Highlight = true,
         }
         for _, child in ipairs(kids) do
-            if preserveClasses[child.ClassName] then
-                table.insert(childTransferXml, child)
+            if typeof(child) == "Instance" then
+                local okC, cCls = pcall(function() return child.ClassName end)
+                if okC and preserveClasses[cCls] then
+                    table.insert(childTransferXml, child)
+                end
             end
         end
     end
@@ -2993,11 +3002,24 @@ function HubExt.TrySerializeHollowCSGUnion(inst, xmlBuf, nextRefFn, refMap)
                     -- Attach preserved child items onto the first solid segment
                     local stripped = partXml:sub(1, #partXml - 7) -- strip trailing </Item>
                     table.insert(xmlBuf, stripped)
-                    for _, cInst in ipairs(childTransferXml) do
-                        local cRef = nextRefFn()
-                        table.insert(xmlBuf, string.format('<Item class="%s" referent="%s">', HubSer.escapeXml(cInst.ClassName), cRef))
+                    local function writeTransferChild(cInst, depth)
+                        if depth > 8 or typeof(cInst) ~= "Instance" or HubFns.isHubInternal(cInst) then return end
+                        local okCls, cCls = pcall(function() return cInst.ClassName end)
+                        if not okCls or not HubSer.SUPPORTED_CLASSES[cCls] then return end
+                        local cRef = (refMap and refMap[cInst]) or nextRefFn()
+                        if refMap and not refMap[cInst] then refMap[cInst] = cRef end
+                        table.insert(xmlBuf, string.format('<Item class="%s" referent="%s">', HubSer.escapeXml(cCls), cRef))
                         table.insert(xmlBuf, HubSer.serializeSingleInstanceProperties(cInst, refMap or {}))
+                        local okSub, subKids = pcall(function() return cInst:GetChildren() end)
+                        if okSub and type(subKids) == "table" then
+                            for _, sub in ipairs(subKids) do
+                                writeTransferChild(sub, depth + 1)
+                            end
+                        end
                         table.insert(xmlBuf, '</Item>')
+                    end
+                    for _, cInst in ipairs(childTransferXml) do
+                        writeTransferChild(cInst, 0)
                     end
                     table.insert(xmlBuf, '</Item>')
                 else
@@ -3693,7 +3715,8 @@ function HubExt.EnsureUnifiedRemoteHook()
                         if typeof(v) == "string" then
                             table.insert(argsParts, string.format("%q", (#v > 28) and (v:sub(1, 25) .. "...") or v))
                         elseif typeof(v) == "Instance" then
-                            table.insert(argsParts, v.Name)
+                            local okN, instNm = pcall(function() return v.Name end)
+                            table.insert(argsParts, okN and tostring(instNm) or "Instance")
                         else
                             table.insert(argsParts, tostring(v):sub(1, 24))
                         end
@@ -3769,7 +3792,11 @@ function HubExt.ExportRemoteSpyLogs()
         SchemaSamples = State.RemoteSchemaSamples,
     }
     if Env.writefile then
-        local ok = pcall(Env.writefile, path, HttpService:JSONEncode(payload))
+        local okEnc, encoded = pcall(function() return HttpService:JSONEncode(payload) end)
+        if not okEnc or type(encoded) ~= "string" then
+            return false, "Gagal encode JSON Spy Log: " .. tostring(encoded)
+        end
+        local ok = pcall(Env.writefile, path, encoded)
         if ok then
             State.LastSavedFile = path
             return true, path
@@ -3842,16 +3869,21 @@ function HubExt.HarvestMapAssets(placeName)
     State.HarvestedAssetsCount = uniqueCount
     if Env.writefile then
         local outPath = string.format("%s/Assets_%s_%s.json", DUMP_FOLDER, placeName, os.date("%Y%m%d_%H%M%S"))
-        pcall(Env.writefile, outPath, HttpService:JSONEncode({
-            PlaceId = game.PlaceId,
-            TotalUniqueAssets = uniqueCount,
-            CountsByCategory = {
-                Mesh = #groups.Mesh, PBR = #groups.PBR, UIImage = #groups.UIImage,
-                Sound = #groups.Sound, Animation = #groups.Animation, VFX = #groups.VFX,
-            },
-            Groups = groups,
-            UsageCounts = usage,
-        }))
+        local okEnc, encoded = pcall(function()
+            return HttpService:JSONEncode({
+                PlaceId = game.PlaceId,
+                TotalUniqueAssets = uniqueCount,
+                CountsByCategory = {
+                    Mesh = #groups.Mesh, PBR = #groups.PBR, UIImage = #groups.UIImage,
+                    Sound = #groups.Sound, Animation = #groups.Animation, VFX = #groups.VFX,
+                },
+                Groups = groups,
+                UsageCounts = usage,
+            })
+        end)
+        if okEnc and type(encoded) == "string" then
+            pcall(Env.writefile, outPath, encoded)
+        end
     end
     return uniqueCount
 end
@@ -3962,7 +3994,9 @@ function HubExt.UpdateSelectedHighlight(targetInst)
         hl.Parent = HubUI.ScreenGui or CoreGui
         State.HoverHighlight = hl
     end
-    State.HoverHighlight.Adornee = targetInst
+    if State.HoverHighlight then
+        pcall(function() State.HoverHighlight.Adornee = targetInst end)
+    end
 end
 
 function HubExt.SetSelectionMode(enable)
@@ -4441,11 +4475,15 @@ function HubNet.SendDiscordSummary(customTitle, customBody)
             },
         },
     }
+    local okEnc, encodedBody = pcall(function() return HttpService:JSONEncode(payload) end)
+    if not okEnc or type(encodedBody) ~= "string" then
+        return false, "Gagal encode payload Discord: " .. tostring(encodedBody)
+    end
     local ok, resp = pcall(Env.request, {
         Url = url,
         Method = "POST",
         Headers = { ["Content-Type"] = "application/json" },
-        Body = HttpService:JSONEncode(payload),
+        Body = encodedBody,
     })
     if ok and type(resp) == "table" and ((resp.StatusCode or 0) >= 200 and (resp.StatusCode or 0) < 300) then
         return true, "Webhook terkirim (HTTP " .. tostring(resp.StatusCode) .. ")"
@@ -4938,35 +4976,40 @@ function HubSer.propToken(name, val)
     local v = (typeof(val) == "EnumItem") and val.Value or (tonumber(val) or 0)
     return string.format('<token name="%s">%d</token>', name, math.floor(v))
 end
+local function finXmlNum(v)
+    local n = tonumber(v) or 0
+    if n ~= n or n == math.huge or n == -math.huge then return 0 end
+    return n
+end
 function HubSer.propColor3(name, c)
-    return string.format('<Color3 name="%s"><R>%.5f</R><G>%.5f</G><B>%.5f</B></Color3>', name, c.R, c.G, c.B)
+    return string.format('<Color3 name="%s"><R>%.5f</R><G>%.5f</G><B>%.5f</B></Color3>', name, finXmlNum(c.R), finXmlNum(c.G), finXmlNum(c.B))
 end
 function HubSer.propVector2(name, v)
-    return string.format('<Vector2 name="%s"><X>%.5f</X><Y>%.5f</Y></Vector2>', name, v.X, v.Y)
+    return string.format('<Vector2 name="%s"><X>%.5f</X><Y>%.5f</Y></Vector2>', name, finXmlNum(v.X), finXmlNum(v.Y))
 end
 function HubSer.propVector3(name, v)
-    return string.format('<Vector3 name="%s"><X>%.5f</X><Y>%.5f</Y><Z>%.5f</Z></Vector3>', name, v.X, v.Y, v.Z)
+    return string.format('<Vector3 name="%s"><X>%.5f</X><Y>%.5f</Y><Z>%.5f</Z></Vector3>', name, finXmlNum(v.X), finXmlNum(v.Y), finXmlNum(v.Z))
 end
 function HubSer.propUDim(name, u)
-    return string.format('<UDim name="%s"><S>%.5f</S><O>%d</O></UDim>', name, u.Scale, math.floor(u.Offset))
+    return string.format('<UDim name="%s"><S>%.5f</S><O>%d</O></UDim>', name, finXmlNum(u.Scale), math.floor(finXmlNum(u.Offset)))
 end
 function HubSer.propUDim2(name, u)
-    return string.format('<UDim2 name="%s"><XS>%.5f</XS><XO>%d</XO><YS>%.5f</YS><YO>%d</YO></UDim2>', name, u.X.Scale, math.floor(u.X.Offset), u.Y.Scale, math.floor(u.Y.Offset))
+    return string.format('<UDim2 name="%s"><XS>%.5f</XS><XO>%d</XO><YS>%.5f</YS><YO>%d</YO></UDim2>', name, finXmlNum(u.X.Scale), math.floor(finXmlNum(u.X.Offset)), finXmlNum(u.Y.Scale), math.floor(finXmlNum(u.Y.Offset)))
 end
 function HubSer.propRect2D(name, r)
-    return string.format('<Rect2D name="%s"><min><X>%.4f</X><Y>%.4f</Y></min><max><X>%.4f</X><Y>%.4f</Y></max></Rect2D>', name, r.Min.X, r.Min.Y, r.Max.X, r.Max.Y)
+    return string.format('<Rect2D name="%s"><min><X>%.4f</X><Y>%.4f</Y></min><max><X>%.4f</X><Y>%.4f</Y></max></Rect2D>', name, finXmlNum(r.Min.X), finXmlNum(r.Min.Y), finXmlNum(r.Max.X), finXmlNum(r.Max.Y))
 end
 function HubSer.propNumberRange(name, nr)
-    return string.format('<NumberRange name="%s">%.5f %.5f </NumberRange>', name, nr.Min, nr.Max)
+    return string.format('<NumberRange name="%s">%.5f %.5f </NumberRange>', name, finXmlNum(nr.Min), finXmlNum(nr.Max))
 end
 function HubSer.propBrickColor(name, bc)
-    return string.format('<int name="%s">%d</int>', name, bc.Number)
+    return string.format('<int name="%s">%d</int>', name, math.floor(finXmlNum(bc.Number)))
 end
 function HubSer.propCFrame(name, cf)
     local x, y, z, r00, r01, r02, r10, r11, r12, r20, r21, r22 = cf:GetComponents()
     return string.format(
         '<CoordinateFrame name="%s"><X>%.5f</X><Y>%.5f</Y><Z>%.5f</Z><R00>%.6f</R00><R01>%.6f</R01><R02>%.6f</R02><R10>%.6f</R10><R11>%.6f</R11><R12>%.6f</R12><R20>%.6f</R20><R21>%.6f</R21><R22>%.6f</R22></CoordinateFrame>',
-        name, x, y, z, r00, r01, r02, r10, r11, r12, r20, r21, r22
+        name, finXmlNum(x), finXmlNum(y), finXmlNum(z), finXmlNum(r00), finXmlNum(r01), finXmlNum(r02), finXmlNum(r10), finXmlNum(r11), finXmlNum(r12), finXmlNum(r20), finXmlNum(r21), finXmlNum(r22)
     )
 end
 function HubSer.propRay(name, ray)
@@ -4985,14 +5028,14 @@ end
 function HubSer.propColorSequence(name, cs)
     local parts = {}
     for _, kp in ipairs(cs.Keypoints) do
-        table.insert(parts, string.format("%.4f %.4f %.4f %.4f 0 ", kp.Time, kp.Value.R, kp.Value.G, kp.Value.B))
+        table.insert(parts, string.format("%.4f %.4f %.4f %.4f 0 ", finXmlNum(kp.Time), finXmlNum(kp.Value.R), finXmlNum(kp.Value.G), finXmlNum(kp.Value.B)))
     end
     return string.format('<ColorSequence name="%s">%s</ColorSequence>', name, table.concat(parts))
 end
 function HubSer.propNumberSequence(name, ns)
     local parts = {}
     for _, kp in ipairs(ns.Keypoints) do
-        table.insert(parts, string.format("%.4f %.4f %.4f ", kp.Time, kp.Value, kp.Envelope))
+        table.insert(parts, string.format("%.4f %.4f %.4f ", finXmlNum(kp.Time), finXmlNum(kp.Value), finXmlNum(kp.Envelope)))
     end
     return string.format('<NumberSequence name="%s">%s</NumberSequence>', name, table.concat(parts))
 end
@@ -5057,18 +5100,24 @@ function HubSer.getUnlockedScriptSource(inst)
         end
         return formatted
     end
+    local safeNm, safeCls, safeOrigin = "Script", "Script", "Map"
+    pcall(function() safeNm = inst.Name end)
+    pcall(function() safeCls = inst.ClassName end)
+    pcall(function() safeOrigin = (inst.Parent and inst.Parent.Name) or "Map" end)
     if Config.AIBytecodeReconstruction then
         local dummyEntry = {
             Instance = inst,
-            Name = inst.Name,
-            ClassName = inst.ClassName,
+            Name = safeNm,
+            ClassName = safeCls,
             FullPath = HubFns.formatInstancePath(inst),
-            OriginCategory = (inst.Parent and inst.Parent.Name) or "Map",
+            OriginCategory = safeOrigin,
         }
-        local reconstructed = AICore.ReconstructFromVM(dummyEntry)
-        return reconstructed
+        local okRec, reconstructed = pcall(AICore.ReconstructFromVM, dummyEntry)
+        if okRec and type(reconstructed) == "string" then
+            return reconstructed
+        end
     end
-    return "-- [BimSakSin] Bytecode protected / server-side script: " .. inst.Name
+    return "-- [BimSakSin] Bytecode protected / server-side script: " .. tostring(safeNm)
 end
 
 -- Per-property safe helper so one unsupported property never truncates the rest of a class/constraint!
@@ -5094,7 +5143,10 @@ function HubSer.serializeSingleInstanceProperties(inst, refMap)
         end
     end
 
-    push(HubSer.propString("Name", inst.Name))
+    local okInstNm, instNm = pcall(function() return inst.Name end)
+    local okInstCls, cls = pcall(function() return inst.ClassName end)
+    cls = okInstCls and tostring(cls) or "Instance"
+    push(HubSer.propString("Name", (okInstNm and instNm ~= nil) and instNm or cls))
 
     if Config.SerializeAttributesAndTags then
         local attrB64 = HubBin.serializeAttributesBinary(inst)
@@ -5106,8 +5158,6 @@ function HubSer.serializeSingleInstanceProperties(inst, refMap)
             push(string.format('<BinaryString name="Tags">%s</BinaryString>', tagsB64))
         end
     end
-
-    local cls = inst.ClassName
     if inst:IsA("BasePart") then
         safeProp(function() return HubSer.propBool("Anchored", Config.ForceAnchorStaticParts and true or inst.Anchored) end)
         safeProp(function() return HubSer.propBool("CanCollide", inst.CanCollide) end)
@@ -5893,12 +5943,16 @@ function HubSer.createSafeXmlWriter(filePathOrOpts, useStreaming)
         if not firstChunk and readFileFn and writeFileFn then
             -- Never overwrite early chunks blindly if appendfile failed! Merge prefix + tail safely.
             local okR, prefix = pcall(readFileFn, filePath)
-            if okR and type(prefix) == "string" then
+            if okR and type(prefix) == "string" and (writtenBytes == 0 or #prefix > 0) then
                 local merged = prefix .. fullTail
                 local okW = pcall(writeFileFn, filePath, merged)
                 if okW then
                     stats.storageMode = "merged_recovery"
                     stats.writtenBytes = #merged
+                    stats.pendingBytes = 0
+                    tblClear(xml)
+                    cachedPendingBytes = 0
+                    cachedXmlCount = 0
                     if not isMock then State.TotalBytes = #merged end
                     cachedResult = { true, finalPath, #merged, stats }
                     return true, finalPath, #merged, stats
@@ -5991,8 +6045,8 @@ function HubSer.serializeTreeWithWriter(writer, rootInst, refMap, refCounterBox,
         if typeof(inst) ~= "Instance" or HubFns.isHubInternal(inst) then return end
         if skipPlayerChars and HubFns.isPlayerCharacterDescendant(inst) then return end
 
-        local cls = inst.ClassName
-        if not HubSer.SUPPORTED_CLASSES[cls] then return end
+        local okCls, cls = pcall(function() return inst.ClassName end)
+        if not okCls or not HubSer.SUPPORTED_CLASSES[cls] then return end
         if inst:IsA("BasePart") then
             if not HubExt.IsPartInsideClip(inst) then
                 State.ClippedOutParts = State.ClippedOutParts + 1
@@ -6280,7 +6334,7 @@ function HubSer.runFullStudioCopy(onProgress)
             end)
         end
 
-        return savedOk, savedTarget, string.format("%.2f MB | %s", writtenBytes / (1024 * 1024), note)
+        return savedOk, savedTarget, string.format("%.2f MB | %s", (tonumber(writtenBytes) or 0) / (1024 * 1024), note)
     end, safeTraceback)
 
     HubFns.releaseLock("FullStudioCopy")
@@ -7109,7 +7163,7 @@ function HubUI.makeSlider(parent, label, configKey, minVal, maxVal, stepVal)
     sync()
     HubUI.SliderRefreshers[configKey] = sync
 
-    local function applyX(screenX)
+    local function applyX(screenX, saveNow)
         local absPos = bar.AbsolutePosition.X
         local absSz = math.max(1, bar.AbsoluteSize.X)
         local frac = math.clamp((screenX - absPos) / absSz, 0, 1)
@@ -7118,23 +7172,26 @@ function HubUI.makeSlider(parent, label, configKey, minVal, maxVal, stepVal)
         snapped = math.clamp(snapped, minVal, maxVal)
         Config[configKey] = snapped
         sync()
-        HubFns.saveConfig()
+        if saveNow then
+            HubFns.saveConfig()
+        end
     end
 
     bar.InputBegan:Connect(function(inp)
         if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
             dragging = true
-            applyX(inp.Position.X)
+            applyX(inp.Position.X, false)
         end
     end)
     HubFns.trackConn(UserInputService.InputChanged:Connect(function(inp)
         if dragging and (inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch) then
-            applyX(inp.Position.X)
+            applyX(inp.Position.X, false)
         end
     end))
     HubFns.trackConn(UserInputService.InputEnded:Connect(function(inp)
-        if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+        if dragging and (inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch) then
             dragging = false
+            HubFns.saveConfig()
         end
     end))
     return box
@@ -7575,8 +7632,16 @@ function HubUI.createShell()
     HubFns.trackConn(UserInputService.InputBegan:Connect(function(inp, gp)
         if State.IsBindingHotkey then
             if inp.UserInputType == Enum.UserInputType.Keyboard then
-                Config.ToggleHotkey = inp.KeyCode.Name
+                if inp.KeyCode == Enum.KeyCode.Unknown then return end
                 State.IsBindingHotkey = false
+                if inp.KeyCode == Enum.KeyCode.Escape then
+                    if HubUI.HotkeyBtn then
+                        HubUI.HotkeyBtn.Text = "⌨️ Toggle Hotkey: " .. tostring(Config.ToggleHotkey)
+                    end
+                    HubFns.showToast("Binding hotkey dibatalkan", false)
+                    return
+                end
+                Config.ToggleHotkey = inp.KeyCode.Name
                 HubFns.saveConfig()
                 if HubUI.HotkeyBtn then
                     HubUI.HotkeyBtn.Text = "⌨️ Toggle Hotkey: " .. Config.ToggleHotkey
@@ -7758,7 +7823,8 @@ function HubUI.buildTabAIScripts()
     local function showEntry(entry, forceMethod)
         State.SelectedScriptEntry = entry
         local src, rep = AICore.OpenScript(entry, forceMethod)
-        reportLbl.Text = rep
+        src = (type(src) == "string") and src or tostring(src or "")
+        reportLbl.Text = tostring(rep or "")
         codeBox.Text = (#src > 18000) and (src:sub(1, 18000) .. "\n-- [Truncated preview; klik Copy/Save untuk file penuh]") or src
     end
 
@@ -8004,13 +8070,13 @@ function HubUI.buildTabExplorer()
     local inspectorLbl = HubUI.makeLabel(expCard, "Klik satu node untuk inspeksi Attributes & Tags.", THEME.Muted, 10)
     local actRow = HubUI.makeRow(expCard, 26)
     local cpPathBtn = HubUI.makeButton(actRow, "📋 Copy Path", THEME.Btn, 26)
-    cpPathBtn.Size = UDim2.new(0.25, -4, 1, 0)
+    cpPathBtn.Size = UDim2.new(0.25, -4.5, 1, 0)
     local tpNodeBtn = HubUI.makeButton(actRow, "🌀 TP Here", Color3.fromRGB(72, 85, 165), 26)
-    tpNodeBtn.Size = UDim2.new(0.25, -4, 1, 0)
+    tpNodeBtn.Size = UDim2.new(0.25, -4.5, 1, 0)
     local clipNodeBtn = HubUI.makeButton(actRow, "📍 Set Clip", THEME.Btn, 26)
-    clipNodeBtn.Size = UDim2.new(0.25, -4, 1, 0)
+    clipNodeBtn.Size = UDim2.new(0.25, -4.5, 1, 0)
     local expNodeBtn = HubUI.makeButton(actRow, "💾 .rbxmx", Color3.fromRGB(52, 128, 92), 26)
-    expNodeBtn.Size = UDim2.new(0.25, -4, 1, 0)
+    expNodeBtn.Size = UDim2.new(0.25, -4.5, 1, 0)
 
     local function inspectNode(inst)
         State.ExplorerSelectedNode = inst
@@ -8257,364 +8323,481 @@ function HubUI.buildTabScope()
     HubUI.makeToggle(gCard, "Disable Reconstructed Scripts in Studio", "DisableReconstructedScripts")
     HubUI.makeToggle(gCard, "Use Disk Streaming Flush (Tag-Balance Guarded)", "UseDiskStreamFlush")
     HubUI.makeToggle(gCard, "Inject Post-Import Fixer Script", "InjectPostImportFixer")
-    HubUI.makeToggle(gCard, "Capture Live NPC Animations", "CaptureLiveAnimations")
-    HubUI.makeToggle(gCard, "Capture Motion & Ambient Loops", "CaptureMotionLoops")
-    HubUI.makeToggle(gCard, "Embed Biome & Camera Snapshots", "EmbedBiomeSnapshots")
-    HubUI.makeToggle(gCard, "Harvest Asset Manifest (JSON)", "HarvestAssetManifest")
-    HubUI.makeToggle(gCard, "Auto-Wire Gameplay Patterns", "AutoWireGameplayPatterns")
-    HubUI.makeToggle(gCard, "Prefer Native saveinstance()", "PreferNativeSaveInstance")
     HubUI.makeToggle(gCard, "Export Summary Report (_REPORT.txt)", "ExportSummaryReport")
 end
 
--- TAB 5: PRO, GHOST REMOTE SPY, HTTP SYNC & UNIVERSE CRAWLER
+-- TAB 5: PRO, SPY, GRAPH, LOADSTRING LOGGER & WEBHOOK/LOCALHOST SYNC
 function HubUI.buildTabProExt()
     local page = HubUI.TabPages.ProExt
 
-    local clipCard = HubUI.makeCard(page, "🌐 Area Clipper & Chunk-Sweeper", 1)
-    HubUI.makeToggle(clipCard, "Gunakan Area Clipper (Batas Radius)", "UseAreaClipper")
-    HubUI.makeSlider(clipCard, "Area Clip Radius (studs)", "AreaClipRadius", 100, 2000, 50)
-    HubUI.makeToggle(clipCard, "Tampilkan Hologram Sphere Clipper", "ShowHologramClipper", function()
-        HubExt.UpdateHologramClipper()
+    -- Profiles, Area Clipper & Hierarchy-Preserving Delta
+    local pCard = HubUI.makeCard(page, "⚡ Export Profile, Area Clipper & Hierarchy Delta", 1)
+    local profiles = { "FullStudio", "MapOnly", "ScriptsOnly", "FastLowRAM" }
+    local profBtn = HubUI.makeButton(pCard, "📦 Export Profile: " .. tostring(Config.ExportProfile), Color3.fromRGB(76, 56, 132), 28)
+    HubUI.ProfileBtn = profBtn
+    profBtn.MouseButton1Click:Connect(function()
+        local idx = 1
+        for i, p in ipairs(profiles) do if p == Config.ExportProfile then idx = i break end end
+        local nxt = profiles[(idx % #profiles) + 1]
+        Config.ExportProfile = nxt
+        if nxt == "FullStudio" then
+            Config.IncludeWorkspace, Config.ExtractScripts, Config.ConvertTerrainGreedyMesh, Config.IncludeLighting = true, true, true, true
+            Config.SmartCSGRaycastSplit, Config.AutoChunkSweep = true, true
+        elseif nxt == "MapOnly" then
+            Config.IncludeWorkspace, Config.ExtractScripts, Config.ConvertTerrainGreedyMesh = true, false, true
+        elseif nxt == "ScriptsOnly" then
+            Config.ExtractScripts, Config.ConvertTerrainGreedyMesh, Config.IncludeWorkspace = true, false, false
+        elseif nxt == "FastLowRAM" then
+            Config.IncludeWorkspace, Config.ConvertTerrainGreedyMesh, Config.SmartCSGRaycastSplit, Config.AutoChunkSweep = true, false, false, false
+        end
+        HubFns.saveConfig()
+        HubFns.refreshAllConfigWidgets()
+        HubFns.showToast("Profile: " .. nxt, false)
     end)
-    HubUI.makeToggle(clipCard, "Auto Chunk-Sweeper saat Full Copy", "AutoChunkSweep")
-    local clipRow = HubUI.makeRow(clipCard, 28)
-    local sweepBtn = HubUI.makeButton(clipRow, "🧹 Sweep Chunks", Color3.fromRGB(76, 62, 168), 28)
-    sweepBtn.Size = UDim2.new(0.5, -3, 1, 0)
-    local snapBtn = HubUI.makeButton(clipRow, "📸 Base Snapshot", Color3.fromRGB(52, 118, 92), 28)
+
+    HubUI.makeToggle(pCard, "Use Area Clipper Dome (Frozen during Export)", "UseAreaClipper")
+    HubUI.makeToggle(pCard, "Show 3D Hologram Clipper Sphere", "ShowHologramClipper", function() HubExt.UpdateHologramClipper() end)
+    HubUI.makeSlider(pCard, "Area Clip Radius (studs)", "AreaClipRadius", 100, 2500, 50)
+    HubUI.makeSlider(pCard, "Frame Budget (ms)", "FrameBudgetMs", 2, 12, 1)
+    local dRow = HubUI.makeRow(pCard, 28)
+    local snapBtn = HubUI.makeButton(dRow, "📸 Base Snapshot", THEME.Btn, 28)
     snapBtn.Size = UDim2.new(0.5, -3, 1, 0)
-    sweepBtn.MouseButton1Click:Connect(function()
-        if not HubFns.tryAcquireLock("ChunkSweep") then return end
+    local deltaBtn = HubUI.makeButton(dRow, "📤 Export Delta (Hierarki)", Color3.fromRGB(64, 118, 165), 28)
+    deltaBtn.Size = UDim2.new(0.5, -3, 1, 0)
+    snapBtn.MouseButton1Click:Connect(function()
         task.spawn(function()
-            local ok, msg = HubExt.RunAutonomousChunkSweep(HubFns.setProgressUI)
-            HubFns.releaseLock("ChunkSweep")
-            HubFns.appendLog(tostring(msg), ok and "INFO" or "WARN")
-            HubFns.showToast(tostring(msg):sub(1, 36), not ok)
+            local c = HubExt.CaptureBaseSnapshot()
+            HubFns.appendLog("Base Snapshot tersimpan: " .. c .. " objek (tanpa karakter player)", "INFO")
+            HubFns.showToast("Snapshot: " .. c, false)
         end)
     end)
-    snapBtn.MouseButton1Click:Connect(function()
-        local count = HubExt.CaptureBaseSnapshot()
-        HubFns.appendLog("Base Snapshot tersimpan: " .. tostring(count) .. " objek", "INFO")
-        HubFns.showToast("Snapshot: " .. tostring(count) .. " objek", false)
+    deltaBtn.MouseButton1Click:Connect(function()
+        task.spawn(function()
+            local ok, msg = HubSer.exportDeltaHierarchyRBXMX()
+            HubFns.appendLog("Delta Export: " .. tostring(msg), ok and "INFO" or "WARN")
+            HubFns.showToast(ok and "Delta tersimpan!" or tostring(msg):sub(1, 32), not ok)
+        end)
     end)
 
-    local spyCard = HubUI.makeCard(page, "🕵️ Ghost Remote Spy & Synthesized Server", 2)
-    HubUI.makeToggle(spyCard, "Aktifkan Ghost Remote Spy", "GhostRemoteSpy", function(on)
+    -- Ghost Remote Spy (with Pause, Mute List, Filter & Export!)
+    local spyCard = HubUI.makeCard(page, "🕵️ Ghost Remote Spy (Pause / Mute / Export)", 2)
+    HubUI.makeToggle(spyCard, "Enable Ghost Remote Spy (__namecall)", "GhostRemoteSpy", function(on)
         if on then HubExt.EnsureUnifiedRemoteHook() end
     end)
-    HubUI.makeToggle(spyCard, "Synthesize Server Scripts dari Traffic", "SynthesizeServerScripts", function(on)
+    HubUI.makeToggle(spyCard, "Enable CloneShield (Anti-Kick/Teleport)", "EnableCloneShield", function(on)
         if on then HubExt.EnsureUnifiedRemoteHook() end
     end)
-    HubUI.makeToggle(spyCard, "Record RemoteFunction Return Values", "RecordRemoteReturns", function(on)
-        if on then HubExt.EnsureUnifiedRemoteHook() end
-    end)
-    HubUI.makeToggle(spyCard, "Capture Runtime loadstring() (Opt-In)", "CaptureRuntimeLoadstring", function(on)
-        local ok, msg = HubExt.SetLoadstringLogger(on)
-        HubFns.appendLog(tostring(msg), ok and "INFO" or "WARN")
-        HubFns.showToast(tostring(msg):sub(1, 36), not ok)
-    end)
-    local spyRow = HubUI.makeRow(spyCard, 28)
-    local pauseBtn = HubUI.makeButton(spyRow, "⏸ Pause Spy", THEME.Btn, 28)
-    pauseBtn.Size = UDim2.new(0.33, -4, 1, 0)
-    local expSpyBtn = HubUI.makeButton(spyRow, "💾 Export JSON", Color3.fromRGB(52, 118, 92), 28)
-    expSpyBtn.Size = UDim2.new(0.33, -4, 1, 0)
-    local graphBtn = HubUI.makeButton(spyRow, "🕸️ Req Graph", Color3.fromRGB(115, 62, 195), 28)
-    graphBtn.Size = UDim2.new(0.34, -4, 1, 0)
+    local spyCtrl = HubUI.makeRow(spyCard, 26)
+    local pauseBtn = HubUI.makeButton(spyCtrl, "⏸ Pause", THEME.Btn, 26)
+    pauseBtn.Size = UDim2.new(0.25, -4.5, 1, 0)
+    local clrSpyBtn = HubUI.makeButton(spyCtrl, "🧹 Clear", THEME.Btn, 26)
+    clrSpyBtn.Size = UDim2.new(0.25, -4.5, 1, 0)
+    local expSpyBtn = HubUI.makeButton(spyCtrl, "💾 Export", Color3.fromRGB(52, 128, 92), 26)
+    expSpyBtn.Size = UDim2.new(0.25, -4.5, 1, 0)
+    local graphBtn = HubUI.makeButton(spyCtrl, "🕸 Graph", Color3.fromRGB(98, 66, 178), 26)
+    graphBtn.Size = UDim2.new(0.25, -4.5, 1, 0)
+    local muteBox = HubUI.makeTextBox(spyCard, "Nama remote untuk Mute/Unmute (Enter)...", "", 24)
+    local spyPreview = HubUI.makeLabel(spyCard, "Spy Log kosong.", Color3.fromRGB(190, 232, 210), 9.5)
+
     pauseBtn.MouseButton1Click:Connect(function()
         State.SpyPaused = not State.SpyPaused
-        pauseBtn.Text = State.SpyPaused and "▶ Resume Spy" or "⏸ Pause Spy"
+        pauseBtn.Text = State.SpyPaused and "▶ Resume" or "⏸ Pause"
+    end)
+    clrSpyBtn.MouseButton1Click:Connect(function()
+        tblClear(State.RemoteSpyLogs)
+        spyPreview.Text = "Spy Log dibersihkan."
     end)
     expSpyBtn.MouseButton1Click:Connect(function()
-        local ok, msg = HubExt.ExportRemoteSpyLogs()
-        HubFns.appendLog("RemoteSpy Export: " .. tostring(msg), ok and "INFO" or "WARN")
-        HubFns.showToast(ok and "Spy JSON tersimpan!" or "Gagal export", not ok)
+        local ok, p = HubExt.ExportRemoteSpyLogs()
+        HubFns.appendLog("Export Spy: " .. tostring(p), ok and "INFO" or "WARN")
+        HubFns.showToast(ok and "Spy JSON saved!" or "Gagal", not ok)
     end)
     graphBtn.MouseButton1Click:Connect(function()
-        local ok, path, remCnt, edgeCnt = HubExt.ExportRequireGraphAndSchema()
-        HubFns.appendLog(string.format("ArchGraph (%d remote, %d edges): %s", remCnt or 0, edgeCnt or 0, tostring(path)), ok and "INFO" or "WARN")
-        HubFns.showToast(ok and "ArchGraph siap!" or "Gagal export", not ok)
+        local ok, p, remC, edgeC = HubExt.ExportRequireGraphAndSchema()
+        HubFns.appendLog(string.format("ArchGraph & Schema (%d remotes, %d require edges): %s", remC, edgeC, tostring(p):sub(1, 90)), ok and "INFO" or "WARN")
+        HubFns.showToast(ok and string.format("Graph: %d edges", edgeC) or "Disalin/gagal", not ok)
+    end)
+    muteBox.FocusLost:Connect(function(enter)
+        if enter and #muteBox.Text > 0 then
+            local k = muteBox.Text:match("^%s*(.-)%s*$")
+            if k and #k > 0 then
+                if State.SpyMutedRemotes[k] then
+                    State.SpyMutedRemotes[k] = nil
+                    HubFns.showToast("Unmuted: " .. k, false)
+                else
+                    State.SpyMutedRemotes[k] = true
+                    HubFns.showToast("Muted: " .. k, false)
+                end
+                HubFns.saveSpyMuteList()
+                muteBox.Text = ""
+            end
+        end
+    end)
+    local mySpySg = HubUI.ScreenGui
+    task.spawn(function()
+        while mySpySg and HubUI.ScreenGui == mySpySg and mySpySg.Parent do
+            if State.ActiveTab == "ProExt" and not State.IsMinimized and #State.RemoteSpyLogs > 0 then
+                local lines = {}
+                for i = 1, math.min(#State.RemoteSpyLogs, 8) do
+                    table.insert(lines, State.RemoteSpyLogs[i])
+                end
+                spyPreview.Text = table.concat(lines, "\n")
+            end
+            task.wait(0.8)
+        end
     end)
 
-    local netCard = HubUI.makeCard(page, "🌉 Localhost Sync, Discord Webhook & Universe", 3)
-    local urlBox = HubUI.makeTextBox(netCard, "Localhost URL (http://127.0.0.1:38452/upload)", Config.LocalhostSyncUrl, 26)
-    local whBox = HubUI.makeTextBox(netCard, "Discord Webhook URL...", Config.DiscordWebhookUrl, 26)
-    urlBox.FocusLost:Connect(function() Config.LocalhostSyncUrl = urlBox.Text; HubFns.saveConfig() end)
-    whBox.FocusLost:Connect(function() Config.DiscordWebhookUrl = whBox.Text; HubFns.saveConfig() end)
+    -- Opt-In Runtime loadstring() Decryption Logger (Batch 2 #9)
+    local lsCard = HubUI.makeCard(page, "🧬 Opt-In Runtime loadstring() Decryption Logger", 3)
+    local lsStatus = HubUI.makeLabel(lsCard, "Status: OFF | Payload tertangkap: 0 (CapturedLoadstrings/)", THEME.Muted, 10)
+    HubUI.makeToggle(lsCard, "Aktifkan Runtime loadstring() Logger (Maks 50 file)", "CaptureRuntimeLoadstring", function(on)
+        local ok, msg = HubExt.SetLoadstringLogger(on)
+        lsStatus.Text = string.format("Status: %s | Payload tertangkap: %d (%s)", on and (ok and "ON" or "ERR") or "OFF", #State.CapturedLoadstrings, tostring(msg))
+        HubFns.appendLog("Loadstring Logger: " .. tostring(msg), ok and "INFO" or "WARN")
+    end)
+
+    -- Localhost HTTP Sync & Discord Webhook Bridge (Batch 2 #6)
+    local netCard = HubUI.makeCard(page, "🌐 Localhost HTTP Sync & Discord Webhook Bridge", 4)
+    local localBox = HubUI.makeTextBox(netCard, "http://127.0.0.1:38452/upload", Config.LocalhostSyncUrl, 26)
+    localBox.FocusLost:Connect(function() Config.LocalhostSyncUrl = localBox.Text; HubFns.saveConfig() end)
+    local hookBox = HubUI.makeTextBox(netCard, "https://discord.com/api/webhooks/... (opsional)", Config.DiscordWebhookUrl, 26)
+    hookBox.FocusLost:Connect(function() Config.DiscordWebhookUrl = hookBox.Text; HubFns.saveConfig() end)
+    HubUI.makeToggle(netCard, "Auto-kirim ringkasan Discord saat Full Copy selesai", "AutoSendWebhookOnFinish")
     local netRow = HubUI.makeRow(netCard, 28)
-    local pushBtn = HubUI.makeButton(netRow, "⬆ Push Localhost", THEME.Btn, 28)
-    pushBtn.Size = UDim2.new(0.34, -4, 1, 0)
-    local sendWhBtn = HubUI.makeButton(netRow, "📣 Send Webhook", THEME.Btn, 28)
-    sendWhBtn.Size = UDim2.new(0.33, -4, 1, 0)
-    local uniBtn = HubUI.makeButton(netRow, "🌌 Sub-Places", THEME.Btn, 28)
-    uniBtn.Size = UDim2.new(0.33, -4, 1, 0)
-    local uniList = HubUI.makeLabel(netCard, "Belum memindai sub-place.", THEME.Muted, 10)
+    local pushBtn = HubUI.makeButton(netRow, "⬆️ Push Last File -> Localhost", Color3.fromRGB(52, 98, 168), 28)
+    pushBtn.Size = UDim2.new(0.5, -3, 1, 0)
+    local whBtn = HubUI.makeButton(netRow, "📨 Send Discord Summary", Color3.fromRGB(88, 76, 178), 28)
+    whBtn.Size = UDim2.new(0.5, -3, 1, 0)
     pushBtn.MouseButton1Click:Connect(function()
         task.spawn(function()
             local ok, msg = HubNet.PushFileToLocalhost(State.LastSavedFile)
-            HubFns.appendLog(tostring(msg), ok and "INFO" or "WARN")
-            HubFns.showToast(tostring(msg):sub(1, 36), not ok)
+            HubFns.appendLog("HTTP Sync: " .. msg, ok and "INFO" or "WARN")
+            HubFns.showToast(msg:sub(1, 38), not ok)
         end)
     end)
-    sendWhBtn.MouseButton1Click:Connect(function()
+    whBtn.MouseButton1Click:Connect(function()
         task.spawn(function()
             local ok, msg = HubNet.SendDiscordSummary()
-            HubFns.appendLog(tostring(msg), ok and "INFO" or "WARN")
-            HubFns.showToast(tostring(msg):sub(1, 36), not ok)
+            HubFns.appendLog("Discord Webhook: " .. msg, ok and "INFO" or "WARN")
+            HubFns.showToast(msg:sub(1, 38), not ok)
         end)
     end)
+
+    -- Extra APEX Engines & Universe Crawler
+    local extCard = HubUI.makeCard(page, "🚀 APEX Engines & Multi-Place Universe Crawler", 5)
+    HubUI.makeToggle(extCard, "Auto Chunk-Sweeper saat Full Copy", "AutoChunkSweep")
+    HubUI.makeToggle(extCard, "Capture Live NPC Animations", "CaptureLiveAnimations")
+    HubUI.makeToggle(extCard, "Capture Motion & Ambient Loops saat Copy", "CaptureMotionLoops")
+    HubUI.makeToggle(extCard, "Embed Biome Lighting & Camera Bookmarks", "EmbedBiomeSnapshots")
+    HubUI.makeToggle(extCard, "Harvest Grouped Asset Manifest JSON", "HarvestAssetManifest")
+    HubUI.makeToggle(extCard, "Auto-Wire Gameplay Engine (Word-Boundary Safe)", "AutoWireGameplayPatterns")
+    HubUI.makeToggle(extCard, "Synthesize Server Logic from Traffic", "SynthesizeServerScripts")
+    HubUI.makeToggle(extCard, "Record RemoteFunction Return Mocks", "RecordRemoteReturns")
+    HubUI.makeToggle(extCard, "Generate Static require() Graph", "GenerateRequireGraph")
+    local uniBtn = HubUI.makeButton(extCard, "🌌 Scan Universe Sub-Places", THEME.Btn, 28)
+    local uniList = HubUI.makeLabel(extCard, "Belum dipindai.", THEME.Muted, 10)
     uniBtn.MouseButton1Click:Connect(function()
         task.spawn(function()
             local ok, msg = HubExt.ScanUniverseSubPlaces()
             if ok and #State.UniversePlaces > 0 then
                 local lines = {}
                 for _, pl in ipairs(State.UniversePlaces) do
-                    table.insert(lines, string.format("• %s (ID: %d)", pl.Name, pl.PlaceId))
+                    table.insert(lines, string.format("• %s (ID: %d)", tostring(pl.Name or "SubPlace"), tonumber(pl.PlaceId) or 0))
                 end
                 uniList.Text = table.concat(lines, "\n")
             else
-                uniList.Text = tostring(msg or "Tidak ada sub-place ditemukan.")
+                uniList.Text = tostring(msg)
             end
-            HubFns.showToast(tostring(msg or "Scan selesai"):sub(1, 36), not ok)
+            HubFns.appendLog("Universe Scan: " .. tostring(msg), ok and "INFO" or "WARN")
         end)
     end)
 end
 
--- TAB 6: EXECUTOR DIAGNOSTICS, AUTO-TUNE & 12-POINT SELF-TEST
+-- TAB 6: EXECUTOR DIAGNOSTICS & AUTO-TUNING PRESET (Batch 2 #10)
 function HubUI.buildTabDiagnostics()
     local page = HubUI.TabPages.Diagnostics
-    local topCard = HubUI.makeCard(page, "🧪 Executor Diagnostics & Auto-Tuning Preset", 1)
-    local btnRow = HubUI.makeRow(topCard, 30)
-    local scanBtn = HubUI.makeButton(btnRow, "🔎 Scan Caps", Color3.fromRGB(76, 62, 168), 30)
-    scanBtn.Size = UDim2.new(0.25, -4.5, 1, 0)
-    local ioBtn = HubUI.makeButton(btnRow, "💾 Test I/O", Color3.fromRGB(52, 118, 92), 30)
-    ioBtn.Size = UDim2.new(0.25, -4.5, 1, 0)
-    local tuneBtn = HubUI.makeButton(btnRow, "⚙️ Auto-Tune", Color3.fromRGB(145, 98, 28), 30)
-    tuneBtn.Size = UDim2.new(0.25, -4.5, 1, 0)
-    local selfTestBtn = HubUI.makeButton(btnRow, "🧪 Self-Test", Color3.fromRGB(115, 62, 195), 30)
-    selfTestBtn.Size = UDim2.new(0.25, -4.5, 1, 0)
-    local summaryLbl = HubUI.makeLabel(topCard, "Tekan 'Scan Caps' atau 'Self-Test' untuk memulai diagnostik.", THEME.Gold, 10)
+    local top = HubUI.makeCard(page, "🧪 Executor Capability Matrix & Auto-Tuning", 1)
+    local r = HubUI.makeRow(top, 30)
+    local scanBtn = HubUI.makeButton(r, "🔍 Rescan", THEME.Btn, 30)
+    scanBtn.Size = UDim2.new(0.24, -4, 1, 0)
+    local rwBtn = HubUI.makeButton(r, "🧪 R/W Test", Color3.fromRGB(52, 102, 168), 30)
+    rwBtn.Size = UDim2.new(0.25, -4.5, 1, 0)
+    local tuneBtn = HubUI.makeButton(r, "⚡ Auto-Tune", Color3.fromRGB(54, 134, 92), 30)
+    tuneBtn.Size = UDim2.new(0.26, -4, 1, 0)
+    local stBtn = HubUI.makeButton(r, "🩺 Self-Test", Color3.fromRGB(130, 72, 138), 30)
+    stBtn.Size = UDim2.new(0.25, -4.5, 1, 0)
 
-    local capCard = HubUI.makeCard(page, "📋 Hasil Diagnostik & Self-Test", 2)
-    local capScroll = Instance.new("ScrollingFrame")
-    capScroll.Size = UDim2.new(1, 0, 0, 220)
-    capScroll.BackgroundColor3 = THEME.Input
-    capScroll.BorderSizePixel = 0
-    capScroll.ScrollBarThickness = 4
-    capScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
-    capScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
-    capScroll.Parent = capCard
-    HubUI.addCorner(capScroll, 6)
-    HubUI.addPad(capScroll, 6, 6, 6, 6)
-    local capText = Instance.new("TextLabel")
-    capText.Size = UDim2.new(1, -6, 0, 0)
-    capText.AutomaticSize = Enum.AutomaticSize.Y
-    capText.BackgroundTransparency = 1
-    capText.Font = Enum.Font.Code
-    capText.TextSize = 10
-    capText.TextColor3 = Color3.fromRGB(210, 238, 220)
-    capText.TextXAlignment = Enum.TextXAlignment.Left
-    capText.TextYAlignment = Enum.TextYAlignment.Top
-    capText.TextWrapped = true
-    capText.Text = "Belum ada hasil diagnostik."
-    capText.Parent = capScroll
+    local summaryLbl = HubUI.makeLabel(top, "Tekan 'Rescan' untuk mengecek dukungan executor.", THEME.Gold, 10)
+    local matrixBox = Instance.new("ScrollingFrame")
+    matrixBox.Size = UDim2.new(1, 0, 0, 290)
+    matrixBox.BackgroundColor3 = THEME.Input
+    matrixBox.BorderSizePixel = 0
+    matrixBox.ScrollBarThickness = 4
+    matrixBox.AutomaticCanvasSize = Enum.AutomaticSize.Y
+    matrixBox.CanvasSize = UDim2.new(0, 0, 0, 0)
+    matrixBox.Parent = top
+    HubUI.addCorner(matrixBox, 6)
+    HubUI.addPad(matrixBox, 8, 8, 6, 6)
+    local matrixLbl = HubUI.makeLabel(matrixBox, "", THEME.Text, 10)
+    matrixLbl.Font = Enum.Font.Code
 
-    scanBtn.MouseButton1Click:Connect(function()
-        local rows, passCount, totalCount = HubDiag.RunCapabilityScan()
-        local lines = {}
-        for _, r in ipairs(rows) do
-            table.insert(lines, string.format("[%s] %-22s | %-6s | %s", r.ok and "OK  " or "MISS", r.key, r.group, r.desc))
+    local function renderDiag()
+        local rows, pass, total = HubDiag.RunCapabilityScan()
+        summaryLbl.Text = string.format("Skor Executor: %d / %d fungsi tersedia (IEEE-754 Fallback: Active)", pass, total)
+        local out = {}
+        for _, it in ipairs(rows) do
+            table.insert(out, string.format("%s [%-6s] %-18s — %s", it.ok and "✅" or "❌", it.group, it.key, it.desc))
         end
-        capText.Text = table.concat(lines, "\n")
-        summaryLbl.Text = string.format("Capabilities: %d / %d tersedia", passCount, totalCount)
-        HubFns.showToast(summaryLbl.Text, false)
-    end)
-    ioBtn.MouseButton1Click:Connect(function()
+        matrixLbl.Text = table.concat(out, "\n")
+    end
+
+    scanBtn.MouseButton1Click:Connect(renderDiag)
+    rwBtn.MouseButton1Click:Connect(function()
         local ok, msg = HubDiag.RunSafeReadWriteTest()
-        summaryLbl.Text = "I/O Probe: " .. tostring(msg)
-        capText.Text = summaryLbl.Text
-        HubFns.showToast(ok and "I/O Test PASS!" or "I/O Test Gagal", not ok)
+        HubFns.appendLog("Diag R/W: " .. msg, ok and "INFO" or "WARN")
+        HubFns.showToast(msg:sub(1, 38), not ok)
+        summaryLbl.Text = "R/W Test: " .. msg
     end)
     tuneBtn.MouseButton1Click:Connect(function()
         local msg = HubDiag.AutoTuneConfig()
+        HubFns.appendLog(msg, "INFO")
+        HubFns.showToast("Auto-Tune diterapkan!", false)
         summaryLbl.Text = msg
-        capText.Text = msg
-        HubFns.showToast("Auto-Tune selesai!", false)
     end)
-    selfTestBtn.MouseButton1Click:Connect(function()
-        task.spawn(function()
-            local res = HubDiag.runSelfTest()
-            local lines = { string.format("=== Self-Test: %d/%d PASS (Failed: %d) ===", res.passed, res.total, res.failed) }
-            for _, item in ipairs(res.results) do
-                table.insert(lines, string.format("[%s] %-34s -> %s", item.pass and "PASS" or "FAIL", item.name, tostring(item.detail)))
-            end
-            capText.Text = table.concat(lines, "\n")
-            summaryLbl.Text = string.format("Self-Test: %d/%d PASS", res.passed, res.total)
-            HubFns.showToast(summaryLbl.Text, not res.allPassed)
-        end)
+    stBtn.MouseButton1Click:Connect(function()
+        local rep = HubDiag.runSelfTest()
+        summaryLbl.Text = string.format("Self-Test v9.5: %d/%d PASS (Session: %s)", rep.passed, rep.total, tostring(State.SessionId))
+        local lines = {}
+        for _, item in ipairs(rep.results) do
+            lines[#lines + 1] = string.format("%s %-34s — %s", item.pass and "✅" or "❌", item.name, item.detail)
+        end
+        matrixLbl.Text = table.concat(lines, "\n")
+        HubFns.appendLog(string.format("Self-Test v9.5: %d/%d PASS", rep.passed, rep.total), rep.allPassed and "INFO" or "WARN")
+        HubFns.showToast(string.format("Self-Test: %d/%d", rep.passed, rep.total), not rep.allPassed)
     end)
+    renderDiag()
 end
 
--- TAB 7: STEALTH, HOTKEY & LIFECYCLE
+-- TAB 7: STEALTH, HOTKEY, CONFIG & CLEAN UNLOAD
 function HubUI.buildTabStealth()
     local page = HubUI.TabPages.Stealth
-    local card = HubUI.makeCard(page, "👻 Stealth Mode, CloneShield & Hotkey", 1)
-    HubUI.makeToggle(card, "Stealth Mode (Prefer gethui / protect_gui)", "StealthMode")
-    HubUI.makeToggle(card, "CloneShield (Block Kick & Teleport)", "EnableCloneShield", function(on)
-        if on then HubExt.EnsureUnifiedRemoteHook() end
-    end)
-    HubUI.makeToggle(card, "Adaptive FPS Guard", "AdaptiveFPSGuard")
-    HubUI.makeToggle(card, "Persist Error/Warn Log ke Disk", "PersistErrorLog")
+    local card = HubUI.makeCard(page, "👻 Ghost Anti-Detect, Hotkey & Config Manager", 1)
+    HubUI.makeToggle(card, "Stealth UI Container (gethui / protect_gui)", "StealthMode")
+    HubUI.makeToggle(card, "Prefer Native saveinstance() Fallback", "PreferNativeSaveInstance")
+    HubUI.makeToggle(card, "Adaptive FPS Guard (Dynamic Frame Budget)", "AdaptiveFPSGuard")
 
-    local hotkeyBtn = HubUI.makeButton(card, "⌨️ Toggle Hotkey: " .. tostring(Config.ToggleHotkey or "RightShift"), THEME.Btn, 30)
-    HubUI.HotkeyBtn = hotkeyBtn
-    hotkeyBtn.MouseButton1Click:Connect(function()
-        if State.IsBindingHotkey then return end
+    local hkBtn = HubUI.makeButton(card, "⌨️ Toggle Hotkey: " .. tostring(Config.ToggleHotkey), THEME.Btn, 30)
+    HubUI.HotkeyBtn = hkBtn
+    hkBtn.MouseButton1Click:Connect(function()
+        if State.SelectionActive then HubExt.StopSelectionMode() end
         State.IsBindingHotkey = true
-        hotkeyBtn.Text = "⌨️ Tekan tombol keyboard apa saja..."
-        HubFns.showToast("Tekan tombol untuk hotkey baru", false)
+        hkBtn.Text = "⌨️ Tekan tombol keyboard..."
     end)
 
-    local utilCard = HubUI.makeCard(page, "🔧 Session & Recovery Actions", 2)
-    HubUI.makeLabel(utilCard, string.format("Session ID: %s\nVersion: %s", tostring(State.SessionId), HUB_VERSION), THEME.Muted, 10)
-    local r = HubUI.makeRow(utilCard, 30)
-    local resetBtn = HubUI.makeButton(r, "♻️ Reset Config", Color3.fromRGB(130, 86, 25), 30)
-    resetBtn.Size = UDim2.new(0.5, -3, 1, 0)
-    local unloadBtn = HubUI.makeButton(r, "🗑 Unload Hub", THEME.Red, 30)
-    unloadBtn.Size = UDim2.new(0.5, -3, 1, 0)
-    resetBtn.MouseButton1Click:Connect(function()
+    local r1 = HubUI.makeRow(card, 30)
+    local bkpBtn = HubUI.makeButton(r1, "💾 Backup Config", THEME.Btn, 30)
+    bkpBtn.Size = UDim2.new(0.33, -4, 1, 0)
+    local rstBtn = HubUI.makeButton(r1, "♻️ Restore Backup", THEME.Btn, 30)
+    rstBtn.Size = UDim2.new(0.33, -4, 1, 0)
+    local defBtn = HubUI.makeButton(r1, "🔄 Reset Default", Color3.fromRGB(130, 82, 24), 30)
+    defBtn.Size = UDim2.new(0.34, -4, 1, 0)
+
+    bkpBtn.MouseButton1Click:Connect(function()
+        if Env.writefile then
+            local okEnc, encodedCfg = pcall(function() return HttpService:JSONEncode(Config) end)
+            if not okEnc or type(encodedCfg) ~= "string" then
+                HubFns.appendLog("Gagal encode backup config: " .. tostring(encodedCfg), "ERROR")
+                HubFns.showToast("Gagal backup!", true)
+                return
+            end
+            local okW, errW = pcall(Env.writefile, CONFIG_BACKUP_PATH, encodedCfg)
+            if okW then
+                HubFns.showToast("Backup tersimpan!", false)
+            else
+                HubFns.appendLog("Gagal backup config: " .. tostring(errW), "ERROR")
+                HubFns.showToast("Gagal backup!", true)
+            end
+        end
+    end)
+    rstBtn.MouseButton1Click:Connect(function()
+        if Env.isfile and Env.readfile and Env.isfile(CONFIG_BACKUP_PATH) then
+            local ok, tbl = pcall(function() return HttpService:JSONDecode(Env.readfile(CONFIG_BACKUP_PATH)) end)
+            if ok and type(tbl) == "table" then
+                for k, dv in pairs(DefaultConfig) do
+                    if tbl[k] ~= nil and typeof(tbl[k]) == typeof(dv) then Config[k] = tbl[k] end
+                end
+                HubFns.saveConfig()
+                HubFns.refreshAllConfigWidgets()
+                HubFns.showToast("Config dipulihkan!", false)
+            end
+        end
+    end)
+    defBtn.MouseButton1Click:Connect(function()
         for k, v in pairs(DefaultConfig) do Config[k] = v end
         HubFns.saveConfig()
         HubFns.refreshAllConfigWidgets()
         HubFns.showToast("Config direset!", false)
     end)
+
+    local danger = HubUI.makeCard(page, "🛑 Unload & Restore All Hooks", 2)
+    local unloadBtn = HubUI.makeButton(danger, "🗑️ Unload BimSakSin Hub (Restore Hooks & Clean RAM)", THEME.Red, 32)
     unloadBtn.MouseButton1Click:Connect(function()
         HubFns.destroyHub()
     end)
 end
 
--- TAB 8: LOGS, FILTER & LAST FILE
+-- TAB 8: UPGRADED SCROLLABLE LOG CONSOLE & LAST FILE
 function HubUI.buildTabLogs()
     local page = HubUI.TabPages.Logs
-    local topCard = HubUI.makeCard(page, "📄 Log Console & Crash Persistence", 1)
-    local searchBox = HubUI.makeTextBox(topCard, "Cari pesan log...", "", 26)
-    local filterRow = HubUI.makeRow(topCard, 26)
+    local fCard = HubUI.makeCard(page, "📄 File Terakhir & Persistent Error Log", 1)
+    local fileLbl = HubUI.makeLabel(fCard, "Last File: " .. tostring(State.LastSavedFile), THEME.Gold, 10)
+    local fRow = HubUI.makeRow(fCard, 26)
+    local refFile = HubUI.makeButton(fRow, "🔄 Refresh Path", THEME.Btn, 26)
+    refFile.Size = UDim2.new(0.5, -3, 1, 0)
+    local cpFile = HubUI.makeButton(fRow, "📋 Copy Path", THEME.Btn, 26)
+    cpFile.Size = UDim2.new(0.5, -3, 1, 0)
+    refFile.MouseButton1Click:Connect(function() fileLbl.Text = "Last File: " .. tostring(State.LastSavedFile) end)
+    cpFile.MouseButton1Click:Connect(function()
+        if Env.setclipboard then pcall(Env.setclipboard, tostring(State.LastSavedFile)); HubFns.showToast("Path disalin!", false) end
+    end)
+    HubUI.makeToggle(fCard, "Auto-simpan WARN/ERROR ke last_session_log.txt", "PersistErrorLog")
+
+    local logCard = HubUI.makeCard(page, "📜 Scrollable Live Log Console", 2)
+    local fltRow = HubUI.makeRow(logCard, 24)
     local levels = { "ALL", "INFO", "WARN", "ERROR" }
     local lvlBtns = {}
-    for _, lvl in ipairs(levels) do
-        local lb = HubUI.makeButton(filterRow, lvl, (lvl == "ALL") and THEME.Accent or THEME.Btn, 26)
-        lb.Size = UDim2.new(0.25, -4.5, 1, 0)
-        lvlBtns[lvl] = lb
+    for _, lv in ipairs(levels) do
+        local lb = HubUI.makeButton(fltRow, lv, (lv == "ALL") and THEME.Accent or THEME.Btn, 24)
+        lb.Size = UDim2.new(0.2, -3, 1, 0)
+        lvlBtns[lv] = lb
         lb.MouseButton1Click:Connect(function()
-            State.LogFilterLevel = lvl
-            for k, b in pairs(lvlBtns) do
-                b.BackgroundColor3 = (k == lvl) and THEME.Accent or THEME.Btn
-            end
+            State.LogFilterLevel = lv
+            for k, b in pairs(lvlBtns) do b.BackgroundColor3 = (k == lv) and THEME.Accent or THEME.Btn end
             HubFns.renderLogConsole()
         end)
     end
-    searchBox:GetPropertyChangedSignal("Text"):Connect(function()
-        State.LogSearchText = searchBox.Text
+    local clrLogBtn = HubUI.makeButton(fltRow, "Clear", THEME.Btn, 24)
+    clrLogBtn.Size = UDim2.new(0.2, -3, 1, 0)
+    clrLogBtn.MouseButton1Click:Connect(function()
+        tblClear(State.LogHistory)
+        HubFns.renderLogConsole()
+    end)
+
+    local logSearch = HubUI.makeTextBox(logCard, "Cari isi log...", "", 24)
+    logSearch:GetPropertyChangedSignal("Text"):Connect(function()
+        State.LogSearchText = logSearch.Text
         HubFns.renderLogConsole()
     end)
 
     local logScroll = Instance.new("ScrollingFrame")
-    logScroll.Size = UDim2.new(1, 0, 0, 210)
+    logScroll.Size = UDim2.new(1, 0, 0, 220)
     logScroll.BackgroundColor3 = THEME.Input
     logScroll.BorderSizePixel = 0
     logScroll.ScrollBarThickness = 4
     logScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
     logScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
-    logScroll.Parent = topCard
+    logScroll.Parent = logCard
     HubUI.addCorner(logScroll, 6)
     HubUI.addPad(logScroll, 6, 6, 6, 6)
-    local logLbl = Instance.new("TextLabel")
-    logLbl.Size = UDim2.new(1, -6, 0, 0)
-    logLbl.AutomaticSize = Enum.AutomaticSize.Y
-    logLbl.BackgroundTransparency = 1
-    logLbl.Font = Enum.Font.Code
-    logLbl.TextSize = 10
-    logLbl.TextColor3 = Color3.fromRGB(220, 224, 240)
-    logLbl.TextXAlignment = Enum.TextXAlignment.Left
-    logLbl.TextYAlignment = Enum.TextYAlignment.Top
-    logLbl.TextWrapped = true
-    logLbl.Text = "(Belum ada log)"
-    logLbl.Parent = logScroll
-    HubUI.LogTextLbl = logLbl
 
-    local actRow = HubUI.makeRow(topCard, 28)
-    local clrBtn = HubUI.makeButton(actRow, "🧹 Clear Log", THEME.Btn, 28)
-    clrBtn.Size = UDim2.new(0.34, -4, 1, 0)
-    local cpBtn = HubUI.makeButton(actRow, "📋 Copy Log", THEME.Btn, 28)
-    cpBtn.Size = UDim2.new(0.33, -4, 1, 0)
-    local cpFileBtn = HubUI.makeButton(actRow, "📁 Copy Path", Color3.fromRGB(52, 118, 92), 28)
-    cpFileBtn.Size = UDim2.new(0.33, -4, 1, 0)
-    clrBtn.MouseButton1Click:Connect(function() tblClear(State.LogHistory); HubFns.renderLogConsole() end)
-    cpBtn.MouseButton1Click:Connect(function() if Env.setclipboard and HubUI.LogTextLbl then pcall(Env.setclipboard, HubUI.LogTextLbl.Text); HubFns.showToast("Log disalin!", false) end end)
-    cpFileBtn.MouseButton1Click:Connect(function() if Env.setclipboard then pcall(Env.setclipboard, tostring(State.LastSavedFile or "")); HubFns.showToast("Path disalin!", false) end end)
-    HubFns.renderLogConsole()
+    local logText = HubUI.makeLabel(logScroll, "(Siap)", THEME.Text, 10)
+    logText.Font = Enum.Font.Code
+    HubUI.LogTextLbl = logText
+
+    local cpLogBtn = HubUI.makeButton(logCard, "📋 Copy Seluruh Log ke Clipboard", THEME.Btn, 26)
+    cpLogBtn.MouseButton1Click:Connect(function()
+        if Env.setclipboard then
+            local lines = {}
+            for _, rec in ipairs(State.LogHistory) do table.insert(lines, rec.formatted) end
+            pcall(Env.setclipboard, table.concat(lines, "\n"))
+            HubFns.showToast("Log disalin!", false)
+        end
+    end)
 end
 
 -- ================================================================================
--- 9. CLEAN TEARDOWN & SAFE BOOTSTRAPPER INITIALIZATION
+-- 9. CLEAN TEARDOWN, STEALTH SESSION REGISTRY & BOOTSTRAP INITIALIZATION
 -- ================================================================================
 function HubFns.destroyHub()
     State.CancelRequested = true
-    if HubExt.StopSelectionMode then pcall(HubExt.StopSelectionMode) end
-    if State.HologramPart then pcall(function() State.HologramPart:Destroy() end); State.HologramPart = nil end
-    if State.HoverHighlight then pcall(function() State.HoverHighlight:Destroy() end); State.HoverHighlight = nil end
-    if State.LoadstringHooked and HubExt.SetLoadstringLogger then pcall(HubExt.SetLoadstringLogger, false) end
-    for scopeName in pairs(State.ScopedConnections) do HubFns.clearScopedConns(scopeName) end
-    for _, conn in ipairs(State.Connections) do pcall(function() conn:Disconnect() end) end
+    HubExt.StopSelectionMode()
+    pcall(function() HubExt.SetLoadstringLogger(false) end)
+
+    if State.HologramPart then
+        pcall(function() State.HologramPart:Destroy() end)
+        State.HologramPart = nil
+    end
+    if State.HoverHighlight then
+        pcall(function() State.HoverHighlight:Destroy() end)
+        State.HoverHighlight = nil
+    end
+    State.NamecallGeneration = (State.NamecallGeneration or 0) + 1
+    State.NamecallInDispatch = false
+    if State.NamecallActiveThreads then tblClear(State.NamecallActiveThreads) end
+    State.UnifiedLoopStarted = false
+    State.LoadstringGeneration = (State.LoadstringGeneration or 0) + 1
+    State.ActiveOperation = nil
+    State.IsRunning = false
+    State.LastToastStamp = 0
+    if State.LogoCallbacks then tblClear(State.LogoCallbacks) end
+    if State.RemoteSpyHooked and State.OriginalNamecall and Env.hookmetamethod then
+        pcall(function() Env.hookmetamethod(game, "__namecall", State.OriginalNamecall) end)
+        State.RemoteSpyHooked = false
+        State.OriginalNamecall = nil
+    end
+    for scopeName in pairs(State.ScopedConnections) do
+        HubFns.clearScopedConns(scopeName)
+    end
+    for _, conn in ipairs(State.Connections) do
+        pcall(function() conn:Disconnect() end)
+    end
     tblClear(State.Connections)
-    if HubUI.ScreenGui then pcall(function() HubUI.ScreenGui:Destroy() end); HubUI.ScreenGui = nil end
-    if type(StealthStore) == "table" and StealthStore[REGISTRY_TOKEN] then StealthStore[REGISTRY_TOKEN] = nil end
+    if HubUI.ScreenGui then
+        pcall(function() HubUI.ScreenGui:Destroy() end)
+        HubUI.ScreenGui = nil
+    end
+    if StealthStore[REGISTRY_TOKEN] then
+        StealthStore[REGISTRY_TOKEN] = nil
+    end
 end
 
-if type(StealthStore) == "table" then
-    StealthStore[REGISTRY_TOKEN] = {
-        Version = HUB_VERSION,
-        SessionId = State.SessionId,
-        Destroy = HubFns.destroyHub,
-    }
+StealthStore[REGISTRY_TOKEN] = {
+    Version = HUB_VERSION,
+    Destroy = HubFns.destroyHub,
+}
+
+-- Build UI & Boot
+HubUI.createShell()
+HubUI.buildTabRemoteCopy()
+HubUI.buildTabAIScripts()
+HubUI.buildTabExplorer()
+HubUI.buildTabScope()
+HubUI.buildTabProExt()
+HubUI.buildTabDiagnostics()
+HubUI.buildTabStealth()
+HubUI.buildTabLogs()
+HubUI.selectTab("RemoteCopy")
+
+if Config.EnableCloneShield or Config.GhostRemoteSpy or Config.SynthesizeServerScripts or Config.RecordRemoteReturns then
+    HubExt.EnsureUnifiedRemoteHook()
 end
+if Config.CaptureRuntimeLoadstring then
+    HubExt.SetLoadstringLogger(true)
+end
+if Config.ShowHologramClipper then
+    HubExt.UpdateHologramClipper()
+end
+HubExt.StartUnifiedMasterLoop()
 
-local initOk, initErr = xpcall(function()
-    HubUI.createShell()
-    HubUI.buildTabRemoteCopy()
-    HubUI.buildTabAIScripts()
-    HubUI.buildTabExplorer()
-    HubUI.buildTabScope()
-    HubUI.buildTabProExt()
-    HubUI.buildTabDiagnostics()
-    HubUI.buildTabStealth()
-    HubUI.buildTabLogs()
-    HubUI.selectTab("RemoteCopy")
+if State.ConfigRecoveredFromBackup then HubFns.appendLog("Config utama korup/kosong — dipulihkan otomatis dari remote_copy_config_backup.json", "WARN") end
+HubFns.appendLog("BimSakSin Hub " .. HUB_VERSION .. " [" .. tostring(State.SessionId) .. "] siap! Tekan " .. tostring(Config.ToggleHotkey) .. " untuk minimize/restore.", "INFO")
+HubFns.showToast("BimSakSin v9.5 APEX-PRO siap!", false)
 
-    HubExt.StartUnifiedMasterLoop()
-    if Config.EnableCloneShield or Config.GhostRemoteSpy or Config.SynthesizeServerScripts or Config.RecordRemoteReturns then
-        HubExt.EnsureUnifiedRemoteHook()
-    end
-    if Config.CaptureRuntimeLoadstring then
-        HubExt.SetLoadstringLogger(true)
-    end
-    if Config.ShowHologramClipper then
-        HubExt.UpdateHologramClipper()
-    end
-    if State.ConfigRecoveredFromBackup then
-        HubFns.appendLog("Config utama korup/hilang — dipulihkan dari backup JSON.", "WARN")
-    end
-    HubFns.appendLog(string.format("BimSakSin Hub %s siap! (Session: %s)", HUB_VERSION, tostring(State.SessionId)), "INFO")
-    HubFns.showToast("BimSakSin v9.5 APEX siap!", false)
-
-    if Config.AutoCopyOnJoin then
-        task.delay(2.0, function()
-            if not State.IsRunning and HubUI.ScreenGui and HubUI.ScreenGui.Parent then
-                HubFns.appendLog("AutoCopyOnJoin aktif — memulai Full Studio Copy...", "INFO")
-                HubSer.runFullStudioCopy(HubFns.setProgressUI)
-            end
-        end)
-    end
-end, safeTraceback)
-
-if not initOk then
-    warn("[BimSakSin Hub v9.5 Init Error] " .. tostring(initErr))
+if Config.AutoCopyOnJoin then
+    task.delay(2.5, function()
+        if not State.IsRunning and HubUI.ScreenGui and HubUI.ScreenGui.Parent then
+            HubFns.appendLog("AutoCopyOnJoin aktif — memulai copy...", "INFO")
+            HubSer.runFullStudioCopy(HubFns.setProgressUI)
+        end
+    end)
 end

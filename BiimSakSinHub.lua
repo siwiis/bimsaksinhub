@@ -1,6 +1,6 @@
 --[[
     ================================================================================
-    BimSakSin Hub (Remote-Copy) — APEX-ULTRA EDITION v10.2 FINAL (All-In-One / Universal-Safe)
+    BimSakSin Hub (Remote-Copy) — APEX-ULTRA EDITION v10.3 FINAL (All-In-One / Universal-Safe)
     - 100% Single-File Architecture (Auto-Loader + Teleport Re-Queue + Mutex Guard)
     - Unified 60FPS Render Loop + 3D Glowing Crowned Skull Emblem + Mini Progress Pill
     - 7-Pass Whole-Map & VM Script Breacher + Anti-Kick/Anti-Teleport Clone Shield:
@@ -12,7 +12,7 @@
       * Opt-In Module require() Guard + Valid Lua Identifier Sanitizer
       * Static require() Dependency Graph (Mermaid) + Remote Parameter Schema Inference
       * Opt-In Runtime loadstring() Decryption Logger (Capped & Restorable)
-    - Studio-Ready .RBXLX / .RBXMX Serializer v10.2 APEX-ULTRA:
+    - Studio-Ready .RBXLX / .RBXMX Serializer v10.3 APEX-ULTRA:
       * XML 1.0 Control-Char Sanitizer + Complete Class & Mover/Constraint Properties
       * 14-Type Binary Attributes + Pure-Lua IEEE-754 Float32/Float64 Encoders
       * Player-Centered Tiled Terrain GreedyMesh + 3-Axis Raycast CSG Splitter
@@ -214,7 +214,7 @@ local Env = {
 -- ================================================================================
 -- 2. CONSTANTS, DEFAULT CONFIG, STATE & PERSISTENT JSON CONFIG MANAGER
 -- ================================================================================
-local HUB_VERSION = "10.2.0-APEX-ULTRA-FINAL"
+local HUB_VERSION = "10.3.0-APEX-ULTRA-FINAL"
 local ROOT_FOLDER = "BimSakSinHub"
 local DUMP_FOLDER = ROOT_FOLDER .. "/Dumps"
 local AI_EXPORT_FOLDER = ROOT_FOLDER .. "/AI_UnlockedScripts"
@@ -224,12 +224,17 @@ local LOADSTRING_EXPORT_FOLDER = ROOT_FOLDER .. "/CapturedLoadstrings"
 local CONFIG_PATH = ROOT_FOLDER .. "/remote_copy_config.json"
 local CONFIG_BACKUP_PATH = ROOT_FOLDER .. "/remote_copy_config_backup.json"
 local CRASH_LOG_PATH = ROOT_FOLDER .. "/last_session_log.txt"
+local CRASH_LOG_BACKUP_PATH = ROOT_FOLDER .. "/last_session_log.prev.txt"
+local LAST_SCRIPT_POINTER_PATH = ROOT_FOLDER .. "/last_loaded_script.txt"
+local MAX_CRASH_LOG_BYTES = 524288
+local LOCALHOST_CHUNK_BYTES = 4194304
 local SPY_MUTE_PATH = ROOT_FOLDER .. "/spy_mute_list.json"
 
 local DefaultConfig = {
     AutoCopyOnJoin = false,
     AutoRequeueTeleport = true,
-    -- v10.2 APEX-ULTRA Options
+    -- v10.3 APEX-ULTRA Options
+    MaxGCScanItems = 20000,
     ZeroHookMode = false,
     EnableACRadar = true,
     PassiveStreamSweep = true,
@@ -387,7 +392,9 @@ local State = {
     SelectedScriptEntry = nil,
     SelectedUnlockMode = "auto",
     ScriptCategoryFilter = "All",
-    -- v10.2 APEX-ULTRA Telemetry & Reports
+    -- v10.3 APEX-ULTRA Telemetry & Reports
+    GCScanCapped = false,
+    CrashLogWriteCount = 0,
     ACRadarReport = nil,
     ACRadarForcedZeroHook = false,
     ActorHarvestCount = 0,
@@ -446,6 +453,7 @@ local CONFIG_NUM_BOUNDS = {
     AreaClipRadius = { 10, 10000 },
     MotionSampleDuration = { 0.5, 30 },
     FrameBudgetMs = { 1, 33 },
+    MaxGCScanItems = { 1000, 100000 },
 }
 
 local function applyDecodedConfig(decoded)
@@ -577,12 +585,12 @@ if Env.getgenv then
         StealthStore = gEnv
     end
 end
-local REGISTRY_TOKEN = "__BIMSAKSIN_STEALTH_SESSION_V10_2_APEX_ULTRA__"
+local REGISTRY_TOKEN = "__BIMSAKSIN_STEALTH_SESSION_V10_3_APEX_ULTRA__"
 if type(StealthStore[REGISTRY_TOKEN]) == "table" and typeof(StealthStore[REGISTRY_TOKEN].Destroy) == "function" then
     pcall(StealthStore[REGISTRY_TOKEN].Destroy)
 end
 -- Clean up previous v9.0/v9.2/v9.3 session if still loaded
-for _, legacyTok in ipairs({ "__BIMSAKSIN_STEALTH_SESSION_V10_1_APEX_ULTRA__", "__BIMSAKSIN_STEALTH_SESSION_V10_0_APEX__", "__BIMSAKSIN_STEALTH_SESSION_V9_5_APEX__", "__BIMSAKSIN_STEALTH_SESSION_V9_4_APEX__", "__BIMSAKSIN_STEALTH_SESSION_V9_3_APEX__", "__BIMSAKSIN_STEALTH_SESSION_V9_0_APEX__" }) do
+for _, legacyTok in ipairs({ "__BIMSAKSIN_STEALTH_SESSION_V10_2_APEX_ULTRA__", "__BIMSAKSIN_STEALTH_SESSION_V10_1_APEX_ULTRA__", "__BIMSAKSIN_STEALTH_SESSION_V10_0_APEX__", "__BIMSAKSIN_STEALTH_SESSION_V9_5_APEX__", "__BIMSAKSIN_STEALTH_SESSION_V9_4_APEX__", "__BIMSAKSIN_STEALTH_SESSION_V9_3_APEX__", "__BIMSAKSIN_STEALTH_SESSION_V9_0_APEX__" }) do
     if type(StealthStore[legacyTok]) == "table" and typeof(StealthStore[legacyTok].Destroy) == "function" then
         pcall(StealthStore[legacyTok].Destroy)
     end
@@ -653,7 +661,7 @@ function HubFns.releaseLock(opName)
             HubUI.ActiveOpBadge.TextColor3 = Color3.fromRGB(92, 228, 160)
         end
         if HubUI.FloatPill and HubUI.FloatPill.Visible then
-            HubUI.FloatPill.Text = "👑 BimSakSin v10.2"
+            HubUI.FloatPill.Text = "👑 BimSakSin v10.3"
         end
     end
 end
@@ -689,6 +697,8 @@ function HubFns.registerTeleportPersistence()
         task.wait(1.0)
         if typeof(isfile) == "function" and typeof(readfile) == "function" and typeof(loadstring) == "function" then
             local candidates = {
+                "BimSakSinHub/BimSakSin_Hub_RemoteCopy_v10.3_APEX_ULTRA_FINAL.lua",
+                "BimSakSin_Hub_RemoteCopy_v10.3_APEX_ULTRA_FINAL.lua",
                 "BimSakSinHub/BimSakSin_Hub_RemoteCopy_v10.2_APEX_ULTRA_FINAL.lua",
                 "BimSakSin_Hub_RemoteCopy_v10.2_APEX_ULTRA_FINAL.lua",
                 "BimSakSinHub/BimSakSin_Hub_RemoteCopy_v10.1_APEX_ULTRA_FINAL.lua",
@@ -734,6 +744,16 @@ function HubFns.registerTeleportPersistence()
                 "BimSakSinHub/BimSakSin_Hub_RemoteCopy_AIO.lua",
                 "BimSakSin_Hub_RemoteCopy_AIO.lua"
             }
+            local ptrOk, ptrExists = pcall(isfile, "BimSakSinHub/last_loaded_script.txt")
+            if ptrOk and ptrExists then
+                local prOk, ptrPath = pcall(readfile, "BimSakSinHub/last_loaded_script.txt")
+                if prOk and type(ptrPath) == "string" then
+                    local trimmed = ptrPath:match("^%s*(.-)%s*$")
+                    if trimmed and #trimmed > 0 then
+                        table.insert(candidates, 1, trimmed)
+                    end
+                end
+            end
             for _, p in ipairs(candidates) do
                 local ok, exists = pcall(isfile, p)
                 if ok and exists then
@@ -2021,7 +2041,7 @@ function AICore.ReconstructServerScript(entry)
 
     local lines = {
         "-- ============================================================================",
-        "-- [BimSakSin AI Core v10.2 APEX-ULTRA] Server-Side Script Behavioral Auto-Reconstructor",
+        "-- [BimSakSin AI Core v10.3 APEX-ULTRA] Server-Side Script Behavioral Auto-Reconstructor",
         "-- Target Script : " .. fullPath,
         "-- ClassName     : " .. entry.ClassName .. " (Server-Side Luau Reconstructed)",
         "-- ============================================================================",
@@ -2174,7 +2194,7 @@ function AICore.ReconstructFromVM(entry)
 
     local lines = {
         "-- ============================================================================",
-        "-- [BimSakSin AI Core v10.2 APEX-ULTRA] Deep VM, Recursive Proto & Bytecode Breacher",
+        "-- [BimSakSin AI Core v10.3 APEX-ULTRA] Deep VM, Recursive Proto & Bytecode Breacher",
         "-- Target Script : " .. fullPath,
         "-- ClassName     : " .. entry.ClassName,
         "-- Origin        : " .. entry.OriginCategory,
@@ -2705,9 +2725,23 @@ function HubFns.scanAllScriptsInMap(onProgress)
             onProgress(0.84, "Pass 5/7: Anti-Dump Spoof Bypass & GC Closure Harvester (getgc(false))...")
         end
         local gcOk, gcObjects = pcall(Env.getgc, false)
+        State.GCScanCapped = false
         if gcOk and type(gcObjects) == "table" then
-            for _, item in ipairs(gcObjects) do
+            local maxGC = math.clamp(math.floor(tonumber(Config.MaxGCScanItems) or 20000), 1000, 100000)
+            local gcLastYield = os.clock()
+            for gcIdx, item in ipairs(gcObjects) do
                 if State.CancelRequested then break end
+                if gcIdx > maxGC then
+                    State.GCScanCapped = true
+                    if HubFns.appendLog then
+                        HubFns.appendLog(string.format("GC Harvester mencapai batas aman %d/%d item (MaxGCScanItems)", maxGC, #gcObjects), "WARN")
+                    end
+                    break
+                end
+                if gcIdx % 400 == 0 and (os.clock() - gcLastYield > 0.004) then
+                    task.wait()
+                    gcLastYield = os.clock()
+                end
                 if type(item) == "function" then
                     local isLuaClosure = true
                     if Env.islclosure then
@@ -2867,7 +2901,7 @@ function HubExt.StartUnifiedMasterLoop()
                 local pct = math.floor(math.clamp(State.OperationProgress or 0, 0, 1) * 100 + 0.5)
                 HubUI.FloatPill.Text = string.format("👑 %d%% • %s", pct, tostring(State.ActiveOperation):sub(1, 14))
             else
-                HubUI.FloatPill.Text = "👑 BimSakSin v10.2"
+                HubUI.FloatPill.Text = "👑 BimSakSin v10.3"
             end
         end
     end)
@@ -2883,48 +2917,67 @@ function HubExt.RunAutonomousChunkSweep(onProgress)
     end
     State.IsSweepingChunks = true
     local originalCF = hrp.CFrame
+    local origAnchored = false
+    pcall(function() origAnchored = hrp.Anchored end)
     local radius = math.clamp(Config.ChunkSweepRadius or 1200, 200, 4000)
     local gridSteps = math.clamp(math.floor(Config.ChunkSweepGridSteps or 4), 2, 8)
     local totalPoints = gridSteps * gridSteps
     local stepSize = (radius * 2) / math.max(1, gridSteps - 1)
     local idx = 0
 
-    for gx = 0, gridSteps - 1 do
-        for gz = 0, gridSteps - 1 do
+    local okSweep, sweepErr = xpcall(function()
+        pcall(function()
+            if hrp and hrp.Parent then
+                hrp.Anchored = true
+                hrp.AssemblyLinearVelocity = Vector3.zero
+            end
+        end)
+        for gx = 0, gridSteps - 1 do
+            for gz = 0, gridSteps - 1 do
+                if State.CancelRequested then
+                    break
+                end
+                idx = idx + 1
+                local px = originalCF.Position.X - radius + (gx * stepSize)
+                local pz = originalCF.Position.Z - radius + (gz * stepSize)
+                local py = originalCF.Position.Y + 48
+                local targetPos = Vector3.new(px, py, pz)
+                pcall(function()
+                    if typeof(LocalPlayer.RequestStreamAroundAsync) == "function" then
+                        LocalPlayer:RequestStreamAroundAsync(targetPos, 1.5)
+                    end
+                end)
+                pcall(function()
+                    if hrp and hrp.Parent then
+                        hrp.CFrame = CFrame.new(targetPos)
+                        hrp.AssemblyLinearVelocity = Vector3.zero
+                    end
+                end)
+                if onProgress then
+                    onProgress(idx / totalPoints, string.format("Chunk-Sweeper: Titik %d/%d", idx, totalPoints))
+                end
+                task.wait(0.22)
+            end
             if State.CancelRequested then
                 break
             end
-            idx = idx + 1
-            local px = originalCF.Position.X - radius + (gx * stepSize)
-            local pz = originalCF.Position.Z - radius + (gz * stepSize)
-            local py = originalCF.Position.Y + 48
-            local targetPos = Vector3.new(px, py, pz)
-            pcall(function()
-                if typeof(LocalPlayer.RequestStreamAroundAsync) == "function" then
-                    LocalPlayer:RequestStreamAroundAsync(targetPos, 1.5)
-                end
-            end)
-            pcall(function()
-                hrp.CFrame = CFrame.new(targetPos)
-                hrp.AssemblyLinearVelocity = Vector3.zero
-            end)
-            if onProgress then
-                onProgress(idx / totalPoints, string.format("Chunk-Sweeper: Titik %d/%d", idx, totalPoints))
-            end
-            task.wait(0.22)
         end
-        if State.CancelRequested then
-            break
-        end
-    end
+    end, safeTraceback)
 
     pcall(function()
         if hrp and hrp.Parent then
             hrp.CFrame = originalCF
             hrp.AssemblyLinearVelocity = Vector3.zero
+            hrp.Anchored = origAnchored
         end
     end)
     State.IsSweepingChunks = false
+    if not okSweep then
+        if HubFns.appendLog then
+            HubFns.appendLog("Chunk-Sweep error recovered: " .. tostring(sweepErr), "WARN")
+        end
+        return false, string.format("Chunk-Sweep dipulihkan setelah error (%d sektor): %s", idx, tostring(sweepErr))
+    end
     return true, string.format("Chunk-Sweep selesai (%d sektor dipindai)", idx)
 end
 
@@ -3249,7 +3302,7 @@ end
 
 function HubExt.GenerateLiveAnimationPlayerSource()
     local lines = {
-        "-- [BimSakSin v10.2 APEX-ULTRA] Live NPC Animation Auto-Replayer (Generated)",
+        "-- [BimSakSin v10.3 APEX-ULTRA] Live NPC Animation Auto-Replayer (Generated)",
         string.format("-- Total animasi aktif tertangkap: %d", #State.CapturedAnimations),
         "local Records = {",
     }
@@ -3763,7 +3816,7 @@ function HubExt.ExportRequireGraphAndSchema()
     local _, placeName = HubFns.getPlaceInfo()
     local outPath = string.format("%s/ArchGraph_%s_%s.md", DUMP_FOLDER, placeName, os.date("%Y%m%d_%H%M%S"))
     local lines = {
-        "# BimSakSin v10.2 APEX-ULTRA — Architecture, require() Graph & Remote Schema (Session: " .. tostring(State.SessionId) .. ")",
+        "# BimSakSin v10.3 APEX-ULTRA — Architecture, require() Graph & Remote Schema (Session: " .. tostring(State.SessionId) .. ")",
         "",
         "## 1. Remote Parameter Schema (Static + Live Spy)",
     }
@@ -3889,7 +3942,7 @@ end
 
 function HubExt.GenerateSynthesizedServerSource()
     local lines = {
-        "-- [BimSakSin v10.2 APEX-ULTRA] Traffic-Synthesized Server Logic & RemoteMock Replayer",
+        "-- [BimSakSin v10.3 APEX-ULTRA] Traffic-Synthesized Server Logic & RemoteMock Replayer",
         string.format("-- Total remote teramati: %d | Return values terekam: %d", State.SynthesizedCount, State.RecordedReturnsCount),
         'local Players = game:GetService("Players")',
         "",
@@ -4007,7 +4060,10 @@ function HubExt.EnsureUnifiedRemoteHook()
             end
             local isSelfCaller = (Env.checkcaller and Env.checkcaller()) or false
             if not isSelfCaller then
-                local method = Env.getnamecallmethod()
+                local okM, method = pcall(Env.getnamecallmethod)
+                if not okM or type(method) ~= "string" then
+                    return callOrig(self, ...)
+                end
                 if Config.EnableCloneShield then
                     if method == "Kick" and self == LocalPlayer then
                         return nil
@@ -4260,7 +4316,7 @@ function HubExt.GenerateAutoWiredGameplaySource()
     State.AutoWiredCount = #wires
 
     local lines = {
-        "-- [BimSakSin v10.2 APEX-ULTRA] Auto-Wired Studio Gameplay Engine (Word-Boundary Safe)",
+        "-- [BimSakSin v10.3 APEX-ULTRA] Auto-Wired Studio Gameplay Engine (Word-Boundary Safe)",
         string.format("-- Total objek terhubung otomatis: %d", #wires),
         'local Players = game:GetService("Players")',
         "local function findByPath(p, partsTbl)",
@@ -4522,7 +4578,7 @@ end
 
 function HubExt.GenerateMotionReplayerSource()
     local lines = {
-        "-- [BimSakSin v10.2 APEX-ULTRA] Motion & Ambient Loop Replayer (Auto-Generated)",
+        "-- [BimSakSin v10.3 APEX-ULTRA] Motion & Ambient Loop Replayer (Auto-Generated)",
         string.format("-- Moving props: %d | Ambient sounds: %d", #State.MotionSnapshots, #State.AmbientSounds),
         'local TweenService = game:GetService("TweenService")',
         "local function findByPath(p, partsTbl)",
@@ -4726,7 +4782,7 @@ function HubExt.SetLoadstringLogger(enable)
         if inHook or type(chunk) ~= "string" or #chunk < 16 or #chunk > maxBytes then
             return
         end
-        if chunk:find("BimSakSin Hub (Remote-Copy)", 1, true) or chunk:find("[BimSakSin Captured Runtime Loadstring]", 1, true) or chunk:find(REGISTRY_TOKEN, 1, true) or chunk:find("__BIMSAKSIN_STEALTH_SESSION_V10_1_APEX_ULTRA__", 1, true) or chunk:find("__BIMSAKSIN_STEALTH_SESSION_V10_0_APEX__", 1, true) or chunk:find("__BIMSAKSIN_STEALTH_SESSION_V9_5_APEX__", 1, true) then
+        if chunk:find("BimSakSin Hub (Remote-Copy)", 1, true) or chunk:find("[BimSakSin Captured Runtime Loadstring]", 1, true) or chunk:find(REGISTRY_TOKEN, 1, true) or chunk:find("__BIMSAKSIN_STEALTH_SESSION_V10_2_APEX_ULTRA__", 1, true) or chunk:find("__BIMSAKSIN_STEALTH_SESSION_V10_1_APEX_ULTRA__", 1, true) or chunk:find("__BIMSAKSIN_STEALTH_SESSION_V10_0_APEX__", 1, true) or chunk:find("__BIMSAKSIN_STEALTH_SESSION_V9_5_APEX__", 1, true) then
             return
         end
         if #State.CapturedLoadstrings >= maxFiles then
@@ -4761,7 +4817,11 @@ function HubExt.SetLoadstringLogger(enable)
             orig = Env.hookfunction(Env.loadstring, Env.newcclosure(function(src, chunkName)
                 local callOrig = orig or State.OriginalLoadstring
                 if State.LoadstringGeneration == myLsGen then
-                    local isCaller = Env.checkcaller and Env.checkcaller() or false
+                    local isCaller = false
+                    if Env.checkcaller then
+                        local okC, cRes = pcall(Env.checkcaller)
+                        isCaller = (okC and cRes == true)
+                    end
                     if not isCaller then
                         handleCapture(src)
                     end
@@ -4813,7 +4873,7 @@ function HubNet.SendDiscordSummary(customTitle, customBody)
     end
     local placeId, placeName = HubFns.getPlaceInfo()
     local payload = {
-        username = "BimSakSin Hub v10.2 APEX-ULTRA",
+        username = "BimSakSin Hub v10.3 APEX-ULTRA",
         embeds = {
             {
                 title = tostring(customTitle or ("Remote-Copy Summary: " .. placeName)),
@@ -4864,20 +4924,54 @@ function HubNet.PushFileToLocalhost(filePath)
         return false, "Gagal membaca isi file"
     end
     local baseName = targetPath:match("([^/\\]+)$") or "dump.rbxlx"
-    local ok, resp = pcall(Env.request, {
-        Url = url,
-        Method = "POST",
-        Headers = {
-            ["Content-Type"] = "application/octet-stream",
-            ["X-File-Name"] = baseName,
-            ["X-Place-Id"] = tostring(game.PlaceId or 0),
-        },
-        Body = data,
-    })
-    if ok and type(resp) == "table" and ((resp.StatusCode or 0) >= 200 and (resp.StatusCode or 0) < 300) then
-        return true, string.format("Berhasil upload %s (%.1f KB, HTTP %s)", baseName, #data / 1024, tostring(resp.StatusCode))
+    local totalBytes = #data
+    local chunkSize = LOCALHOST_CHUNK_BYTES or (4 * 1024 * 1024)
+    if totalBytes <= chunkSize then
+        local ok, resp = pcall(Env.request, {
+            Url = url,
+            Method = "POST",
+            Headers = {
+                ["Content-Type"] = "application/octet-stream",
+                ["X-File-Name"] = baseName,
+                ["X-File-Size"] = tostring(totalBytes),
+                ["X-Place-Id"] = tostring(game.PlaceId or 0),
+            },
+            Body = data,
+        })
+        if ok and type(resp) == "table" and ((resp.StatusCode or 0) >= 200 and (resp.StatusCode or 0) < 300) then
+            return true, string.format("Berhasil upload %s (%.1f KB, HTTP %s)", baseName, totalBytes / 1024, tostring(resp.StatusCode))
+        end
+        return false, "Gagal upload HTTP: " .. tostring(ok and resp and resp.StatusCode or resp)
     end
-    return false, "Gagal upload HTTP: " .. tostring(ok and resp and resp.StatusCode or resp)
+
+    local totalChunks = math.ceil(totalBytes / chunkSize)
+    local uploadId = tostring(State.SessionId or "BSS") .. "-" .. tostring(math.floor(os.clock() * 1000))
+    for chunkIdx = 1, totalChunks do
+        local startB = (chunkIdx - 1) * chunkSize + 1
+        local endB = math.min(totalBytes, chunkIdx * chunkSize)
+        local slice = data:sub(startB, endB)
+        local ok, resp = pcall(Env.request, {
+            Url = url,
+            Method = "POST",
+            Headers = {
+                ["Content-Type"] = "application/octet-stream",
+                ["X-File-Name"] = baseName,
+                ["X-File-Size"] = tostring(totalBytes),
+                ["X-Upload-Session"] = uploadId,
+                ["X-Chunk-Index"] = tostring(chunkIdx),
+                ["X-Chunk-Total"] = tostring(totalChunks),
+                ["X-Place-Id"] = tostring(game.PlaceId or 0),
+            },
+            Body = slice,
+        })
+        if not (ok and type(resp) == "table" and ((resp.StatusCode or 0) >= 200 and (resp.StatusCode or 0) < 300)) then
+            return false, string.format("Gagal upload chunk %d/%d (%s): %s", chunkIdx, totalChunks, baseName, tostring(ok and resp and resp.StatusCode or resp))
+        end
+        if chunkIdx < totalChunks then
+            task.wait()
+        end
+    end
+    return true, string.format("Berhasil upload chunked %s (%.1f MB dalam %d chunk)", baseName, totalBytes / (1024 * 1024), totalChunks)
 end
 
 -- ================================================================================
@@ -5026,7 +5120,7 @@ function HubDiag.AutoTuneConfig()
     return "Auto-Tune: " .. table.concat(changes, "; ")
 end
 
--- v10.2 APEX-ULTRA: Automated 26-Point Regression Self-Test (in-memory, zero disk pollution!)
+-- v10.3 APEX-ULTRA: Automated 31-Point Regression Self-Test (in-memory, zero disk pollution!)
 function HubDiag.runSelfTest()
     local results = {}
     local passed = 0
@@ -5409,6 +5503,48 @@ function HubDiag.runSelfTest()
         Config.ZeroHookMode = prevCfg
         State.ACRadarForcedZeroHook = prevForce
         return "contract=ok"
+    end)
+
+    -- 27. v10.3: Crash log rotation & dynamic teleport constants defined
+    check("HubV103_LogRotationConstants", function()
+        assert(type(MAX_CRASH_LOG_BYTES) == "number" and MAX_CRASH_LOG_BYTES >= 65536, "MAX_CRASH_LOG_BYTES invalid")
+        assert(type(CRASH_LOG_BACKUP_PATH) == "string" and #CRASH_LOG_BACKUP_PATH > 0, "CRASH_LOG_BACKUP_PATH missing")
+        assert(type(LAST_SCRIPT_POINTER_PATH) == "string" and #LAST_SCRIPT_POINTER_PATH > 0, "LAST_SCRIPT_POINTER_PATH missing")
+        return "max=" .. tostring(MAX_CRASH_LOG_BYTES)
+    end)
+
+    -- 28. v10.3: MaxGCScanItems bound clamping in applyDecodedConfig
+    check("HubV103_MaxGCScanConfigBound", function()
+        local prevGC = Config.MaxGCScanItems
+        applyDecodedConfig({ MaxGCScanItems = 9999999 })
+        local clampedHi = Config.MaxGCScanItems
+        applyDecodedConfig({ MaxGCScanItems = 10 })
+        local clampedLo = Config.MaxGCScanItems
+        Config.MaxGCScanItems = prevGC
+        assert(clampedHi == 100000 and clampedLo == 1000, string.format("GC bounds broken: hi=%s lo=%s", tostring(clampedHi), tostring(clampedLo)))
+        return "bounds=1000..100000"
+    end)
+
+    -- 29. v10.3: XML validator handles quoted '>' and <?xml ...?> processing instructions
+    check("HubV103_XmlQuotedAngleAndPI", function()
+        local okPI = HubExt.V10.ValidateXmlIntegrity('<?xml version="1.0"?><roblox version="4"><Item class="Part" referent="a>b"></Item></roblox>')
+        assert(okPI == true, "valid XML with PI and quoted '>' rejected")
+        local badPI = HubExt.V10.ValidateXmlIntegrity('<?xml version="1.0"<roblox version="4"></roblox>')
+        assert(badPI == false, "unclosed XML PI accepted")
+        return "pi+quotedGt=exact"
+    end)
+
+    -- 30. v10.3: Localhost chunk upload threshold constant & API ready
+    check("HubV103_LocalhostChunkThreshold", function()
+        assert(type(LOCALHOST_CHUNK_BYTES) == "number" and LOCALHOST_CHUNK_BYTES >= 65536, "LOCALHOST_CHUNK_BYTES invalid")
+        assert(typeof(HubNet.PushFileToLocalhost) == "function", "PushFileToLocalhost missing")
+        return "chunk=" .. tostring(LOCALHOST_CHUNK_BYTES)
+    end)
+
+    -- 31. v10.3: Teleport persistence API callable safely
+    check("HubV103_TeleportPersistenceAPI", function()
+        assert(typeof(HubFns.registerTeleportPersistence) == "function", "registerTeleportPersistence missing")
+        return "api=ok"
     end)
 
     return { passed = passed, failed = failed, total = passed + failed, allPassed = (failed == 0), results = results }
@@ -6660,7 +6796,7 @@ task.defer(function()
             end
         end
     end
-    print(string.format("[BimSakSin Fixer v10.2] Studio siap! %d part statis di-anchor ulang.", anchored))
+    print(string.format("[BimSakSin Fixer v10.3] Studio siap! %d part statis di-anchor ulang.", anchored))
 end)
 ]]
 end
@@ -6746,7 +6882,7 @@ function HubSer.runFullStudioCopy(onProgress)
                 State.LastSavedFile = "(native saveinstance -> workspace/)"
                 return true, State.LastSavedFile, "Native saveinstance selesai"
             end
-            HubFns.appendLog("Native saveinstance gagal (" .. tostring(errNat) .. "), beralih ke Serializer v10.2 APEX-ULTRA!", "WARN")
+            HubFns.appendLog("Native saveinstance gagal (" .. tostring(errNat) .. "), beralih ke Serializer v10.3 APEX-ULTRA!", "WARN")
         end
 
         if Config.AutoChunkSweep and not HubExt.IsZeroHookActive() and not State.CancelRequested then
@@ -6785,7 +6921,7 @@ function HubSer.runFullStudioCopy(onProgress)
         end
 
         HubFns.ensureFolders()
-        local outPath = string.format("%s/%s_%d_%s_v10.2.rbxlx", DUMP_FOLDER, placeName, placeId, os.date("%Y%m%d_%H%M%S"))
+        local outPath = string.format("%s/%s_%d_%s_v10.3.rbxlx", DUMP_FOLDER, placeName, placeId, os.date("%Y%m%d_%H%M%S"))
         local writer = HubSer.createSafeXmlWriter(outPath, Config.UseDiskStreamFlush)
         writer.openTag("roblox", {
             { "xmlns:xmime", "http://www.w3.org/2005/05/xmlmime" },
@@ -7591,9 +7727,10 @@ function HubSer.exportRojoProject(onProgress)
             pcall(Env.writefile, rootDir .. "/rojo_export_manifest.json", encodedMan)
         end
 
-        local statusLabel = State.CancelRequested and "PARTIAL (CANCELLED)" or "COMPLETE"
+        local statusLabel = State.CancelRequested and "PARTIAL (CANCELLED)"
+            or ((failedCount > 0 or mkdirFailures > 0) and "PARTIAL (ERRORS)" or "COMPLETE")
         pcall(Env.writefile, rootDir .. "/README_ROJO.txt",
-            "BimSakSin v10.2 APEX-ULTRA Rojo Project [" .. statusLabel .. "] (Session: " .. tostring(State.SessionId) .. ")\n"
+            "BimSakSin v10.3 APEX-ULTRA Rojo Project [" .. statusLabel .. "] (Session: " .. tostring(State.SessionId) .. ")\n"
             .. "1. Copy folder ini ke PC\n"
             .. "2. Jalankan: rojo serve\n"
             .. "3. Hubungkan plugin Rojo di Roblox Studio ($ignoreUnknownInstances=true aktif agar map .rbxlx aman).\n"
@@ -7601,13 +7738,15 @@ function HubSer.exportRojoProject(onProgress)
             .. " | init.*: " .. tostring(initConverted)
             .. " | unmapped->ServerStorage: " .. tostring(unmappedCount)
             .. " | renamed siblings: " .. tostring(siblingRenamed)
-            .. " | errors: " .. tostring(failedCount) .. "\n"
+            .. " | errors: " .. tostring(failedCount)
+            .. " | mkdirErr: " .. tostring(mkdirFailures) .. "\n"
         )
         if okProj then
             State.LastSavedFile = rootDir .. "/default.project.json"
         end
-        local msg = string.format("%s (%d/%d, init=%d, unmapped=%d, err=%d)", rootDir, exported, total, initConverted, unmappedCount, failedCount)
-        return okProj, rootDir, msg
+        local finalOk = okProj and (not (total > 0 and exported == 0))
+        local msg = string.format("[%s] %s (%d/%d, init=%d, unmapped=%d, err=%d, mkdirErr=%d)", statusLabel, rootDir, exported, total, initConverted, unmappedCount, failedCount, mkdirFailures)
+        return finalOk, rootDir, msg
     end, safeTraceback)
 
     HubFns.releaseLock("RojoExport")
@@ -7964,12 +8103,27 @@ function HubFns.appendLog(message, level)
         pcall(function()
             HubFns.ensureFolders()
             local entryLine = string.format("[%s]%s\n", tostring(State.SessionId), line)
-            if Env.isfile and Env.isfile(CRASH_LOG_PATH) and Env.appendfile then
+            State.CrashLogWriteCount = (State.CrashLogWriteCount or 0) + 1
+            local maxBytes = MAX_CRASH_LOG_BYTES or 524288
+            local hasFile = (Env.isfile and Env.isfile(CRASH_LOG_PATH)) == true
+            if hasFile and Env.readfile and Env.writefile and (State.CrashLogWriteCount == 1 or State.CrashLogWriteCount % 25 == 0) then
+                local okSz, prevFull = pcall(Env.readfile, CRASH_LOG_PATH)
+                if okSz and type(prevFull) == "string" and #prevFull >= maxBytes then
+                    pcall(Env.writefile, CRASH_LOG_BACKUP_PATH, prevFull:sub(-65536))
+                    Env.writefile(CRASH_LOG_PATH, "[ROTATED] previous tail saved to last_session_log.prev.txt\n" .. entryLine)
+                    return
+                end
+            end
+            if hasFile and Env.appendfile then
                 Env.appendfile(CRASH_LOG_PATH, entryLine)
             elseif Env.writefile then
-                if Env.isfile and Env.readfile and Env.isfile(CRASH_LOG_PATH) then
+                if hasFile and Env.readfile then
                     local okPrev, prev = pcall(Env.readfile, CRASH_LOG_PATH)
                     local prevText = (okPrev and type(prev) == "string") and prev or ""
+                    if #prevText + #entryLine > maxBytes then
+                        pcall(Env.writefile, CRASH_LOG_BACKUP_PATH, prevText:sub(-65536))
+                        prevText = "[ROTATED] previous tail saved to last_session_log.prev.txt\n"
+                    end
                     Env.writefile(CRASH_LOG_PATH, prevText .. entryLine)
                 else
                     Env.writefile(CRASH_LOG_PATH, entryLine)
@@ -8050,7 +8204,7 @@ function HubUI.createShell()
     pill.Font = Enum.Font.GothamBold
     pill.TextSize = 11
     pill.TextColor3 = THEME.Gold
-    pill.Text = "👑 BimSakSin v10.2"
+    pill.Text = "👑 BimSakSin v10.3"
     pill.Visible = false
     pill.Parent = sg
     HubUI.addCorner(pill, 16)
@@ -8122,7 +8276,7 @@ function HubUI.createShell()
     title.TextSize = 13
     title.TextColor3 = THEME.Text
     title.TextXAlignment = Enum.TextXAlignment.Left
-    title.Text = "BimSakSin Hub — APEX-ULTRA v10.2"
+    title.Text = "BimSakSin Hub — APEX-ULTRA v10.3"
     title.Parent = header
 
     local sub = Instance.new("TextLabel")
@@ -8354,7 +8508,7 @@ end
 -- TAB 1: REMOTE-COPY
 function HubUI.buildTabRemoteCopy()
     local page = HubUI.TabPages.RemoteCopy
-    local hero = HubUI.makeCard(page, "👑 FULL STUDIO COPY (.RBXLX) — v10.2 APEX-ULTRA", 1)
+    local hero = HubUI.makeCard(page, "👑 FULL STUDIO COPY (.RBXLX) — v10.3 APEX-ULTRA", 1)
     HubUI.makeLabel(hero, "Mutex-guarded copy dengan Tag-Balance Guard, Player-Centered Terrain GreedyMesh, 3-Axis CSG Split, 14-Type Attributes & Environment Snapshots.", THEME.Muted, 10)
 
     local btnRow = HubUI.makeRow(hero, 38)
@@ -8383,7 +8537,7 @@ function HubUI.buildTabRemoteCopy()
 
     copyBtn.MouseButton1Click:Connect(function()
         task.spawn(function()
-            HubFns.appendLog("Memulai Full Studio Copy v10.2 APEX-ULTRA...", "INFO")
+            HubFns.appendLog("Memulai Full Studio Copy v10.3 APEX-ULTRA...", "INFO")
             local ok, msg = HubSer.runFullStudioCopy(HubFns.setProgressUI)
             HubFns.appendLog((ok and "Selesai: " or "Gagal: ") .. tostring(msg), ok and "INFO" or "ERROR")
             HubFns.showToast(ok and "Copy selesai!" or tostring(msg):sub(1, 36), not ok)
@@ -8401,7 +8555,7 @@ function HubUI.buildTabRemoteCopy()
 
     local autoCard = HubUI.makeCard(page, "⚙️ Quick Options & Rojo Project", 2)
     HubUI.makeToggle(autoCard, "Auto-Copy saat masuk game (AutoCopyOnJoin)", "AutoCopyOnJoin")
-    HubUI.makeToggle(autoCard, "Auto Re-Queue script saat Teleport (v10.2)", "AutoRequeueTeleport", function()
+    HubUI.makeToggle(autoCard, "Auto Re-Queue script saat Teleport (v10.3)", "AutoRequeueTeleport", function()
         HubFns.registerTeleportPersistence()
     end)
     local quickRow = HubUI.makeRow(autoCard, 30)
@@ -9026,7 +9180,7 @@ function HubUI.buildTabScope()
     HubUI.makeToggle(sCard, "SoundService & Teams", "IncludeSoundAndTeams")
     HubUI.makeToggle(sCard, "Include Player & Nil Scripts in Scan", "IncludePlayerAndNilScripts")
 
-    local gCard = HubUI.makeCard(page, "🧱 Geometry, Terrain & Complete Serializer v10.2", 2)
+    local gCard = HubUI.makeCard(page, "🧱 Geometry, Terrain & Complete Serializer v10.3", 2)
     HubUI.makeToggle(gCard, "Terrain Voxel -> Tiled GreedyMesh (Player-Centered)", "ConvertTerrainGreedyMesh")
     HubUI.makeSlider(gCard, "Terrain Scan Radius (studs)", "TerrainScanRadius", 64, 480, 16)
     HubUI.makeToggle(gCard, "CSG Union Fallback -> Part", "ConvertCSGUnionFallback")
@@ -9303,13 +9457,13 @@ function HubUI.buildTabDiagnostics()
     end)
     stBtn.MouseButton1Click:Connect(function()
         local rep = HubDiag.runSelfTest()
-        summaryLbl.Text = string.format("Self-Test v10.2: %d/%d PASS (Session: %s)", rep.passed, rep.total, tostring(State.SessionId))
+        summaryLbl.Text = string.format("Self-Test v10.3: %d/%d PASS (Session: %s)", rep.passed, rep.total, tostring(State.SessionId))
         local lines = {}
         for _, item in ipairs(rep.results) do
             lines[#lines + 1] = string.format("%s %-34s — %s", item.pass and "✅" or "❌", item.name, item.detail)
         end
         matrixLbl.Text = table.concat(lines, "\n")
-        HubFns.appendLog(string.format("Self-Test v10.2: %d/%d PASS", rep.passed, rep.total), rep.allPassed and "INFO" or "WARN")
+        HubFns.appendLog(string.format("Self-Test v10.3: %d/%d PASS", rep.passed, rep.total), rep.allPassed and "INFO" or "WARN")
         HubFns.showToast(string.format("Self-Test: %d/%d", rep.passed, rep.total), not rep.allPassed)
     end)
     renderDiag()
@@ -9383,7 +9537,7 @@ function HubUI.buildTabStealth()
         HubFns.showToast("Config direset!", false)
     end)
 
-    local v10Card = HubUI.makeCard(page, "🛡️ v10.2 APEX-ULTRA Stealth, Radar & Engine", 2)
+    local v10Card = HubUI.makeCard(page, "🛡️ v10.3 APEX-ULTRA Stealth, Radar & Engine", 2)
     HubUI.makeToggle(v10Card, "Zero-Hook Stealth Mode Manual (persisten di config)", "ZeroHookMode", function(on)
         if on then
             HubExt.EnforceZeroHookState("Toggle Manual")
@@ -9582,7 +9736,7 @@ function HubV10.RunACRadar()
             local descs = root:GetDescendants()
             for idx, d in ipairs(descs) do
                 if State.CancelRequested or #targets >= maxTargets then break end
-                if d:IsA("Script") or d:IsA("LocalScript") or d:IsA("ModuleScript") or d:IsA("RemoteEvent") or d:IsA("RemoteFunction") then
+                if (not HubFns.isHubInternal(d)) and (d:IsA("Script") or d:IsA("LocalScript") or d:IsA("ModuleScript") or d:IsA("RemoteEvent") or d:IsA("RemoteFunction")) then
                     table.insert(targets, d)
                 end
                 if idx % 400 == 0 then
@@ -9836,12 +9990,11 @@ local function stripXmlTextPayloads(xmlText)
     while pos <= len do
         local cStart = xmlText:find("<![CDATA[", pos, true)
         local mStart = xmlText:find("<!--", pos, true)
+        local pStart = xmlText:find("<?", pos, true)
         local nextKind, nextPos
-        if cStart and (not mStart or cStart < mStart) then
-            nextKind, nextPos = "cdata", cStart
-        elseif mStart then
-            nextKind, nextPos = "comment", mStart
-        end
+        if cStart then nextKind, nextPos = "cdata", cStart end
+        if mStart and (not nextPos or mStart < nextPos) then nextKind, nextPos = "comment", mStart end
+        if pStart and (not nextPos or pStart < nextPos) then nextKind, nextPos = "pi", pStart end
         if not nextPos then
             parts[#parts + 1] = xmlText:sub(pos)
             break
@@ -9855,12 +10008,18 @@ local function stripXmlTextPayloads(xmlText)
                 return nil, "Blok <![CDATA[ tidak tertutup"
             end
             pos = cEnd + 3
-        else
+        elseif nextKind == "comment" then
             local mEnd = xmlText:find("-->", nextPos + 4, true)
             if not mEnd then
                 return nil, "Komentar <!-- tidak tertutup"
             end
             pos = mEnd + 3
+        else
+            local pEnd = xmlText:find("?>", nextPos + 2, true)
+            if not pEnd then
+                return nil, "Instruksi <? tidak tertutup"
+            end
+            pos = pEnd + 2
         end
     end
     return table.concat(parts), nil
@@ -9922,7 +10081,21 @@ function HubV10.ValidateXmlIntegrity(xmlText)
         else
             local nxt = stripped:sub(openPos + 5, openPos + 5)
             if nxt == "" or nxt:match("[%s>/]") then
-                local gtPos = stripped:find(">", openPos + 5, true)
+                local gtPos = nil
+                local qChar = nil
+                for qi = openPos + 5, sLen do
+                    local ch = stripped:sub(qi, qi)
+                    if qChar then
+                        if ch == qChar then qChar = nil end
+                    else
+                        if ch == '"' or ch == "'" then
+                            qChar = ch
+                        elseif ch == ">" then
+                            gtPos = qi
+                            break
+                        end
+                    end
+                end
                 if not gtPos then
                     return false, "Tag <Item> tidak memiliki penutup '>'"
                 end
@@ -10059,7 +10232,7 @@ HubExt.StartUnifiedMasterLoop()
 
 if State.ConfigRecoveredFromBackup then HubFns.appendLog("Config utama korup/kosong — dipulihkan otomatis dari remote_copy_config_backup.json", "WARN") end
 HubFns.appendLog("BimSakSin Hub " .. HUB_VERSION .. " [" .. tostring(State.SessionId) .. "] siap! Tekan " .. tostring(Config.ToggleHotkey) .. " untuk minimize/restore.", "INFO")
-HubFns.showToast("BimSakSin v10.2 APEX-ULTRA FINAL siap!", false)
+HubFns.showToast("BimSakSin v10.3 APEX-ULTRA FINAL siap!", false)
 
 if Config.AutoCopyOnJoin then
     task.delay(2.5, function()

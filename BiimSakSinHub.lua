@@ -10147,6 +10147,585 @@ function HubV10.ValidateXmlFile(filePath, byteHint)
 end
 
 -- ================================================================================
+-- 8C. COMMUNITY ANNOUNCEMENT & OFFICIAL LINKS MODULE (SURGICAL ADD-ON)
+-- ================================================================================
+HubUI.Notice = {
+    PREF_PATH = ROOT_FOLDER .. "/announcement_prefs.json",
+    HidePopupOnStart = false,
+    PrefSyncers = {},
+    LINKS = {
+        {
+            id = "Discord",
+            icon = "💬",
+            label = "Discord",
+            url = "https://discord.gg/YwMCBq22f2",
+            desc = "Server komunitas, update script & dukungan teknis.",
+            accent = Color3.fromRGB(88, 101, 242),
+            btnColor = Color3.fromRGB(72, 84, 210),
+        },
+        {
+            id = "Linktree",
+            icon = "🔗",
+            label = "Linktr.ee",
+            url = "https://linktr.ee/bimsaksin",
+            desc = "Pusat tautan resmi & informasi lengkap BimSakSin.",
+            accent = Color3.fromRGB(64, 212, 145),
+            btnColor = Color3.fromRGB(38, 138, 96),
+        },
+        {
+            id = "Telegram",
+            icon = "✈️",
+            label = "Telegram",
+            url = "https://t.me/wiisshop",
+            desc = "Channel informasi, pemberitahuan & layanan WIISSHOP.",
+            accent = Color3.fromRGB(42, 171, 238),
+            btnColor = Color3.fromRGB(30, 128, 184),
+        },
+    },
+}
+
+function HubUI.Notice.loadPrefs()
+    local N = HubUI.Notice
+    if not (Env.isfile and Env.readfile) then
+        return
+    end
+    local ok, raw = pcall(function()
+        return Env.isfile(N.PREF_PATH) and Env.readfile(N.PREF_PATH) or nil
+    end)
+    if ok and type(raw) == "string" and #raw > 0 then
+        local decOk, decoded = pcall(function()
+            return HttpService:JSONDecode(raw)
+        end)
+        if decOk and type(decoded) == "table" and type(decoded.HidePopupOnStart) == "boolean" then
+            N.HidePopupOnStart = decoded.HidePopupOnStart
+        end
+    end
+end
+
+function HubUI.Notice.savePrefs()
+    local N = HubUI.Notice
+    HubFns.ensureFolders()
+    if Env.writefile then
+        pcall(function()
+            local encoded = HttpService:JSONEncode({
+                HidePopupOnStart = (N.HidePopupOnStart == true),
+            })
+            Env.writefile(N.PREF_PATH, encoded)
+        end)
+    end
+end
+
+function HubUI.Notice.buildAllLinksText()
+    local N = HubUI.Notice
+    local lines = {
+        "=== PEMBERITAHUAN RESMI BIMSAKSIN HUB ===",
+    }
+    for _, item in ipairs(N.LINKS) do
+        table.insert(lines, string.format("%-9s : %s", item.label, item.url))
+    end
+    return table.concat(lines, "\n")
+end
+
+function HubUI.Notice.copyText(value, label)
+    local safeLabel = tostring(label or "Tautan")
+    local safeVal = tostring(value or "")
+    if Env.setclipboard then
+        local ok = pcall(Env.setclipboard, safeVal)
+        if ok then
+            HubFns.showToast(safeLabel .. " disalin ke clipboard!", false)
+            HubFns.appendLog(safeLabel .. " disalin: " .. safeVal, "INFO")
+            return true
+        end
+        HubFns.showToast("Gagal menyalin " .. safeLabel, true)
+        HubFns.appendLog("Gagal menyalin " .. safeLabel .. " ke clipboard.", "WARN")
+        return false
+    end
+    HubFns.showToast("setclipboard tidak tersedia — salin manual dari kotak URL", true)
+    HubFns.appendLog("setclipboard tidak tersedia untuk " .. safeLabel .. ": " .. safeVal, "WARN")
+    return false
+end
+
+function HubUI.Notice.syncPrefUI()
+    for _, fn in ipairs(HubUI.Notice.PrefSyncers) do
+        pcall(fn)
+    end
+end
+
+function HubUI.Notice.createPrefToggleRow(parent, labelText, layoutOrder, zBase)
+    local N = HubUI.Notice
+    local row = Instance.new("Frame")
+    row.Size = UDim2.new(1, 0, 0, 22)
+    row.BackgroundTransparency = 1
+    row.LayoutOrder = layoutOrder or 99
+    if zBase then row.ZIndex = zBase end
+    row.Parent = parent
+
+    local lbl = Instance.new("TextLabel")
+    lbl.Size = UDim2.new(1, -56, 1, 0)
+    lbl.BackgroundTransparency = 1
+    lbl.Font = Enum.Font.Gotham
+    lbl.TextSize = 10
+    lbl.TextColor3 = THEME.Muted
+    lbl.TextXAlignment = Enum.TextXAlignment.Left
+    lbl.TextTruncate = Enum.TextTruncate.AtEnd
+    lbl.Text = labelText
+    if zBase then lbl.ZIndex = zBase end
+    lbl.Parent = row
+
+    local pill = Instance.new("TextButton")
+    pill.Size = UDim2.new(0, 48, 0, 20)
+    pill.Position = UDim2.new(1, -48, 0.5, -10)
+    pill.BorderSizePixel = 0
+    pill.Font = Enum.Font.GothamBold
+    pill.TextSize = 10
+    pill.TextColor3 = Color3.fromRGB(255, 255, 255)
+    pill.AutoButtonColor = true
+    if zBase then pill.ZIndex = zBase + 1 end
+    pill.Parent = row
+    HubUI.addCorner(pill, 10)
+
+    local function sync()
+        local on = (N.HidePopupOnStart == true)
+        pill.Text = on and "ON" or "OFF"
+        pill.BackgroundColor3 = on and THEME.Green or Color3.fromRGB(68, 56, 92)
+    end
+    sync()
+    table.insert(N.PrefSyncers, sync)
+
+    pill.MouseButton1Click:Connect(function()
+        N.HidePopupOnStart = not (N.HidePopupOnStart == true)
+        N.savePrefs()
+        N.syncPrefUI()
+    end)
+    return row
+end
+
+function HubUI.Notice.createLinkRow(parent, item, layoutOrder, compact, zBase)
+    local N = HubUI.Notice
+    local rowHeight = compact and 48 or 58
+
+    local row = Instance.new("Frame")
+    row.Size = UDim2.new(1, 0, 0, rowHeight)
+    row.BackgroundColor3 = THEME.Input
+    row.BorderSizePixel = 0
+    row.LayoutOrder = layoutOrder or 1
+    if zBase then row.ZIndex = zBase end
+    row.Parent = parent
+    HubUI.addCorner(row, 8)
+    HubUI.addStroke(row, item.accent, 1, 0.55)
+
+    local bar = Instance.new("Frame")
+    bar.Size = UDim2.new(0, 3, 1, -12)
+    bar.Position = UDim2.new(0, 6, 0, 6)
+    bar.BackgroundColor3 = item.accent
+    bar.BorderSizePixel = 0
+    if zBase then bar.ZIndex = zBase + 1 end
+    bar.Parent = row
+    HubUI.addCorner(bar, 2)
+
+    local titleLbl = Instance.new("TextLabel")
+    titleLbl.Size = UDim2.new(1, -98, 0, 15)
+    titleLbl.Position = UDim2.new(0, 16, 0, compact and 5 or 4)
+    titleLbl.BackgroundTransparency = 1
+    titleLbl.Font = Enum.Font.GothamBold
+    titleLbl.TextSize = 11
+    titleLbl.TextColor3 = THEME.Text
+    titleLbl.TextXAlignment = Enum.TextXAlignment.Left
+    titleLbl.Text = string.format("%s  %s", item.icon, item.label)
+    if zBase then titleLbl.ZIndex = zBase + 1 end
+    titleLbl.Parent = row
+
+    if not compact then
+        local descLbl = Instance.new("TextLabel")
+        descLbl.Size = UDim2.new(1, -98, 0, 13)
+        descLbl.Position = UDim2.new(0, 16, 0, 19)
+        descLbl.BackgroundTransparency = 1
+        descLbl.Font = Enum.Font.Gotham
+        descLbl.TextSize = 9.5
+        descLbl.TextColor3 = THEME.Muted
+        descLbl.TextXAlignment = Enum.TextXAlignment.Left
+        descLbl.TextTruncate = Enum.TextTruncate.AtEnd
+        descLbl.Text = item.desc
+        if zBase then descLbl.ZIndex = zBase + 1 end
+        descLbl.Parent = row
+    end
+
+    local urlBox = Instance.new("TextBox")
+    urlBox.Size = UDim2.new(1, -98, 0, 20)
+    urlBox.Position = UDim2.new(0, 16, 0, compact and 22 or 34)
+    urlBox.BackgroundColor3 = Color3.fromRGB(22, 19, 38)
+    urlBox.BorderSizePixel = 0
+    urlBox.Font = Enum.Font.Code
+    urlBox.TextSize = 10
+    urlBox.TextColor3 = item.accent
+    urlBox.TextXAlignment = Enum.TextXAlignment.Left
+    urlBox.Text = item.url
+    urlBox.ClearTextOnFocus = false
+    urlBox.ClipsDescendants = true
+    if zBase then urlBox.ZIndex = zBase + 1 end
+    pcall(function() urlBox.TextTruncate = Enum.TextTruncate.AtEnd end)
+    pcall(function() urlBox.TextEditable = false end)
+    urlBox.Parent = row
+    HubUI.addCorner(urlBox, 5)
+    HubUI.addPad(urlBox, 6, 6, 1, 1)
+    urlBox.FocusLost:Connect(function()
+        if urlBox.Text ~= item.url then
+            urlBox.Text = item.url
+        end
+    end)
+
+    local copyBtn = Instance.new("TextButton")
+    copyBtn.Size = UDim2.new(0, 68, 0, 28)
+    copyBtn.Position = UDim2.new(1, -76, 0.5, -14)
+    copyBtn.BackgroundColor3 = item.btnColor
+    copyBtn.BorderSizePixel = 0
+    copyBtn.Font = Enum.Font.GothamSemibold
+    copyBtn.TextSize = 10.5
+    copyBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    copyBtn.Text = "📋 Salin"
+    copyBtn.AutoButtonColor = true
+    if zBase then copyBtn.ZIndex = zBase + 1 end
+    copyBtn.Parent = row
+    HubUI.addCorner(copyBtn, 7)
+    HubUI.addStroke(copyBtn, item.accent, 1, 0.35)
+
+    copyBtn.MouseButton1Click:Connect(function()
+        N.copyText(item.url, item.label)
+    end)
+    return row
+end
+
+function HubUI.Notice.setModalVisible(show, skipAnim)
+    local overlay = HubUI.NoticeOverlay
+    if not overlay or not overlay.Parent then
+        return
+    end
+    State.NoticeAnimStamp = (State.NoticeAnimStamp or 0) + 1
+    local stamp = State.NoticeAnimStamp
+    local backdrop = HubUI.NoticeBackdrop
+    local cardScale = HubUI.NoticeCardScale
+
+    if show then
+        overlay.Visible = true
+        if skipAnim then
+            if backdrop then backdrop.BackgroundTransparency = 0.35 end
+            if cardScale then cardScale.Scale = 1 end
+        else
+            if backdrop then
+                backdrop.BackgroundTransparency = 1
+                TweenService:Create(backdrop, TweenInfo.new(0.18), { BackgroundTransparency = 0.35 }):Play()
+            end
+            if cardScale then
+                cardScale.Scale = 0.94
+                TweenService:Create(cardScale, TweenInfo.new(0.18), { Scale = 1 }):Play()
+            end
+        end
+    else
+        if skipAnim then
+            overlay.Visible = false
+            return
+        end
+        if backdrop then
+            TweenService:Create(backdrop, TweenInfo.new(0.14), { BackgroundTransparency = 1 }):Play()
+        end
+        if cardScale then
+            TweenService:Create(cardScale, TweenInfo.new(0.14), { Scale = 0.94 }):Play()
+        end
+        task.delay(0.15, function()
+            if State.NoticeAnimStamp == stamp and HubUI.NoticeOverlay and HubUI.NoticeOverlay.Parent then
+                HubUI.NoticeOverlay.Visible = false
+            end
+        end)
+    end
+end
+
+function HubUI.Notice.ShouldShowOnStart()
+    return (not HubUI.Notice.HidePopupOnStart)
+        and HubUI.ScreenGui ~= nil
+        and HubUI.ScreenGui.Parent ~= nil
+        and HubUI.NoticeOverlay ~= nil
+end
+
+function HubUI.Notice.Cleanup()
+    State.NoticeAnimStamp = 0
+    if HubUI.Notice and HubUI.Notice.PrefSyncers then
+        tblClear(HubUI.Notice.PrefSyncers)
+    end
+    HubUI.NoticeOverlay = nil
+    HubUI.NoticeBackdrop = nil
+    HubUI.NoticeCard = nil
+    HubUI.NoticeCardScale = nil
+    HubUI.NoticeHeaderBtn = nil
+end
+
+function HubUI.buildAnnouncementSystem()
+    local N = HubUI.Notice
+    if not (HubUI.MainFrame and HubUI.Sidebar and HubUI.ContentArea) then
+        return
+    end
+
+    N.loadPrefs()
+    tblClear(N.PrefSyncers)
+
+    -- 1. Tombol kompak di Header (celah antara subtitle & badge IDLE)
+    local headerRef = nil
+    for _, child in ipairs(HubUI.MainFrame:GetChildren()) do
+        if child:IsA("Frame") and child.Size.Y.Offset == 44 and child.Position.Y.Offset == 0 then
+            headerRef = child
+            break
+        end
+    end
+    if headerRef then
+        local infoBtn = Instance.new("TextButton")
+        infoBtn.Name = "NoticeHeaderBtn"
+        infoBtn.Size = UDim2.new(0, 76, 0, 22)
+        infoBtn.Position = UDim2.new(1, -298, 0.5, -11)
+        infoBtn.BackgroundColor3 = THEME.Card
+        infoBtn.BorderSizePixel = 0
+        infoBtn.Font = Enum.Font.GothamBold
+        infoBtn.TextSize = 10
+        infoBtn.TextColor3 = THEME.Gold
+        infoBtn.Text = "📢 Info"
+        infoBtn.AutoButtonColor = true
+        infoBtn.ZIndex = 2
+        infoBtn.Parent = headerRef
+        HubUI.addCorner(infoBtn, 6)
+        HubUI.addStroke(infoBtn, THEME.Gold, 1, 0.45)
+        HubUI.NoticeHeaderBtn = infoBtn
+
+        infoBtn.MouseButton1Click:Connect(function()
+            local isOpen = (HubUI.NoticeOverlay and HubUI.NoticeOverlay.Visible) == true
+            N.setModalVisible(not isOpen, false)
+        end)
+    end
+
+    -- 2. Tab #9 di Sidebar: "📢 Info & Link"
+    local tb = Instance.new("TextButton")
+    tb.Size = UDim2.new(1, 0, 0, 34)
+    tb.BackgroundColor3 = THEME.Btn
+    tb.BorderSizePixel = 0
+    tb.Font = Enum.Font.GothamSemibold
+    tb.TextSize = 11
+    tb.TextColor3 = THEME.Muted
+    tb.TextXAlignment = Enum.TextXAlignment.Left
+    tb.Text = "  📢 Info & Link"
+    tb.LayoutOrder = 9
+    tb.Parent = HubUI.Sidebar
+    HubUI.addCorner(tb, 7)
+    HubUI.TabButtons["Notice"] = tb
+
+    local pg = Instance.new("ScrollingFrame")
+    pg.Size = UDim2.new(1, 0, 1, 0)
+    pg.BackgroundTransparency = 1
+    pg.BorderSizePixel = 0
+    pg.ScrollBarThickness = 4
+    pg.AutomaticCanvasSize = Enum.AutomaticSize.Y
+    pg.CanvasSize = UDim2.new(0, 0, 0, 0)
+    pg.Visible = false
+    pg.Parent = HubUI.ContentArea
+    local pgLay = Instance.new("UIListLayout")
+    pgLay.Padding = UDim.new(0, 8)
+    pgLay.SortOrder = Enum.SortOrder.LayoutOrder
+    pgLay.Parent = pg
+    HubUI.TabPages["Notice"] = pg
+
+    tb.MouseButton1Click:Connect(function()
+        HubUI.selectTab("Notice")
+    end)
+
+    -- Card 1: Informasi & Pengumuman
+    local introCard = HubUI.makeCard(pg, "📢 Pemberitahuan Resmi — BimSakSin Hub", 1)
+    HubUI.makeLabel(
+        introCard,
+        "Selamat datang di BimSakSin Hub v" .. tostring(HUB_VERSION) .. ". Ikuti kanal resmi di bawah untuk informasi pembaruan script, pengumuman penting, komunitas, dan layanan resmi.",
+        THEME.Text,
+        10.5
+    )
+    HubUI.makeLabel(
+        introCard,
+        "Catatan: Roblox tidak membuka tautan eksternal langsung dari dalam game. Tekan tombol Salin untuk menyalin URL ke clipboard (atau blok teks pada kotak URL secara manual).",
+        THEME.Muted,
+        9.5
+    )
+
+    -- Card 2: Daftar Tautan Resmi
+    local linksCard = HubUI.makeCard(pg, "🌐 Kanal Resmi & Komunitas", 2)
+    for idx, item in ipairs(N.LINKS) do
+        N.createLinkRow(linksCard, item, idx, false, nil)
+    end
+    local tabActRow = HubUI.makeRow(linksCard, 30)
+    tabActRow.LayoutOrder = 10
+    local copyAllTabBtn = HubUI.makeButton(tabActRow, "📋 Salin Semua Link", THEME.Accent, 30)
+    copyAllTabBtn.Size = UDim2.new(0.5, -3, 1, 0)
+    local openPopTabBtn = HubUI.makeButton(tabActRow, "🪟 Tampilkan Popup Info", THEME.Btn, 30)
+    openPopTabBtn.Size = UDim2.new(0.5, -3, 1, 0)
+
+    copyAllTabBtn.MouseButton1Click:Connect(function()
+        N.copyText(N.buildAllLinksText(), "Semua link resmi")
+    end)
+    openPopTabBtn.MouseButton1Click:Connect(function()
+        N.setModalVisible(true, false)
+    end)
+
+    -- Card 3: Pengaturan Popup
+    local prefCard = HubUI.makeCard(pg, "⚙️ Pengaturan Pemberitahuan", 3)
+    N.createPrefToggleRow(prefCard, "Jangan tampilkan popup otomatis saat hub dibuka", 1, nil)
+
+    -- 3. Popup Modal Pemberitahuan (centered di atas MainFrame)
+    local overlay = Instance.new("Frame")
+    overlay.Name = "NoticeOverlay"
+    overlay.Size = UDim2.new(1, 0, 1, 0)
+    overlay.Position = UDim2.new(0, 0, 0, 0)
+    overlay.BackgroundTransparency = 1
+    overlay.Visible = false
+    overlay.ZIndex = 50
+    overlay.Parent = HubUI.MainFrame
+    HubUI.addCorner(overlay, 12)
+    HubUI.NoticeOverlay = overlay
+
+    local backdrop = Instance.new("TextButton")
+    backdrop.Size = UDim2.new(1, 0, 1, 0)
+    backdrop.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+    backdrop.BackgroundTransparency = 0.35
+    backdrop.BorderSizePixel = 0
+    backdrop.AutoButtonColor = false
+    backdrop.Text = ""
+    backdrop.ZIndex = 51
+    backdrop.Parent = overlay
+    HubUI.addCorner(backdrop, 12)
+    HubUI.NoticeBackdrop = backdrop
+
+    backdrop.MouseButton1Click:Connect(function()
+        N.setModalVisible(false, false)
+    end)
+
+    local card = Instance.new("Frame")
+    card.Size = UDim2.new(0, 464, 0, 0)
+    card.AutomaticSize = Enum.AutomaticSize.Y
+    card.AnchorPoint = Vector2.new(0.5, 0.5)
+    card.Position = UDim2.new(0.5, 0, 0.5, 0)
+    card.BackgroundColor3 = THEME.Panel
+    card.BorderSizePixel = 0
+    card.Active = true
+    card.ZIndex = 52
+    card.Parent = overlay
+    HubUI.addCorner(card, 12)
+    HubUI.addStroke(card, THEME.Gold, 1.3, 0.25)
+    HubUI.addPad(card, 14, 14, 12, 12)
+    HubUI.NoticeCard = card
+
+    local cardScale = Instance.new("UIScale")
+    cardScale.Scale = 1
+    cardScale.Parent = card
+    HubUI.NoticeCardScale = cardScale
+
+    local cardLay = Instance.new("UIListLayout")
+    cardLay.FillDirection = Enum.FillDirection.Vertical
+    cardLay.Padding = UDim.new(0, 8)
+    cardLay.SortOrder = Enum.SortOrder.LayoutOrder
+    cardLay.Parent = card
+
+    local headRow = Instance.new("Frame")
+    headRow.Size = UDim2.new(1, 0, 0, 36)
+    headRow.BackgroundTransparency = 1
+    headRow.LayoutOrder = 1
+    headRow.ZIndex = 53
+    headRow.Parent = card
+
+    local hTitle = Instance.new("TextLabel")
+    hTitle.Size = UDim2.new(1, -34, 0, 18)
+    hTitle.BackgroundTransparency = 1
+    hTitle.Font = Enum.Font.GothamBlack
+    hTitle.TextSize = 12.5
+    hTitle.TextColor3 = THEME.Gold
+    hTitle.TextXAlignment = Enum.TextXAlignment.Left
+    hTitle.Text = "📢 PEMBERITAHUAN RESMI"
+    hTitle.ZIndex = 53
+    hTitle.Parent = headRow
+
+    local hSub = Instance.new("TextLabel")
+    hSub.Size = UDim2.new(1, -34, 0, 14)
+    hSub.Position = UDim2.new(0, 0, 0, 19)
+    hSub.BackgroundTransparency = 1
+    hSub.Font = Enum.Font.Gotham
+    hSub.TextSize = 9.5
+    hSub.TextColor3 = THEME.Muted
+    hSub.TextXAlignment = Enum.TextXAlignment.Left
+    hSub.Text = "Kanal resmi BimSakSin — update, komunitas & layanan"
+    hSub.ZIndex = 53
+    hSub.Parent = headRow
+
+    local xBtn = Instance.new("TextButton")
+    xBtn.Size = UDim2.new(0, 26, 0, 24)
+    xBtn.Position = UDim2.new(1, -26, 0, 2)
+    xBtn.BackgroundColor3 = THEME.Btn
+    xBtn.BorderSizePixel = 0
+    xBtn.Font = Enum.Font.GothamBold
+    xBtn.TextSize = 11
+    xBtn.TextColor3 = THEME.Text
+    xBtn.Text = "✕"
+    xBtn.AutoButtonColor = true
+    xBtn.ZIndex = 53
+    xBtn.Parent = headRow
+    HubUI.addCorner(xBtn, 6)
+    xBtn.MouseButton1Click:Connect(function()
+        N.setModalVisible(false, false)
+    end)
+
+    local divider = Instance.new("Frame")
+    divider.Size = UDim2.new(1, 0, 0, 1)
+    divider.BackgroundColor3 = THEME.Border
+    divider.BackgroundTransparency = 0.45
+    divider.BorderSizePixel = 0
+    divider.LayoutOrder = 2
+    divider.ZIndex = 53
+    divider.Parent = card
+
+    for idx, item in ipairs(N.LINKS) do
+        N.createLinkRow(card, item, 2 + idx, true, 53)
+    end
+
+    local actRow = HubUI.makeRow(card, 30)
+    actRow.LayoutOrder = 10
+    actRow.ZIndex = 53
+
+    local copyAllBtn = HubUI.makeButton(actRow, "📋 Salin Semua", THEME.Accent, 30)
+    copyAllBtn.Size = UDim2.new(0.38, -4, 1, 0)
+    copyAllBtn.ZIndex = 54
+    local openTabBtn = HubUI.makeButton(actRow, "📂 Buka Tab Info", THEME.Btn, 30)
+    openTabBtn.Size = UDim2.new(0.34, -4, 1, 0)
+    openTabBtn.ZIndex = 54
+    local okBtn = HubUI.makeButton(actRow, "Mengerti", Color3.fromRGB(36, 120, 88), 30)
+    okBtn.Size = UDim2.new(0.28, -4, 1, 0)
+    okBtn.ZIndex = 54
+
+    copyAllBtn.MouseButton1Click:Connect(function()
+        N.copyText(N.buildAllLinksText(), "Semua link resmi")
+    end)
+    openTabBtn.MouseButton1Click:Connect(function()
+        N.setModalVisible(false, false)
+        HubUI.selectTab("Notice")
+    end)
+    okBtn.MouseButton1Click:Connect(function()
+        N.setModalVisible(false, false)
+    end)
+
+    N.createPrefToggleRow(card, "Jangan tampilkan otomatis saat hub dibuka", 11, 53)
+
+    -- Tutup popup dengan tombol Escape (tanpa mengganggu hotkey binding / klik 3D)
+    HubFns.trackConn(UserInputService.InputBegan:Connect(function(inp, gp)
+        if gp or State.IsBindingHotkey or State.SelectionActive then
+            return
+        end
+        if inp.UserInputType == Enum.UserInputType.Keyboard and inp.KeyCode == Enum.KeyCode.Escape then
+            if HubUI.NoticeOverlay and HubUI.NoticeOverlay.Visible then
+                N.setModalVisible(false, false)
+            end
+        end
+    end))
+end
+
+-- ================================================================================
 -- 9. CLEAN TEARDOWN, STEALTH SESSION REGISTRY & BOOTSTRAP INITIALIZATION
 -- ================================================================================
 function HubFns.destroyHub()
@@ -10170,6 +10749,9 @@ function HubFns.destroyHub()
     State.ActiveOperation = nil
     State.IsRunning = false
     State.LastToastStamp = 0
+    if HubUI.Notice and HubUI.Notice.Cleanup then
+        pcall(HubUI.Notice.Cleanup)
+    end
     if State.LogoCallbacks then tblClear(State.LogoCallbacks) end
     if State.RemoteSpyHooked and State.OriginalNamecall and Env.hookmetamethod then
         pcall(function() Env.hookmetamethod(game, "__namecall", State.OriginalNamecall) end)
@@ -10207,6 +10789,7 @@ HubUI.buildTabProExt()
 HubUI.buildTabDiagnostics()
 HubUI.buildTabStealth()
 HubUI.buildTabLogs()
+HubUI.buildAnnouncementSystem()
 HubUI.selectTab("RemoteCopy")
 
 -- Run Passive AC-Radar FIRST (read-only) so session Zero-Hook engages BEFORE any hook is installed
@@ -10233,6 +10816,13 @@ HubExt.StartUnifiedMasterLoop()
 if State.ConfigRecoveredFromBackup then HubFns.appendLog("Config utama korup/kosong — dipulihkan otomatis dari remote_copy_config_backup.json", "WARN") end
 HubFns.appendLog("BimSakSin Hub " .. HUB_VERSION .. " [" .. tostring(State.SessionId) .. "] siap! Tekan " .. tostring(Config.ToggleHotkey) .. " untuk minimize/restore.", "INFO")
 HubFns.showToast("BimSakSin v10.3 APEX-ULTRA FINAL siap!", false)
+if HubUI.Notice and HubUI.Notice.ShouldShowOnStart() then
+    task.delay(0.6, function()
+        if HubUI.ScreenGui and HubUI.ScreenGui.Parent and not State.IsMinimized and HubUI.Notice.ShouldShowOnStart() then
+            HubUI.Notice.setModalVisible(true, false)
+        end
+    end)
+end
 
 if Config.AutoCopyOnJoin then
     task.delay(2.5, function()
